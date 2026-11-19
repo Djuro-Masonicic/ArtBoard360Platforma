@@ -470,7 +470,6 @@
 
 /* Keep depth restrained, including the decorative dots and hover states. */
 .artboard-platform-page :is(
-  .artboard-why__card,
   .artboard-why__fan-image,
   .artboard-community__card,
   .artboard-journey__artwork,
@@ -485,6 +484,15 @@
   .artboard-disciplines__decoration,
   .artboard-pricing__plan
 ) { box-shadow: var(--ab-home-shadow) !important; }
+
+.artboard-platform-page .artboard-why__card {
+  box-shadow: none !important;
+}
+
+.artboard-platform-page .artboard-why__card-link {
+  font-weight: 700;
+  letter-spacing: 0.3px;
+}
 
 .artboard-platform-page #umjetnici .artboard-community__card:is(:hover, :focus-within) { box-shadow: var(--ab-home-shadow) !important; }
 

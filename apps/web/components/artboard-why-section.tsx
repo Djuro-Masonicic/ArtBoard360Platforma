@@ -1,8 +1,39 @@
 import Link from "next/link";
+import { ArrowRight, BriefcaseBusiness, PenLine, UserRound } from "lucide-react";
 
 import { siteRoutes } from "@/lib/site-routes";
 
 const words = ["vidljivosti.", "alata.", "prilika."] as const;
+
+const cards = [
+  {
+    title: "Umjetnički profil",
+    description: "Predstavi sebe i svoje radove na umjetničkom profilu i povećaj vidljivost kroz ArtBoard pretraživač.",
+    action: "Prijavi se besplatno",
+    href: siteRoutes.artistApplication,
+    icon: UserRound,
+    tone: "blue",
+    images: ["8f644d6a-7d62-472c-80e4-8abc0a1157d2", "7ee197e9-b279-479c-8270-15fa77fd6553", "cbda74e6-9754-4948-84c1-6f0eb8accf1d"],
+  },
+  {
+    title: "Praktični alati",
+    description: "Generiši portfolio, kreiraj QR vizit kartu i sadržaj za promociju, bez komplikovanih programa.",
+    action: "Isprobaj Portfolio Builder",
+    href: siteRoutes.portfolioBuilder,
+    icon: PenLine,
+    tone: "red",
+    images: ["0c1234c0-54c1-42d9-b3a0-853d518018d3", "c7216350-1998-4931-a38a-79e9d2e167eb", "681d4322-a3df-4d97-a0e1-47da49063f11"],
+  },
+  {
+    title: "Karijerne prilike",
+    description: "Istraži oglase, pozive, konkurse, rezidencije i saradnje relevantne za tvoj rad i dalji razvoj.",
+    action: "Pogledaj oglase",
+    href: siteRoutes.opportunities,
+    icon: BriefcaseBusiness,
+    tone: "yellow",
+    images: ["556ff203-0e4a-4f58-a60c-58bdca8ce2d2", "7f4de509-8698-429e-a8d6-688f26410d9f", "8fab32ae-1db0-4b94-a82a-f5e69fef19cf"],
+  },
+] as const;
 
 export type WhyArtworkPreview = {
   id: string;
@@ -74,6 +105,39 @@ export function ArtBoardWhySection() {
           <div className="artboard-why__logo ab-zlogo" data-reveal=""><WhyLogo /></div>
         </div>
 
+        <div className="artboard-why__cards">
+          {cards.map((card) => {
+            const Icon = card.icon;
+            return (
+              <article className={`artboard-why__card artboard-why__card--${card.tone}`} data-reveal="" key={card.title}>
+                <div className="artboard-why__fan" aria-hidden="true">
+                  {card.images.map((image, index) => (
+                    <img
+                      alt=""
+                      className={`artboard-why__fan-image artboard-why__fan-image--${index + 1}`}
+                      decoding="async"
+                      height={640}
+                      key={image}
+                      loading="lazy"
+                      src={`/artstudio-home/${image}.jpg`}
+                      width={480}
+                    />
+                  ))}
+                </div>
+                <div className="artboard-why__card-body">
+                  <div className="artboard-why__card-heading">
+                    <span className="artboard-why__card-icon" aria-hidden="true"><Icon size={21} strokeWidth={1.8} /></span>
+                    <h3>{card.title}</h3>
+                  </div>
+                  <p>{card.description}</p>
+                  <Link className="artboard-why__card-link" href={card.href}>
+                    <span>{card.action}</span><ArrowRight size={15} strokeWidth={2.6} aria-hidden="true" />
+                  </Link>
+                </div>
+              </article>
+            );
+          })}
+        </div>
       </div>
       <div className="artboard-why__spacer" aria-hidden="true" />
     </section>
