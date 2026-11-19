@@ -5,7 +5,6 @@ import {
   Grid2X2,
   Image as ImageIcon,
   Search,
-  Sparkles,
   UserRound,
 } from "lucide-react";
 import Link from "next/link";
@@ -14,12 +13,12 @@ import { FormEvent, useMemo, useState } from "react";
 import { siteRoutes } from "@/lib/site-routes";
 import type { Artist } from "@/types/api";
 
+import { artboardDisciplines, ArtBoardDisciplineIcon } from "./artboard-discipline-icons";
 import { ArtBoardAnimatedStat } from "./artboard-animated-stat";
 import {
   ArtistCard,
   formatDiscipline,
   getArtistLocation,
-  getArtistVisual,
 } from "./artist-card";
 import styles from "./artists-page.module.css";
 
@@ -29,33 +28,7 @@ interface ArtistsBrowserProps {
 }
 
 const PAGE_SIZE = 12;
-const ARTBOARD_DISCIPLINES = [
-  { name: "Slikarstvo", slug: "slikarstvo" },
-  { name: "Crtež", slug: "crtez" },
-  { name: "Grafika", slug: "grafika" },
-  { name: "Skulptura", slug: "skulptura" },
-  { name: "Fotografija", slug: "fotografija" },
-  { name: "Ilustracija", slug: "ilustracija" },
-  { name: "Kolaž", slug: "kolaz" },
-  { name: "Mješoviti mediji", slug: "mixed-media" },
-  { name: "Mozaik", slug: "mozaik" },
-  { name: "Tekstilna umjetnost", slug: "tekstilna-umjetnost" },
-  { name: "Umjetnički nakit", slug: "umjetnicki-nakit" },
-  { name: "Digitalna umjetnost", slug: "digitalna-umjetnost" },
-  { name: "3D umjetnost", slug: "3d-umjetnost" },
-  { name: "Animacija", slug: "animacija" },
-  { name: "Video umjetnost", slug: "video-umjetnost" },
-  { name: "Instalacija", slug: "instalacija" },
-  { name: "Performans", slug: "performans" },
-  { name: "Konceptualna umjetnost", slug: "konceptualna-umjetnost" },
-  { name: "Multimedijalna umjetnost", slug: "multimedijalna-umjetnost" },
-  { name: "Generativna umjetnost", slug: "generativna-umjetnost" },
-  { name: "Street art", slug: "street-art" },
-  { name: "Strip", slug: "strip" },
-  { name: "Kaligrafija", slug: "kaligrafija" },
-  { name: "Grafički dizajn", slug: "graficki-dizajn" },
-  { name: "Scenografija", slug: "scenografija" },
-] as const;
+
 
 export function ArtistsBrowser({ artists, totalArtists }: ArtistsBrowserProps) {
   const [searchTerm, setSearchTerm] = useState("");
@@ -66,10 +39,6 @@ export function ArtistsBrowser({ artists, totalArtists }: ArtistsBrowserProps) {
 
   const disciplines = useMemo(() => getDisciplineOptions(artists), [artists]);
   const cities = useMemo(() => getCityOptions(artists), [artists]);
-  const heroArtists = useMemo(
-    () => artists.filter((artist) => getArtistVisual(artist)).slice(0, 3),
-    [artists],
-  );
   const filteredArtists = useMemo(() => {
     const query = searchTerm.trim().toLocaleLowerCase("sr");
 
@@ -121,7 +90,7 @@ export function ArtistsBrowser({ artists, totalArtists }: ArtistsBrowserProps) {
                 <span />Pretraživač umjetnika
               </p>
               <h1>
-                Upoznaj <span>umjetnike</span> ArtBoard platforme.
+                Upoznaj <span>umjetnike</span><br />ArtBoard platforme.
               </h1>
               <p className={styles.lead}>
                 Oni stvaraju, a mi im pomažemo da budu viđeni. Upoznaj umjetnike koji su nam
@@ -136,33 +105,7 @@ export function ArtistsBrowser({ artists, totalArtists }: ArtistsBrowserProps) {
               </div>
             </div>
 
-            <div className={styles.heroVisualColumn}>
-              <div className={styles.heroVisual} aria-label="Izdvojeni ArtBoard umjetnici">
-                {heroArtists.map((artist, index) => (
-                  <Link
-                    className={`${styles.heroArtistCard} ${styles[`heroArtistCard${index + 1}`]}`}
-                    href={`${siteRoutes.artistProfileBase}/${artist.slug}`}
-                    key={artist.id}
-                  >
-                    <img alt="" src={getArtistVisual(artist) || ""} />
-                    <span className={styles.heroArtistTag}>
-                      <i style={{ background: HERO_AVATAR_GRADIENTS[index] }}>
-                        {getInitials(artist.name)}
-                      </i>
-                      <span>
-                        <b>{artist.name}</b>
-                        <small>
-                          {artist.disciplines
-                            .slice(0, 2)
-                            .map((item) => formatDiscipline(item.name))
-                            .join(" · ") || "Umjetnost"}
-                        </small>
-                      </span>
-                    </span>
-                  </Link>
-                ))}
-              </div>
-
+            <div className={styles.heroSearchRow}>
               <form
                 className={styles.heroSearch}
                 id="hform"
@@ -204,17 +147,18 @@ export function ArtistsBrowser({ artists, totalArtists }: ArtistsBrowserProps) {
               type="button"
             >
               <Grid2X2 aria-hidden="true" size={15} /> Sve discipline{" "}
-              <em>{Math.max(30, disciplines.length)}</em>
+              <em>{disciplines.length}</em>
             </button>
-            {disciplines.map((discipline, index) => (
+            {disciplines.map((discipline) => (
               <button
                 aria-pressed={selectedDiscipline === discipline.slug}
-                className={`${styles.chip} ${styles[`chipTone${(index % 3) + 1}`]}`}
+                className={styles.chip}
+                data-tone={artboardDisciplines.find(({ slug }) => slug === discipline.slug)?.tone || "blue"}
                 key={discipline.slug}
                 onClick={() => chooseDiscipline(discipline.slug)}
                 type="button"
               >
-                <Sparkles aria-hidden="true" size={14} /> {formatDiscipline(discipline.name)}
+                <ArtBoardDisciplineIcon slug={discipline.slug} /> {discipline.name}
               </button>
             ))}
           </div>
@@ -408,8 +352,13 @@ function getDisciplineOptions(artists: Artist[]) {
   artists.forEach((artist) =>
     artist.disciplines.forEach((discipline) => options.set(discipline.slug, discipline)),
   );
-  ARTBOARD_DISCIPLINES.forEach((discipline) => options.set(discipline.slug, discipline));
-  return Array.from(options.values()).sort((a, b) => a.name.localeCompare(b.name, "sr"));
+  const reference = artboardDisciplines.map(({ label, slug }) => ({ name: label, slug }));
+  const referenceSlugs = new Set<string>(reference.map(({ slug }) => slug));
+  const additional = Array.from(options.values())
+    .filter(({ slug }) => !referenceSlugs.has(slug))
+    .map((discipline) => ({ ...discipline, name: formatDiscipline(discipline.name) }))
+    .sort((a, b) => a.name.localeCompare(b.name, "sr"));
+  return [...reference, ...additional];
 }
 
 function getCityOptions(artists: Artist[]) {
@@ -431,17 +380,3 @@ function compareArtists(left: Artist, right: Artist, sort: string) {
   }
   return left.name.localeCompare(right.name, "sr");
 }
-
-function getInitials(name: string) {
-  return name
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((part) => part.charAt(0).toLocaleUpperCase("sr"))
-    .join("");
-}
-
-const HERO_AVATAR_GRADIENTS = [
-  "linear-gradient(135deg, #0d74ff, #8a3bf2)",
-  "linear-gradient(135deg, #fe171d, #ff8a1f)",
-  "linear-gradient(135deg, #ffd31b, #0d74ff)",
-];

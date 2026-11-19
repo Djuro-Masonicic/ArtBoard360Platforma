@@ -2610,7 +2610,7 @@ select {
 }
 
 .artboard-platform-page {
-  background-color: #f8fbff;
+  background-color: #f7f7f9;
 }
 
 .artboard-entry-guard {
@@ -2635,7 +2635,7 @@ select {
 }
 
 .artboard-platform-gradient-bg {
-  background: #f8fbff;
+  background: #f7f7f9;
 }
 
 .artboard-proof-strip {
@@ -4283,6 +4283,10 @@ select {
 
 .artboard-toolkit__group-heading { display: none; }
 
+.artboard-toolkit__group[data-accent="blue"] { --tool-gradient-a: linear-gradient(135deg, #154fdf 0%, #275bf2 55%, #793de4 80%, #e63263 100%); --tool-gradient-b: linear-gradient(135deg, #147fff 0%, #2453df 55%, #5862ff 82%, #ffc83a 100%); }
+.artboard-toolkit__group[data-accent="red"] { --tool-gradient-a: linear-gradient(135deg, #df1848 0%, #f0354e 55%, #af32bc 82%, #2a72ff 100%); --tool-gradient-b: linear-gradient(135deg, #ee2545 0%, #db234d 55%, #ff675a 82%, #ffd028 100%); }
+.artboard-toolkit__group[data-accent="yellow"] { --tool-gradient-a: linear-gradient(135deg, #ffd528 0%, #f4bd12 55%, #ff8c40 82%, #f43c68 100%); --tool-gradient-b: linear-gradient(135deg, #ffe024 0%, #f4c51a 55%, #ffb24d 82%, #8050e6 100%); }
+
 .artboard-toolkit__group-toggle {
   position: relative;
   display: flex;
@@ -4384,6 +4388,31 @@ select {
   box-shadow: 0 0 0 6px var(--tool-ring);
   transform: scale(1.08);
 }
+
+.artboard-toolkit__group .artboard-toolkit__icon,
+.artboard-toolkit__group-toggle > i,
+.artboard-toolkit__group-heading > i {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: var(--tool-gradient-a, var(--tool-color));
+}
+
+.artboard-toolkit__icon::after,
+.artboard-toolkit__group-toggle > i::after,
+.artboard-toolkit__group-heading > i::after {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+  background: var(--tool-gradient-b);
+  content: "";
+  opacity: 0;
+  pointer-events: none;
+  animation: artboardOpportunitiesGradientCrossfade 7s cubic-bezier(0.45, 0.05, 0.55, 0.95) -2s infinite alternate;
+}
+
+.artboard-toolkit__icon svg { position: relative; z-index: 1; }
 
 .artboard-toolkit__copy {
   display: flex;
@@ -4511,6 +4540,9 @@ select {
 @media (prefers-reduced-motion: reduce) {
   .artboard-toolkit--reveal-ready [data-tool-reveal] { opacity: 1; transform: none; transition: none; }
   .artboard-toolkit__intro h2 span,
+  .artboard-toolkit__icon::after,
+  .artboard-toolkit__group-toggle > i::after,
+  .artboard-toolkit__group-heading > i::after,
   .artboard-toolkit__overview-head h3 i,
   .artboard-toolkit__tab-grid { animation: none; }
   .artboard-toolkit__group-collapse,
@@ -13427,8 +13459,8 @@ select {
   gap: clamp(14px, 1.6vw, 22px);
 }
 
-#umjetnici .artboard-community__gallery-column--large { flex: 0 0 clamp(230px, 28vw, 380px); width: auto; }
-#umjetnici .artboard-community__gallery-column--small { flex: 0 0 clamp(150px, 17vw, 220px); width: auto; }
+#umjetnici .artboard-community__gallery-column--large { flex: 0 0 clamp(260px, 32vw, 430px); width: auto; }
+#umjetnici .artboard-community__gallery-column--small { flex: 0 0 clamp(180px, 20vw, 260px); width: auto; }
 
 #umjetnici .artboard-community__card {
   position: relative;
@@ -13570,7 +13602,7 @@ select {
 #umjetnici .artboard-community__card--large .artboard-community__card-info { gap: 12px; padding: 18px 18px 20px; }
 #umjetnici .artboard-community__card-top { display: flex; min-width: 0; align-items: flex-start; justify-content: space-between; gap: 8px; padding: 0; border: 0; }
 #umjetnici .artboard-community__card--large .artboard-community__card-top { gap: 12px; }
-#umjetnici .artboard-community__card-top strong { display: block; min-width: 0; overflow: hidden; font-size: 16px; font-weight: 800; line-height: 1.14; letter-spacing: -0.02em; }
+#umjetnici .artboard-community__card-top strong { display: block; min-width: 0; overflow: hidden; overflow-wrap: anywhere; font-size: 16px; font-weight: 600; line-height: 1.14; letter-spacing: -0.02em; }
 #umjetnici .artboard-community__card--large .artboard-community__card-top strong { font-size: clamp(19px, 1.9vw, 24px); line-height: 1.12; letter-spacing: -0.025em; }
 
 #umjetnici .artboard-community__avatar { display: block; width: 30px; height: 30px; flex: 0 0 auto; overflow: hidden; border-radius: 50%; background: #e8e9ed; }
@@ -13586,7 +13618,7 @@ select {
   animation: ab-line 28s linear infinite;
 }
 
-#umjetnici .artboard-community__disciplines { display: block; overflow: hidden; padding: 0; color: #5b6070; font-size: 8px; font-weight: 500; letter-spacing: 0.06em; text-overflow: ellipsis; text-transform: uppercase; white-space: nowrap; }
+#umjetnici .artboard-community__disciplines { display: block; overflow: hidden; padding: 0; color: #5b6070; font-size: 8px; font-weight: 500; letter-spacing: 0.5px; text-overflow: ellipsis; text-transform: uppercase; white-space: nowrap; }
 #umjetnici .artboard-community__card--large .artboard-community__disciplines { font-size: 9.5px; }
 
 #umjetnici .artboard-community__empty { min-height: 180px; margin-top: 36px; }
@@ -13604,7 +13636,7 @@ select {
   border-radius: 999px;
   font-size: 12.5px;
   font-weight: 800;
-  letter-spacing: 0.055em;
+  letter-spacing: 0.3px;
   line-height: 1;
   text-decoration: none;
   text-transform: uppercase;
@@ -14712,7 +14744,7 @@ select {
   border-radius: 999px;
   font-size: 12.5px;
   font-weight: 800;
-  letter-spacing: 0.055em;
+  letter-spacing: 0.3px;
   line-height: 1;
   text-decoration: none;
   text-transform: uppercase;
@@ -15851,7 +15883,7 @@ select {
   color: #111318;
   font-size: 12.5px;
   font-weight: 800;
-  letter-spacing: 0.055em;
+  letter-spacing: 0.3px;
   line-height: 1;
   white-space: nowrap;
 }
@@ -16026,16 +16058,16 @@ select {
   opacity: 0;
   transform: translateY(28px);
   transition:
-    opacity 1250ms cubic-bezier(0.2, 0.8, 0.2, 1) var(--disciplines-delay, 0ms),
-    transform 1250ms cubic-bezier(0.2, 0.8, 0.2, 1) var(--disciplines-delay, 0ms);
+    opacity 350ms cubic-bezier(0.2, 0.8, 0.2, 1) var(--disciplines-delay, 0ms),
+    transform 350ms cubic-bezier(0.2, 0.8, 0.2, 1) var(--disciplines-delay, 0ms);
 }
 
 [data-discipline-item] {
   opacity: 0;
   transform: translateY(14px) scale(0.96);
   transition:
-    opacity 650ms cubic-bezier(0.2, 0.8, 0.2, 1) var(--discipline-delay, 0ms),
-    transform 650ms cubic-bezier(0.2, 0.8, 0.2, 1) var(--discipline-delay, 0ms),
+    opacity 260ms cubic-bezier(0.2, 0.8, 0.2, 1) var(--discipline-delay, 0ms),
+    transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1) var(--discipline-delay, 0ms),
     background-color 250ms ease,
     border-color 250ms ease,
     color 250ms ease,
@@ -16468,6 +16500,32 @@ select {
   .artboard-signal-chip {
     animation: none;
   }
+}
+
+/* Typography is scoped to the public marketing pages, outside the editors. */
+.artboard-platform-page :is(h1, h2, h3, h4, h5, h6),
+.artboard-platform-page :is(h1, h2, h3, h4, h5, h6) *,
+.artboard-platform-page [class*="__title-row"] strong,
+.artboard-platform-page .artboard-toolkit__tab-card strong {
+  font-weight: 700 !important;
+}
+
+.artboard-platform-page :is(p, blockquote),
+.artboard-platform-page .artboard-toolkit__copy > span:last-child {
+  font-weight: 300 !important;
+}
+
+.artboard-platform-page [class*="__eyebrow"] {
+  font-weight: 500 !important;
+}
+
+.artboard-platform-page :is(a, button)[class*="__action"],
+.artboard-platform-page :is(a, button)[class*="__button"],
+.artboard-platform-page :is(a, button)[class*="__cta"],
+.artboard-platform-page .artboard-redesign-hero__primary,
+.artboard-platform-page .artboard-redesign-hero__secondary {
+  font-weight: 700 !important;
+  letter-spacing: 0.3px;
 }
 
 /* Keep the Studio nav treatment after the shared navigation rules. */

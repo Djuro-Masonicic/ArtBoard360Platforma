@@ -38,7 +38,7 @@ export function ArtBoardVerificationSideOrbits({ artworks }: { artworks: Verific
                 animationDelay: `${position.delay}s`,
               } as CSSProperties;
 
-              return <img alt="" decoding="async" key={`${side}-${artwork.id}-${index}`} loading="eager" src={artwork.imageUrl} style={style} />;
+              return <img alt="" decoding="async" key={`${side}-${artwork.id}-${index}`} loading="lazy" src={artwork.imageUrl} style={style} />;
             }) : null}
           </div>
         </div>

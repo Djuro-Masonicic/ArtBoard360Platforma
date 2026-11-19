@@ -1,5 +1,8 @@
-import { ArrowRight, BadgeCheck } from "lucide-react";
+"use client";
+
+import { BadgeCheck } from "lucide-react";
 import Link from "next/link";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { siteRoutes } from "@/lib/site-routes";
 import type { Artist } from "@/types/api";
@@ -11,12 +14,71 @@ interface ArtistCardProps {
 }
 
 export function ArtistCard({ artist }: ArtistCardProps) {
-  const imageUrl = getArtistVisual(artist);
+  const cardRef = useRef<HTMLAnchorElement>(null);
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const [activeSlide, setActiveSlide] = useState(0);
+  const [failedImages, setFailedImages] = useState<string[]>([]);
+  const [avatarFailed, setAvatarFailed] = useState(false);
+  const isActive = hovered || focused;
+  const galleryImages = useMemo(() => {
+    const sources = [
+      ...artist.artworks.filter((artwork) => artwork.isFeatured),
+      ...artist.artworks,
+    ].map((artwork) => artwork.imageUrl);
+    const fallback = getArtistVisual(artist);
+    if (fallback) sources.push(fallback);
+    return [...new Set(sources)].filter((url) => url && !failedImages.includes(url)).slice(0, 3);
+  }, [artist, failedImages]);
+  const imageUrl = galleryImages[0];
   const avatarUrl =
     artist.profileThumbnailUrl || artist.profileImageUrl || artist.thumbnailUrl;
-  const artworkCount = artist.counts?.artworks ?? artist.artworks.length;
   const location = getArtistLocation(artist);
   const isNew = isRecentlyAdded(artist.createdAt);
+  const [firstName, ...remainingName] = artist.name.trim().split(/\s+/);
+  const lastName = remainingName.join(" ");
+
+  useEffect(() => {
+    if (!isActive || galleryImages.length <= 1) return;
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let interval: number | undefined;
+    let visible = true;
+
+    const stop = () => {
+      window.clearInterval(interval);
+      interval = undefined;
+    };
+    const updatePlayback = () => {
+      stop();
+      if (document.hidden || !visible || reducedMotion.matches) return;
+      interval = window.setInterval(() => {
+        setActiveSlide((current) => (current + 1) % galleryImages.length);
+      }, 900);
+    };
+    const observer = typeof IntersectionObserver !== "undefined"
+      ? new IntersectionObserver(([entry]) => {
+          visible = Boolean(entry?.isIntersecting);
+          updatePlayback();
+        })
+      : null;
+
+    setActiveSlide(0);
+    if (cardRef.current) observer?.observe(cardRef.current);
+    updatePlayback();
+    document.addEventListener("visibilitychange", updatePlayback);
+    reducedMotion.addEventListener("change", updatePlayback);
+    return () => {
+      stop();
+      observer?.disconnect();
+      document.removeEventListener("visibilitychange", updatePlayback);
+      reducedMotion.removeEventListener("change", updatePlayback);
+    };
+  }, [galleryImages.length, isActive]);
+
+  function skipFailedImage(url: string) {
+    setFailedImages((current) => current.includes(url) ? current : [...current, url]);
+    setActiveSlide(0);
+  }
 
   return (
     <article className={styles.artistCard}>
@@ -24,13 +86,20 @@ export function ArtistCard({ artist }: ArtistCardProps) {
         aria-label={`Otvori profil: ${artist.name}`}
         className={styles.artistCardLink}
         href={`${siteRoutes.artistProfileBase}/${artist.slug}`}
+        onBlur={() => setFocused(false)}
+        onFocus={() => setFocused(true)}
+        onPointerEnter={(event) => { if (event.pointerType === "mouse") setHovered(true); }}
+        onPointerLeave={() => setHovered(false)}
+        ref={cardRef}
       >
         <div className={styles.artistImageWrap}>
           {imageUrl ? (
             <img
               alt={artist.artworks[0]?.altText || `Rad umjetnika ${artist.name}`}
               className={styles.artistImage}
+              decoding="async"
               loading="lazy"
+              onError={() => skipFailedImage(imageUrl)}
               src={imageUrl}
             />
           ) : (
@@ -39,20 +108,27 @@ export function ArtistCard({ artist }: ArtistCardProps) {
             </div>
           )}
 
+          {isActive && galleryImages.length > 1 ? (
+            <>
+              {galleryImages.map((url, index) => (
+                <img alt="" className={styles.artistSlide} data-active={activeSlide === index} decoding="async" key={url} onError={() => skipFailedImage(url)} src={url} />
+              ))}
+              <span aria-hidden="true" className={styles.artistProgress}>
+                {galleryImages.map((url, index) => <i data-state={activeSlide === index ? "active" : index < activeSlide ? "done" : "pending"} key={url} />)}
+              </span>
+            </>
+          ) : null}
           {isNew ? <span className={styles.newBadge}>Novo</span> : null}
-          <span className={styles.workCount}>
-            {artworkCount} {artworkCount === 1 ? "rad" : "radova"}
-          </span>
         </div>
 
         <div className={styles.artistInfo}>
           <div className={styles.artistIdentity}>
-            <h2>
-              {artist.name}
-              <BadgeCheck aria-label="Verifikovan profil" size={16} strokeWidth={2.5} />
+            <h2 title={artist.name}>
+              <span>{firstName || artist.name}</span>
+              <span>{lastName}<BadgeCheck aria-label="Verifikovan profil" size={16} strokeWidth={2.5} /></span>
             </h2>
             <span className={styles.avatar}>
-              {avatarUrl ? <img alt="" src={avatarUrl} /> : getInitials(artist.name)}
+              {avatarUrl && !avatarFailed ? <img alt="" decoding="async" loading="lazy" onError={() => setAvatarFailed(true)} src={avatarUrl} /> : getInitials(artist.name)}
             </span>
           </div>
 
@@ -60,7 +136,6 @@ export function ArtistCard({ artist }: ArtistCardProps) {
           <p className={styles.disciplines}>
             {artist.disciplines.length > 0
               ? artist.disciplines
-                  .slice(0, 2)
                   .map((item) => formatDiscipline(item.name))
                   .join(" · ")
               : "Umjetnost"}
@@ -68,9 +143,6 @@ export function ArtistCard({ artist }: ArtistCardProps) {
 
           <div className={styles.artistMeta}>
             <span>{location}</span>
-            <span className={styles.profileLink}>
-              Profil <ArrowRight aria-hidden="true" size={15} />
-            </span>
           </div>
         </div>
       </Link>

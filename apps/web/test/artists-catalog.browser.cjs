@@ -1,0 +1,115 @@
+const assert = require("node:assert/strict");
+const { chromium } = require("@playwright/test");
+
+(async () => {
+  const browser = await chromium.launch({ channel: "chrome", headless: true });
+  try {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    page.on("console", (message) => {
+      if (message.type() === "error" && /hydration|Invalid DOM|Updating a style|React/i.test(message.text())) errors.push(message.text());
+    });
+    await page.goto(`${process.env.ARTBOARD_WEB_URL || "http://localhost:3000"}/umjetnici`, { waitUntil: "domcontentloaded" });
+    const cards = page.locator('[class*="artistGrid"] > article');
+    await cards.first().waitFor();
+    await page.waitForFunction(() => document.querySelector("#stats strong")?.textContent !== "0+");
+    await page.waitForTimeout(1000);
+    assert.equal(await cards.count(), 12);
+    assert.equal(await page.locator('[class*="heroArtistCard"], [class*="workCount"]').count(), 0);
+    assert.equal(await page.locator('[class*="artistSlide"]').count(), 0, "Alternate images load on interaction only");
+
+    const card = cards.first();
+    await card.hover();
+    await card.locator('[class*="artistSlide"]').nth(1).waitFor({ state: "attached" });
+    assert(await card.locator('[class*="artistSlide"]').count() > 1, "Public test data needs an artist with multiple works");
+    await page.waitForFunction(() => {
+      const active = document.querySelector('[class*="artistSlide"][data-active="true"]');
+      return active && active !== active.parentElement.querySelector('[class*="artistSlide"]');
+    });
+    await card.screenshot({ path: ".tmp/visual-refresh/artists-card-hover.png", caret: "initial" });
+    await page.mouse.move(1, 500);
+    assert.equal(await card.locator('[class*="artistSlide"]').count(), 0);
+
+    await card.locator("a").focus();
+    await page.waitForTimeout(1050);
+    assert.equal(await card.locator('[class*="artistSlide"]').nth(1).getAttribute("data-active"), "true");
+    await page.evaluate(() => {
+      Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    const paused = await card.locator('[data-active="true"]').getAttribute("src");
+    await page.waitForTimeout(1100);
+    assert.equal(await card.locator('[data-active="true"]').getAttribute("src"), paused);
+    await page.evaluate(() => {
+      delete document.hidden;
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const reduced = await card.locator('[data-active="true"]').getAttribute("src");
+    await page.waitForTimeout(1100);
+    assert.equal(await card.locator('[data-active="true"]').getAttribute("src"), reduced);
+    await page.locator("#hq").focus();
+
+    const firstName = await cards.first().locator("h2").getAttribute("title");
+    await page.locator("#hq").fill(firstName);
+    assert.equal(await cards.count(), 1);
+    assert.equal(await cards.first().locator("h2").getAttribute("title"), firstName);
+    await page.locator("#hq").fill("no-matching-artist-12345");
+    assert.equal(await cards.count(), 0);
+    await page.locator('[class*="emptyState"] button').click();
+    assert.equal(await cards.count(), 12);
+    await page.locator('select').nth(1).selectOption("name-desc");
+    assert.notEqual(await cards.first().locator("h2").getAttribute("title"), firstName);
+    await page.locator('select').nth(1).selectOption("name-asc");
+    await page.locator('[class*="paginationBlock"] > button').click();
+    assert.equal(await cards.count(), 24);
+    const city = page.locator("select").first();
+    const cityValue = await city.locator('option').nth(1).getAttribute("value");
+    await city.selectOption(cityValue);
+    for (const location of await page.locator('[class*="artistMeta"] > span:first-child').allTextContents()) assert.equal(location, cityValue);
+    await city.selectOption("");
+    const discipline = page.locator('[class*="disciplineFilters"] button').filter({ hasText: /^\s*Slikarstvo\s*$/ });
+    await discipline.click();
+    assert.equal(await discipline.getAttribute("aria-pressed"), "true");
+    assert(await cards.count() > 0);
+    for (const text of await page.locator('[class*="artistInfo"] [class*="disciplines"]').allTextContents()) assert.match(text, /slikarstvo/i);
+    await page.locator('[class*="disciplineFilters"] button').first().click();
+
+    const reference = await browser.newPage({ reducedMotion: "reduce" });
+    await reference.addInitScript(() => sessionStorage.setItem("artboard-intro-seen-v1", "1"));
+    await reference.goto(`${process.env.ARTBOARD_WEB_URL || "http://localhost:3000"}/artboard`, { waitUntil: "domcontentloaded" });
+    await reference.locator("#discipline li").first().waitFor({ state: "attached" });
+    const referenceIcons = await reference.locator("#discipline li").evaluateAll((items) => items.map((item) => ({ label: item.textContent.trim(), icon: item.querySelector("svg").innerHTML })));
+    assert.equal(referenceIcons.length, 25);
+    for (let index = 0; index < referenceIcons.length; index++) {
+      const button = page.locator('[class*="disciplineFilters"] button').nth(index + 1);
+      assert.equal((await button.textContent()).trim(), referenceIcons[index].label);
+      assert.equal(await button.locator("svg").innerHTML(), referenceIcons[index].icon);
+    }
+    await reference.close();
+
+    for (const width of [1920, 1440, 900, 768, 390, 320]) {
+      await page.setViewportSize({ width, height: 1000 });
+      const layout = await page.evaluate(() => {
+        const heading = document.querySelector("h1");
+        const range = document.createRange();
+        range.selectNodeContents(heading);
+        const tops = [...range.getClientRects()].filter((rect) => rect.width > 1).map((rect) => Math.round(rect.top));
+        const lines = tops.reduce((lines, top) => lines.some((line) => Math.abs(line - top) < 8) ? lines : [...lines, top], []);
+        const name = document.querySelector('[class*="artistIdentity"] h2');
+        const discipline = document.querySelector('[class*="artistInfo"] [class*="disciplines"]');
+        return { overflow: document.documentElement.scrollWidth > innerWidth + 1, lines: lines.length, nameLines: name.children.length, weight: getComputedStyle(name).fontWeight, disciplineWeight: getComputedStyle(discipline).fontWeight };
+      });
+      assert.equal(layout.overflow, false, `${width}px overflow`);
+      assert.equal(layout.lines, 2, `${width}px hero heading must have two lines`);
+      assert.equal(layout.nameLines, 2);
+      assert.equal(layout.weight, "600");
+      assert.equal(layout.disciplineWeight, "500");
+    }
+    assert.deepEqual(errors, []);
+    console.log("Passed: hover/focus slideshow, hidden tab/reduced motion, lazy alternates, search, filters, sorting, pagination, all 25 discipline icons/labels match ArtBoard, six responsive widths and no runtime errors.");
+  } finally {
+    await browser.close();
+  }
+})().catch((error) => { console.error(error); process.exitCode = 1; });

@@ -1,41 +1,8 @@
-"use client";
-
 import Link from "next/link";
-import { ArrowRight, BriefcaseBusiness, PenLine, UserRound } from "lucide-react";
 
 import { siteRoutes } from "@/lib/site-routes";
 
 const words = ["vidljivosti.", "alata.", "prilika."] as const;
-
-const cards = [
-  {
-    title: "Umjetnički profil",
-    description: "Predstavi sebe i svoje radove na umjetničkom profilu i povećaj vidljivost kroz ArtBoard pretraživač.",
-    action: "Prijavi se besplatno",
-    href: siteRoutes.artistApplication,
-    icon: UserRound,
-    tone: "blue",
-    fallback: ["/artboard-why/visibility.webp", "/artboard-why/01-bw-optimized.webp", "/artboard-why/01 bw.jpg"],
-  },
-  {
-    title: "Praktični alati",
-    description: "Generiši portfolio, kreiraj QR vizit kartu i sadržaj za promociju, bez komplikovanih programa.",
-    action: "Isprobaj Portfolio Builder",
-    href: siteRoutes.portfolioBuilder,
-    icon: PenLine,
-    tone: "red",
-    fallback: ["/artboard-why/tools.webp", "/artboard-why/02-bw-optimized.webp", "/artboard-why/02 bw.jpg"],
-  },
-  {
-    title: "Karijerne prilike",
-    description: "Istraži oglase, pozive, konkurse, rezidencije i saradnje relevantne za tvoj rad i dalji razvoj.",
-    action: "Pogledaj oglase",
-    href: siteRoutes.opportunities,
-    icon: BriefcaseBusiness,
-    tone: "yellow",
-    fallback: ["/artboard-why/opportunities.webp", "/artboard-why/03-bw-optimized.webp", "/artboard-why/03 bw.jpg"],
-  },
-] as const;
 
 export type WhyArtworkPreview = {
   id: string;
@@ -80,7 +47,7 @@ export function ArtBoardArtworkMarquee({ artworks }: { artworks: WhyArtworkPrevi
   );
 }
 
-export function ArtBoardWhySection({ artworks }: { artworks: WhyArtworkPreview[] }) {
+export function ArtBoardWhySection() {
   return (
     <section className="artboard-why" id="zasto">
       <div className="artboard-why__inner">
@@ -107,35 +74,6 @@ export function ArtBoardWhySection({ artworks }: { artworks: WhyArtworkPreview[]
           <div className="artboard-why__logo ab-zlogo" data-reveal=""><WhyLogo /></div>
         </div>
 
-        <div className="artboard-why__cards">
-          {cards.map((card, cardIndex) => {
-            const Icon = card.icon;
-            const fanImages = card.fallback.map((fallback, imageIndex) => {
-              const artwork = artworks[cardIndex * 3 + imageIndex];
-              return { src: artwork?.imageUrl ?? fallback, alt: artwork?.altText ?? "" };
-            });
-
-            return (
-              <article className={`artboard-why__card artboard-why__card--${card.tone}`} data-reveal="" key={card.title}>
-                <div className="artboard-why__fan" role="img" aria-label={`${card.title} - ArtBoard prikaz`}>
-                  {fanImages.map((image, imageIndex) => (
-                    <img alt={image.alt} className={`artboard-why__fan-image artboard-why__fan-image--${imageIndex + 1}`} decoding="async" key={`${card.title}-${imageIndex}`} loading="lazy" src={image.src} />
-                  ))}
-                </div>
-                <div className="artboard-why__card-body">
-                  <div className="artboard-why__card-heading">
-                    <span className="artboard-why__card-icon" aria-hidden="true"><Icon size={21} strokeWidth={1.8} /></span>
-                    <h3>{card.title}</h3>
-                  </div>
-                  <p>{card.description}</p>
-                  <Link className="artboard-why__card-link" href={card.href}>
-                    <span>{card.action}</span><ArrowRight size={15} strokeWidth={2.6} aria-hidden="true" />
-                  </Link>
-                </div>
-              </article>
-            );
-          })}
-        </div>
       </div>
       <div className="artboard-why__spacer" aria-hidden="true" />
     </section>

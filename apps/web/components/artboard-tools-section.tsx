@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import type { CSSProperties, ReactNode } from "react";
+import type { CSSProperties, KeyboardEvent, ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 
 import { siteRoutes } from "@/lib/site-routes";
@@ -10,23 +10,23 @@ const asset = (name: string) => `/artstudio-home/${name}.jpg`;
 
 const groups = [
   {
-    title: "Profil", color: "#1673f2", foreground: "#fff", ring: "rgba(22,115,242,.24)", rgb: "22,115,242",
+    title: "Profil", accent: "blue", color: "#1673f2", foreground: "#fff", ring: "rgba(22,115,242,.24)", rgb: "22,115,242",
     items: [
       { title: "Besplatan umjetnički profil", description: "Predstavi svoju biografiju, iskustvo, radove, izložbe i kontakt informacije.", href: "/prijava", action: "Kreiraj profil", icon: "profile", preview: { type: "single", images: ["4ba8b03d-36fe-4d69-8448-eef3721956b8"] } },
-      { title: "Upravljanje profilom", description: "Dodaj nove radove i ažuriraj podatke bez ponovnog slanja cijele prijave.", href: "/login", action: "Uloguj se", icon: "sliders", preview: { type: "single", images: ["b54aa7bc-1a9c-4c2f-900d-af611d89c065"] } },
+      { title: "Upravljanje profilom", description: "Dodaj nove radove i ažuriraj podatke bez ponovnog slanja cijele prijave.", href: siteRoutes.login, action: "Uloguj se", icon: "sliders", preview: { type: "single", images: ["b54aa7bc-1a9c-4c2f-900d-af611d89c065"] } },
       { title: "Pretraživač umjetnika", description: "Postani dio kataloga kroz koji publika, kustosi, institucije i poslodavci mogu pronaći tvoj rad.", href: siteRoutes.artists, action: "Istraži umjetnike", icon: "search", preview: { type: "single", images: ["00266c37-2a89-40e2-89b1-f32f91dcdc6f"] } },
     ],
   },
   {
-    title: "Alati", color: "#ec2a30", foreground: "#fff", ring: "rgba(236,42,48,.24)", rgb: "236,42,48",
+    title: "Alati", accent: "red", color: "#ec2a30", foreground: "#fff", ring: "rgba(236,42,48,.24)", rgb: "236,42,48",
     items: [
-      { title: "Generator promotivnih materijala", description: "Kreiraj vizuale za društvene mreže i promociju koristeći svoje podatke i radove.", href: "/nalog/alati/promo", action: "Kreiraj materijale", icon: "instagram", preview: { type: "vertical", images: ["c7216350-1998-4931-a38a-79e9d2e167eb", "681d4322-a3df-4d97-a0e1-47da49063f11", "0c1234c0-54c1-42d9-b3a0-853d518018d3"] } },
+      { title: "Generator promotivnih materijala", description: "Kreiraj vizuale za društvene mreže i promociju koristeći svoje podatke i radove.", href: "/generator", action: "Kreiraj materijale", icon: "instagram", preview: { type: "vertical", images: ["c7216350-1998-4931-a38a-79e9d2e167eb", "681d4322-a3df-4d97-a0e1-47da49063f11", "0c1234c0-54c1-42d9-b3a0-853d518018d3"] } },
       { title: "Portfolio Builder", description: "Pretvori podatke i radove sa svog profila u profesionalno dizajniran portfolio i CV.", href: siteRoutes.portfolioBuilder, action: "Kreiraj portfolio", icon: "document", preview: { type: "vertical", images: ["0b98e0e8-e839-4a41-9a00-cea8e09cd57f", "f8ef836b-4f6e-459b-865c-7a3696208050", "af882f24-2026-4eea-bf20-f86ee745314e"] } },
-      { title: "QR vizit karta", description: "Podijeli profil, portfolio i kontakt putem personalizovane kartice sa QR kodom.", href: "/nalog/alati/vizit-karta", action: "Kreiraj vizit kartu", icon: "card", preview: { type: "horizontal", images: ["16059680-9eb7-4e29-84d8-b2e2e2a12275", "a06d05e2-e44a-4f36-8494-1fee65412b3d"] } },
+      { title: "QR vizit karta", description: "Podijeli profil, portfolio i kontakt putem personalizovane kartice sa QR kodom.", href: "/qr-vizit-karta", action: "Kreiraj vizit kartu", icon: "card", preview: { type: "horizontal", images: ["16059680-9eb7-4e29-84d8-b2e2e2a12275", "a06d05e2-e44a-4f36-8494-1fee65412b3d"] } },
     ],
   },
   {
-    title: "Prilike", color: "#ffd12e", foreground: "#111318", ring: "rgba(255,209,46,.24)", rgb: "255,209,46",
+    title: "Prilike", accent: "yellow", color: "#ffd12e", foreground: "#111318", ring: "rgba(255,209,46,.24)", rgb: "255,209,46",
     items: [
       { title: "Oglasna tabla", description: "Pronađi pozive, poslove, konkurse, rezidencije i druge profesionalne prilike.", href: siteRoutes.opportunities, action: "Pogledaj oglase", icon: "briefcase", preview: { type: "single", images: ["03bbfe73-e6a9-468e-8711-7ea76df26ce5"] } },
       { title: "ArtBoard Edu", description: "Uči kroz praktične kurseve na svom jeziku ili kreiraj svoje, podijeli znanje i zaradi.", action: "Uskoro", icon: "education", badge: "uskoro" },
@@ -40,7 +40,21 @@ type ToolPreviewData = { readonly images: readonly string[]; readonly type: stri
 
 export function ArtBoardToolsSection() {
   const sectionRef = useRef<HTMLElement>(null);
-  const [activeGroup, setActiveGroup] = useState(0);
+  const overviewRef = useRef<HTMLElement>(null);
+  const scrollToPreview = useRef(false);
+  const [activeGroup, setActiveGroup] = useState<number | null>(0);
+
+  useEffect(() => {
+    if (!scrollToPreview.current || activeGroup === null) return;
+    scrollToPreview.current = false;
+    const frame = window.requestAnimationFrame(() => {
+      overviewRef.current?.scrollIntoView({
+        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+        block: "start",
+      });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [activeGroup]);
 
   useEffect(() => {
     const section = sectionRef.current;
@@ -58,10 +72,30 @@ export function ArtBoardToolsSection() {
     return () => observer.disconnect();
   }, []);
 
-  const selected = groups[activeGroup] ?? groups[0];
+  const selected = groups[activeGroup ?? 0] ?? groups[0];
+  const previewOpen = activeGroup !== null;
+
+  function toggleGroup(index: number) {
+    const opening = activeGroup !== index;
+    scrollToPreview.current = opening && window.matchMedia("(max-width: 820px)").matches;
+    setActiveGroup(opening ? index : null);
+  }
+
+  function handleTabKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+    let nextIndex: number;
+    if (event.key === "ArrowRight") nextIndex = (index + 1) % groups.length;
+    else if (event.key === "ArrowLeft") nextIndex = (index + groups.length - 1) % groups.length;
+    else if (event.key === "Home") nextIndex = 0;
+    else if (event.key === "End") nextIndex = groups.length - 1;
+    else return;
+
+    event.preventDefault();
+    setActiveGroup(nextIndex);
+    sectionRef.current?.querySelector<HTMLButtonElement>(`#artboard-toolkit-tab-${nextIndex}`)?.focus();
+  }
 
   return (
-    <section className="artboard-toolkit" id="artboard-alati" ref={sectionRef}>
+    <section className="artboard-toolkit" data-preview-open={previewOpen} id="artboard-alati" ref={sectionRef}>
       <div className="artboard-toolkit__inner">
         <header className="artboard-toolkit__intro">
           <p data-reveal="" data-tool-reveal>ArtBoard alati</p>
@@ -74,35 +108,37 @@ export function ArtBoardToolsSection() {
             const isActive = activeGroup === groupIndex;
             const style = { "--tool-color": group.color, "--tool-foreground": group.foreground, "--tool-ring": group.ring, "--tool-rgb": group.rgb } as CSSProperties;
             return (
-              <section className="artboard-toolkit__group" data-active={isActive ? "true" : "false"} data-reveal="" data-tool-reveal key={group.title} style={style}>
-                <h3 className="artboard-toolkit__group-heading"><i aria-hidden="true" />{group.title}</h3>
-                <button aria-controls={`artboard-toolkit-group-${groupIndex}`} aria-expanded={isActive} className="artboard-toolkit__group-toggle" onClick={() => setActiveGroup(groupIndex)} type="button">
-                  <i aria-hidden="true" /><strong>{group.title}</strong><span>Pregled</span><Chevron /><b aria-hidden="true" />
-                </button>
-                <div className="artboard-toolkit__group-collapse" id={`artboard-toolkit-group-${groupIndex}`}>
+              <section aria-labelledby={`artboard-toolkit-heading-${groupIndex}`} className="artboard-toolkit__group" data-accent={group.accent} data-active={isActive ? "true" : "false"} data-reveal="" data-tool-reveal key={group.title} style={style}>
+                <h3 className="artboard-toolkit__group-heading" id={`artboard-toolkit-heading-${groupIndex}`}>
+                  <button aria-controls="artboard-toolkit-overview" aria-expanded={isActive} aria-label={`Pregled grupe ${group.title}`} className="artboard-toolkit__group-toggle" onClick={() => toggleGroup(groupIndex)} type="button">
+                    <i aria-hidden="true" /><strong>{group.title}</strong><span className="artboard-toolkit__preview-label">Pregled</span><span className="artboard-toolkit__chevron"><Chevron /></span><b aria-hidden="true" />
+                  </button>
+                </h3>
+                <div className="artboard-toolkit__group-collapse">
                   <div className="artboard-toolkit__group-list">{group.items.map((item) => <ToolRow item={item} key={item.title} />)}</div>
                 </div>
               </section>
             );
           })}
         </div>
+      </div>
 
-        <section className="artboard-toolkit__overview" data-reveal="" data-tool-reveal>
+      <section aria-label="Pregled ArtBoard alata" className="artboard-toolkit__overview" hidden={!previewOpen} id="artboard-toolkit-overview" ref={overviewRef}>
+        <div className="artboard-toolkit__overview-inner">
           <div className="artboard-toolkit__overview-head">
-            <h3><i aria-hidden="true" style={{ "--live-rgb": selected.rgb } as CSSProperties} />{selected.title}</h3>
             <div className="artboard-toolkit__tabs" role="tablist" aria-label="Grupe ArtBoard alata">
               {groups.map((group, index) => (
-                <button aria-selected={activeGroup === index} key={group.title} onClick={() => setActiveGroup(index)} role="tab" style={{ "--tab-color": group.color } as CSSProperties} type="button">
+                <button aria-controls="artboard-toolkit-panel" aria-selected={activeGroup === index} id={`artboard-toolkit-tab-${index}`} key={group.title} onClick={() => setActiveGroup(index)} onKeyDown={(event) => handleTabKeyDown(event, index)} role="tab" style={{ "--tab-color": group.color } as CSSProperties} tabIndex={activeGroup === index ? 0 : -1} type="button">
                   <i aria-hidden="true" />{group.title}<b aria-hidden="true" />
                 </button>
               ))}
             </div>
           </div>
-          <div className="artboard-toolkit__tab-grid" key={selected.title} role="tabpanel">
+          <div aria-labelledby={`artboard-toolkit-tab-${activeGroup ?? 0}`} className="artboard-toolkit__tab-grid" id="artboard-toolkit-panel" key={selected.title} role="tabpanel" tabIndex={0}>
             {selected.items.map((item) => (
               <article className="artboard-toolkit__tab-card" key={item.title}>
                 {"preview" in item ? (
-                  <Link className="artboard-toolkit__tab-media" href={item.href} style={{ "--tool-ring": selected.ring } as CSSProperties}><img alt="" loading="lazy" src={asset(item.preview.images[0])} /></Link>
+                  <Link aria-label={item.action} className="artboard-toolkit__tab-media" href={item.href} style={{ "--tool-ring": selected.ring } as CSSProperties}><img alt="" decoding="async" loading="lazy" src={asset(item.preview.images[0])} /></Link>
                 ) : (
                   <div className="artboard-toolkit__tab-media artboard-toolkit__tab-media--empty"><ToolGlyph name={item.icon} /></div>
                 )}
@@ -110,8 +146,8 @@ export function ArtBoardToolsSection() {
               </article>
             ))}
           </div>
-        </section>
-      </div>
+        </div>
+      </section>
     </section>
   );
 }
@@ -122,7 +158,7 @@ function ToolRow({ item }: { item: (typeof groups)[number]["items"][number] }) {
 }
 
 function ToolPreview({ preview }: { preview: ToolPreviewData }) {
-  return <span className={`artboard-toolkit__preview artboard-toolkit__preview--${preview.type}`} aria-hidden="true">{preview.images.map((image, index) => <img alt="" className={`p${index + 1}`} key={image} loading="lazy" src={asset(image)} />)}</span>;
+  return <span className={`artboard-toolkit__preview artboard-toolkit__preview--${preview.type}`} aria-hidden="true">{preview.images.map((image, index) => <img alt="" className={`p${index + 1}`} key={image} decoding="async" loading="lazy" src={asset(image)} />)}</span>;
 }
 
 function Chevron() {

@@ -7,7 +7,7 @@
 
 .wrap {
   width: 100%;
-  max-width: 1280px;
+  max-width: 1600px;
   margin-inline: auto;
   padding-inline: clamp(16px, 4vw, 56px);
   box-sizing: border-box;
@@ -17,23 +17,29 @@
   position: relative;
   overflow: hidden;
   padding-block: clamp(48px, 7vw, 104px) clamp(40px, 5vw, 72px);
-  background:
-    radial-gradient(40% 50% at 78% 30%, rgba(26, 124, 255, 0.11), transparent 70%),
-    radial-gradient(35% 45% at 62% 78%, rgba(255, 45, 85, 0.09), transparent 70%),
-    radial-gradient(30% 40% at 95% 85%, rgba(255, 208, 40, 0.13), transparent 70%);
+  background: #f7f7f9;
 }
+
+.hero > .wrap { max-width: 1760px; }
 
 .heroGrid {
   position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr);
+  grid-template-columns: minmax(0, 1fr);
   align-items: center;
   gap: clamp(28px, 5vw, 72px);
 }
 
 .heroCopy {
   min-width: 0;
+  width: 100%;
+  max-width: 1320px;
+  margin-inline: auto;
+  text-align: center;
 }
+
+.heroCopy .eyebrow,
+.stats { justify-content: center; }
 
 .eyebrow,
 .ctaEyebrow {
@@ -74,7 +80,7 @@
 
 .heroCopy h1 {
   margin: 20px 0 0;
-  font-size: clamp(36px, 5vw, 68px);
+  font-size: clamp(36px, 6vw, 88px);
   font-weight: 800;
   letter-spacing: -0.045em;
   line-height: 1.08;
@@ -117,10 +123,10 @@
 }
 
 .lead {
-  max-width: 56ch;
-  margin: clamp(26px, 2.6vw, 34px) 0 0;
+  max-width: 900px;
+  margin: clamp(26px, 2.6vw, 34px) auto 0;
   color: #5b6070;
-  font-size: clamp(14.5px, 1.15vw, 16.5px);
+  font-size: clamp(15px, 1.35vw, 20px);
   line-height: 1.62;
   animation: artistHeroRise 0.8s var(--ease, cubic-bezier(0.16, 1, 0.3, 1)) 0.16s both;
 }
@@ -135,6 +141,7 @@
 .stat {
   display: flex;
   flex-direction: column;
+  align-items: center;
   gap: 4px;
 }
 
@@ -169,136 +176,19 @@
   letter-spacing: 0.1em;
   line-height: 1.4;
   text-transform: uppercase;
+  text-align: center;
 }
 
-.heroVisualColumn {
+.heroSearchRow {
   display: flex;
   min-width: 0;
-  flex-direction: column;
-  gap: clamp(28px, 3vw, 44px);
-}
-
-.heroVisual {
-  position: relative;
-  max-width: 100%;
-  aspect-ratio: 1 / 1.02;
-}
-
-.heroArtistCard {
-  position: absolute;
-  display: block;
-  overflow: hidden;
-  border-radius: 20px;
-  background: #fff;
-  box-shadow: 0 28px 60px rgba(17, 19, 24, 0.18);
-  animation: artistCardFloat 8s ease-in-out infinite;
-  transition: z-index 0s, box-shadow 220ms ease;
-}
-
-.heroArtistCard:hover,
-.heroArtistCard:focus-visible {
-  z-index: 5;
-  box-shadow: 0 30px 64px rgba(24, 30, 49, 0.24);
-  outline: none;
-}
-
-.heroArtistCard > img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.heroArtistCard1 {
-  --r: -5deg;
-  top: 10%;
-  left: 2%;
-  z-index: 1;
-  width: 44%;
-  height: 60%;
-}
-
-.heroArtistCard2 {
-  --r: 4deg;
-  top: 0;
-  right: 2%;
-  width: 46%;
-  height: 56%;
-  animation-delay: -2.5s;
-}
-
-.heroArtistCard3 {
-  --r: -2deg;
-  left: 26%;
-  bottom: 0;
-  z-index: 2;
-  width: 50%;
-  height: 48%;
-  animation-delay: -5s;
-}
-
-.heroArtistTag {
-  position: absolute;
-  right: 10px;
-  bottom: 10px;
-  left: 10px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-  padding: 9px 12px;
-  border-radius: 14px;
-  background: rgba(255, 255, 255, 0.9);
-  color: #111318;
-  backdrop-filter: blur(8px);
-}
-
-.heroArtistTag > i {
-  display: grid;
-  width: 34px;
-  height: 34px;
-  flex: 0 0 auto;
-  border-radius: 50%;
-  background: #6555d9;
-  color: #fff;
-  font-size: 11px;
-  font-style: normal;
-  font-weight: 800;
-  place-items: center;
-}
-
-.heroArtistTag > span {
-  min-width: 0;
-}
-
-.heroArtistTag b,
-.heroArtistTag small {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.heroArtistTag b {
-  font-size: 13px;
-  font-weight: 800;
-  letter-spacing: -0.01em;
-  line-height: 1.15;
-}
-
-.heroArtistTag small {
-  margin-top: 2px;
-  color: rgb(107, 112, 128);
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.11em;
-  text-transform: uppercase;
+  justify-content: center;
 }
 
 .heroSearch {
   display: flex;
   width: 100%;
-  max-width: 520px;
+  max-width: 800px;
   align-items: center;
   align-self: center;
   gap: 10px;
@@ -384,21 +274,24 @@
   max-width: 1120px;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 9px;
+  gap: 8px;
   margin-inline: auto;
 }
 
 .chip {
   display: inline-flex;
-  min-height: 42px;
+  min-height: 34px;
   align-items: center;
   gap: 8px;
-  padding: 8px 17px;
-  border: 1px solid currentColor;
+  padding: 8px 14px;
+  border: 1px solid #dfe3ec;
   border-radius: 999px;
   background: #fff;
+  color: #303644;
   font-size: 13px;
-  font-weight: 750;
+  font-weight: 700;
+  line-height: 1.3;
+  white-space: nowrap;
   cursor: pointer;
   transition: transform 160ms ease, background 160ms ease, color 160ms ease;
 }
@@ -412,11 +305,11 @@
   outline-offset: 3px;
 }
 
-.chipTone1 { color: #2357d7; }
-.chipTone2 { color: #d52745; }
-.chipTone3 { color: #9a6800; }
+.chip svg { width: 17px; height: 17px; flex: 0 0 17px; }
+.chip[data-tone="blue"] svg { color: #1673f2; }
+.chip[data-tone="red"] svg { color: #ec2a30; }
+.chip[data-tone="gold"] svg { color: #dfa900; }
 
-.chipAll,
 .chipAll[aria-pressed="true"],
 .chip[aria-pressed="true"] {
   border-color: #111318;
@@ -502,16 +395,17 @@
 .artistCard {
   min-width: 0;
   overflow: hidden;
-  border: 1px solid #e7e8ed;
-  border-radius: 9px;
+  border: 0;
+  border-radius: 18px;
   background: #fff;
-  box-shadow: 0 16px 34px rgba(21, 26, 40, 0.07);
+  box-shadow: 0 2px 10px rgba(32, 30, 29, 0.07);
   transition: transform 220ms ease, box-shadow 220ms ease;
 }
 
-.artistCard:hover {
+.artistCard:hover,
+.artistCard:focus-within {
   transform: translateY(-5px);
-  box-shadow: 0 24px 46px rgba(21, 26, 40, 0.13);
+  box-shadow: 0 8px 22px rgba(32, 30, 29, 0.1);
 }
 
 .artistCardLink {
@@ -519,6 +413,7 @@
   height: 100%;
   flex-direction: column;
   color: inherit;
+  text-decoration: none;
 }
 
 .artistCardLink:focus-visible {
@@ -529,11 +424,12 @@
 .artistImageWrap {
   position: relative;
   overflow: hidden;
-  aspect-ratio: 1.16 / 1;
-  background: #e6e8ee;
+  aspect-ratio: 4 / 5;
+  background: #eae9e9;
 }
 
 .artistImage,
+.artistSlide,
 .artistImageFallback {
   display: block;
   width: 100%;
@@ -542,12 +438,52 @@
 }
 
 .artistImage {
-  transition: transform 500ms cubic-bezier(0.22, 1, 0.36, 1);
+  position: absolute;
+  inset: 0;
 }
 
-.artistCard:hover .artistImage {
-  transform: scale(1.035);
+.artistSlide {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 350ms;
 }
+
+.artistSlide[data-active="true"] { opacity: 1; }
+
+.artistProgress {
+  position: absolute;
+  z-index: 2;
+  right: 12px;
+  bottom: 12px;
+  left: 12px;
+  display: flex;
+  gap: 5px;
+  pointer-events: none;
+}
+
+.artistProgress i {
+  position: relative;
+  height: 3px;
+  flex: 1;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.5);
+}
+
+.artistProgress i::after {
+  position: absolute;
+  inset: 0;
+  background: #fff;
+  content: "";
+  transform: scaleX(0);
+  transform-origin: left;
+}
+
+.artistProgress i[data-state="done"]::after { transform: scaleX(1); }
+.artistProgress i[data-state="active"]::after { animation: artistCardProgress 900ms linear both; }
 
 .artistImageFallback {
   display: grid;
@@ -558,24 +494,16 @@
   place-items: center;
 }
 
-.workCount,
 .newBadge {
   position: absolute;
   top: 12px;
+  z-index: 2;
   display: inline-flex;
   align-items: center;
   height: 30px;
   border-radius: 999px;
   font-size: 11px;
   font-weight: 800;
-}
-
-.workCount {
-  right: 12px;
-  padding-inline: 13px;
-  background: rgba(255, 255, 255, 0.92);
-  color: #17191f;
-  backdrop-filter: blur(8px);
 }
 
 .newBadge {
@@ -588,36 +516,46 @@
 
 .artistInfo {
   display: flex;
-  min-height: 177px;
   flex: 1 1 auto;
   flex-direction: column;
-  padding: 18px 18px 17px;
+  gap: 4px;
+  padding: 16px;
 }
 
 .artistIdentity {
   display: flex;
   min-width: 0;
+  min-height: 46px;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
 }
 
 .artistIdentity h2 {
-  display: flex;
+  display: block;
   min-width: 0;
   align-items: center;
   gap: 5px;
   margin: 0;
   overflow: hidden;
   color: #15171d;
-  font-size: 18px;
-  font-weight: 800;
+  font-size: 19px;
+  font-weight: 600;
   letter-spacing: 0;
-  line-height: 1.18;
+  line-height: 1.2;
+}
+
+.artistIdentity h2 > span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .artistIdentity h2 svg {
-  flex: 0 0 auto;
+  display: inline-block;
+  margin-left: 5px;
+  vertical-align: -2px;
   color: #2680ff;
   fill: #2680ff;
   stroke: #fff;
@@ -625,8 +563,8 @@
 
 .avatar {
   display: grid;
-  width: 39px;
-  height: 39px;
+  width: 42px;
+  height: 42px;
   flex: 0 0 auto;
   overflow: hidden;
   border-radius: 50%;
@@ -635,6 +573,7 @@
   font-size: 11px;
   font-weight: 800;
   place-items: center;
+  box-shadow: 0 2px 8px rgba(32, 30, 29, 0.14);
 }
 
 .avatar img {
@@ -646,19 +585,21 @@
 .cardRule {
   display: block;
   width: 100%;
-  height: 2px;
-  margin-top: 12px;
-  background: #df2f6c;
+  height: 1px;
+  margin: 6px 0 4px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #0d74ff 0%, #8a3bf2 12%, #fe171d 25%, #ff8a1f 37%, #ffd31b 50%, #ff8a1f 62%, #fe171d 75%, #8a3bf2 88%, #0d74ff 100%) 0 50% / 200% 100%;
 }
 
+.artistCard:is(:hover, :focus-within) .cardRule { animation: artistHeroFlow 28s linear infinite; }
+
 .disciplines {
-  min-height: 32px;
-  margin: 10px 0 0;
-  color: #697080;
-  font-size: 9px;
-  font-weight: 800;
-  letter-spacing: 0.11em;
-  line-height: 1.45;
+  margin: 0;
+  color: rgba(32, 30, 29, 0.55);
+  font-size: 9.5px;
+  font-weight: 500;
+  letter-spacing: 0.5px;
+  line-height: 1.35;
   text-transform: uppercase;
 }
 
@@ -668,24 +609,9 @@
   justify-content: space-between;
   gap: 12px;
   margin-top: auto;
-  padding-top: 13px;
+  padding-top: 10px;
   color: #525868;
   font-size: 12px;
-}
-
-.profileLink {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  color: #454b5c;
-  font-size: 11px;
-  font-weight: 800;
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
-}
-
-.artistCard:hover .profileLink {
-  color: #215ee7;
 }
 
 .emptyState {
@@ -954,18 +880,14 @@
   white-space: nowrap;
 }
 
-@keyframes artistCardFloat {
-  0%, 100% {
-    transform: translateY(0) rotate(var(--r, 0deg));
-  }
-  50% {
-    transform: translateY(-12px) rotate(calc(var(--r, 0deg) + 2deg));
-  }
-}
 
 @keyframes artistHeroFlow {
   0% { background-position: 0% 50%; }
   100% { background-position: 100% 50%; }
+}
+
+@keyframes artistCardProgress {
+  to { transform: scaleX(1); }
 }
 
 @keyframes artistButtonFlow {
@@ -1002,7 +924,6 @@
   .lead { margin-inline: auto; }
   .stat { align-items: center; }
   .stat span { text-align: center; }
-  .heroVisual { width: 100%; max-width: 520px; margin-inline: auto; }
   .browserToolbar { align-items: flex-start; flex-direction: column; }
   .selects { width: 100%; }
   .selects label { flex: 1 1 0; }
@@ -1019,15 +940,14 @@
 }
 
 @media (max-width: 620px) {
+  .heroCopy h1 { font-size: clamp(26px, 7.4vw, 36px); }
   .heroSearch { padding-left: 15px; }
   .heroSearch input { font-size: 13px; }
   .heroSearch button { padding-inline: 16px; font-size: 10px; }
-  .chip { min-height: 38px; padding-inline: 13px; font-size: 11px; }
   .selects { flex-direction: column; }
   .selects label { flex-basis: auto; }
   .selects select { max-width: none; flex: 1; }
   .artistGrid { grid-template-columns: 1fr; gap: 18px; }
-  .artistImageWrap { aspect-ratio: 1.22 / 1; }
   .ctaInner { width: calc(100% - 40px); min-height: 0; padding-block: 60px; }
   .ctaCopy h2 { font-size: clamp(40px, 12vw, 54px); }
   .ctaActions { flex-direction: column; align-items: stretch; }
@@ -1035,12 +955,6 @@
   .stepIcon { width: 46px; height: 46px; }
 }
 
-@media (max-width: 600px) {
-  .heroArtistTag { padding: 7px 9px; }
-  .heroArtistTag b { font-size: 12px; }
-  .heroArtistTag small { display: none; }
-  .heroArtistCard1 .heroArtistTag { top: 12px; bottom: auto; }
-}
 
 @media (max-width: 480px) {
   .stats { gap: 14px 18px; }
@@ -1054,7 +968,9 @@
   .ctaCopy h2 > span,
   .heroSearch,
   .heroSearch button,
-  .heroArtistCard,
   .ctaStarsSecond { animation: none; }
-  .artistCard, .artistImage, .chip, .progressTrack i { transition: none; }
+  .artistCard, .artistSlide, .chip, .progressTrack i { transition: none; }
+  .artistCard:is(:hover, :focus-within) .cardRule,
+  .artistProgress i::after { animation: none; }
+  .artistCard:hover, .artistCard:focus-within { transform: none; }
 }

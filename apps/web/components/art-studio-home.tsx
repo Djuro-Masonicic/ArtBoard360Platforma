@@ -4,8 +4,6 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUpRight,
-  BriefcaseBusiness,
-  CircleHelp,
   GraduationCap,
   Layers3,
   Palette,
@@ -646,6 +644,7 @@ function Tools() {
           {toolGroups.map((group) => (
             <section
               className={`${styles.toolColumn} ${styles.reveal}`}
+              data-accent={group.accent}
               data-reveal=""
               key={group.title}
               style={{ "--tool-color": group.color, "--tool-ring": group.ring } as CSSProperties}
@@ -684,7 +683,75 @@ function Tools() {
   );
 }
 
-type HomeArtist = { disciplines: string; id: string; image: string; name: string; profile: string; slug: string };
+type HomeArtist = { disciplines: string; id: string; image: string; images: string[]; name: string; profile: string; slug: string };
+
+function CommunityArtistCard({ artist, duplicate }: { artist: HomeArtist; duplicate: boolean }) {
+  const [isActive, setIsActive] = useState(false);
+  const [activeSlide, setActiveSlide] = useState(0);
+  const [failedImages, setFailedImages] = useState<string[]>([]);
+  const galleryImages = artist.images.filter((image) => !failedImages.includes(image));
+  const [firstName, ...remainingName] = artist.name.trim().split(/\s+/);
+  const lastName = remainingName.join(" ");
+
+  useEffect(() => {
+    if (!isActive || galleryImages.length <= 1 || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const interval = window.setInterval(() => {
+      setActiveSlide((current) => (current + 1) % galleryImages.length);
+    }, 900);
+    return () => window.clearInterval(interval);
+  }, [galleryImages.length, isActive]);
+
+  function startGallery() {
+    setActiveSlide(0);
+    setIsActive(true);
+  }
+
+  function stopGallery() {
+    setIsActive(false);
+    setActiveSlide(0);
+  }
+
+  function skipFailedImage(image: string) {
+    setFailedImages((current) => current.includes(image) ? current : [...current, image]);
+    setActiveSlide(0);
+  }
+
+  return (
+    <a
+      aria-hidden={duplicate || undefined}
+      className={styles.artistCarouselCard}
+      data-zq-card=""
+      href={`/artists/${artist.slug}`}
+      onBlur={stopGallery}
+      onFocus={startGallery}
+      onMouseEnter={startGallery}
+      onMouseLeave={stopGallery}
+      rel="noreferrer"
+      tabIndex={duplicate ? -1 : undefined}
+      target="_blank"
+    >
+      <span className={styles.artistCarouselArtwork}>
+        {galleryImages[0] ? <img alt={duplicate ? "" : `Rad umjetnika ${artist.name}`} loading="lazy" onError={() => skipFailedImage(galleryImages[0]!)} src={galleryImages[0]} /> : null}
+        {isActive && galleryImages.length > 1 ? galleryImages.map((image, index) => (
+          <img alt="" className={styles.artistCarouselSlide} data-active={activeSlide === index} decoding="async" key={image} onError={() => skipFailedImage(image)} src={image} />
+        )) : null}
+        {isActive && galleryImages.length > 1 ? (
+          <span aria-hidden="true" className={styles.artistCarouselProgress}>
+            {galleryImages.map((image, index) => <i data-state={activeSlide === index ? "active" : index < activeSlide ? "done" : "pending"} key={image} />)}
+          </span>
+        ) : null}
+      </span>
+      <span className={styles.artistCarouselBody}>
+        <span className={styles.artistCarouselIdentity}>
+          <strong>{firstName}{lastName ? <><br />{lastName}</> : null}</strong>
+          <span className={styles.artistCarouselAvatar}><img alt="" loading="lazy" src={artist.profile} /></span>
+        </span>
+        <i className={styles.artistCarouselLine} />
+        <small>{artist.disciplines}</small>
+      </span>
+    </a>
+  );
+}
 
 function Community({ artists }: { artists: HomeArtist[] }) {
   const carouselArtists = [...artists, ...artists];
@@ -698,34 +765,9 @@ function Community({ artists }: { artists: HomeArtist[] }) {
       </header>
       <div className={styles.artistCarousel} data-zq="">
         <div className={styles.artistCarouselTrack} data-zq-track="">
-          {carouselArtists.map((artist, index) => {
-            const duplicate = index >= artists.length;
-
-            return (
-              <a
-                aria-hidden={duplicate || undefined}
-                className={styles.artistCarouselCard}
-                data-zq-card=""
-                href={`/artists/${artist.slug}`}
-                key={`${artist.id}-${duplicate ? "duplicate" : "original"}`}
-                rel="noreferrer"
-                tabIndex={duplicate ? -1 : undefined}
-                target="_blank"
-              >
-                <span className={styles.artistCarouselArtwork}>
-                  <img alt={duplicate ? "" : `Rad umjetnika ${artist.name}`} loading="lazy" src={artist.image} />
-                </span>
-                <span className={styles.artistCarouselBody}>
-                  <span className={styles.artistCarouselIdentity}>
-                    <strong>{artist.name}</strong>
-                    <span className={styles.artistCarouselAvatar}><img alt="" loading="lazy" src={artist.profile} /></span>
-                  </span>
-                  <i className={styles.artistCarouselLine} />
-                  <small>{artist.disciplines}</small>
-                </span>
-              </a>
-            );
-          })}
+          {carouselArtists.map((artist, index) => (
+            <CommunityArtistCard artist={artist} duplicate={index >= artists.length} key={`${artist.id}-${index >= artists.length ? "duplicate" : "original"}`} />
+          ))}
         </div>
       </div>
       <div className={styles.actionsCenter}>
@@ -922,8 +964,59 @@ function Contact() {
   };
   return (
     <section className={styles.contact} id="kontakt">
-      <div className={styles.contactIntro}><p className={styles.eyebrow}>Javi nam se</p><h2>Imaš ideju ili pitanje?<br /><span>Piši nam.</span></h2><p>Bilo da tražiš kreativnog partnera za novi projekat ili ti je potrebna podrška vezana za ArtBoard platformu, javi nam se putem kontakt forme ili nam piši na email.</p><button onClick={() => setTopic("Usluge")}><BriefcaseBusiness /><span><small>Usluge i saradnje</small>Projekat na kojem želiš da radimo zajedno</span><ArrowRight /></button><button onClick={() => setTopic("Podrška")}><CircleHelp /><span><small>ArtBoard podrška</small>Pitanje o profilu, alatima ili platformi</span><ArrowRight /></button><div><small>Ili direktno</small><a href="mailto:info@artstudio360.me">info@artstudio360.me</a></div></div>
-      <form className={styles.contactForm} onSubmit={onSubmit}><p>Kontakt forma</p><label>Ime i prezime<input name="name" placeholder="Tvoje ime" required /></label><label>Email<input name="email" placeholder="ime@email.com" required type="email" /></label><fieldset><legend>Tema</legend>{["Usluge", "Podrška", "Ostalo"].map((value) => <button className={topic === value ? styles.selectedTopic : ""} key={value} onClick={() => setTopic(value)} type="button"><i />{value}</button>)}</fieldset><label>Poruka<textarea name="message" placeholder="Ukratko o ideji, projektu ili pitanju..." required rows={5} /></label><button className={styles.submitButton} type="submit">Pošalji poruku <ArrowRight /></button><small>Odgovaramo direktno na e-mail koji ostaviš u formi.</small></form>
+      <div className={styles.contactInner}>
+        <div className={styles.contactIntro}>
+          <p className={styles.eyebrow}>Javi nam se</p>
+          <h2>Imaš ideju ili pitanje?<br /><span>Piši nam.</span></h2>
+          <p>Bilo da tražiš kreativnog partnera za novi projekat ili ti je potrebna podrška vezana za ArtBoard platformu, javi nam se putem kontakt forme ili nam piši na email.</p>
+          <div className={styles.contactOptions}>
+            <a className={styles.contactOption} data-topic="services" href="#kontakt-forma" onClick={() => setTopic("Usluge")}>
+              <span className={styles.contactOptionIcon}>
+                <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                  <rect x="3" y="7" width="18" height="13" rx="2" />
+                  <path d="M9 7V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5V7" />
+                  <path d="M3 12h18" />
+                </svg>
+              </span>
+              <span className={styles.contactOptionCopy}><small>Usluge i saradnje</small><strong>Projekat na kojem želiš da radimo zajedno</strong></span>
+              <ArrowRight aria-hidden="true" className={styles.contactOptionArrow} size={16} />
+            </a>
+            <a className={styles.contactOption} data-topic="support" href="#kontakt-forma" onClick={() => setTopic("Podrška")}>
+              <span className={styles.contactOptionIcon}>
+                <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="M9.6 9.3a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.6" />
+                  <path d="M12 17h.01" />
+                </svg>
+              </span>
+              <span className={styles.contactOptionCopy}><small>ArtBoard podrška</small><strong>Pitanje o profilu, alatima ili platformi</strong></span>
+              <ArrowRight aria-hidden="true" className={styles.contactOptionArrow} size={16} />
+            </a>
+          </div>
+          <div className={styles.contactDirect}><small>Ili direktno</small><a href="mailto:info@artstudio360.me">info@artstudio360.me</a></div>
+        </div>
+        <div className={styles.contactFormPanel} id="kontakt-forma">
+          <form className={styles.contactForm} onSubmit={onSubmit}>
+            <p className={styles.eyebrow}>Kontakt forma</p>
+            <label className={styles.contactField}>Ime i prezime<input autoComplete="name" name="name" placeholder="Tvoje ime" required /></label>
+            <label className={styles.contactField}>Email<input autoComplete="email" name="email" placeholder="ime@email.com" required type="email" /></label>
+            <fieldset className={styles.contactTopics}>
+              <legend>Tema</legend>
+              <div className={styles.contactTopicOptions}>
+                {["Usluge", "Podrška", "Ostalo"].map((value, index) => (
+                  <label className={styles.contactTopic} data-tone={index} key={value}>
+                    <input checked={topic === value} name="topic" onChange={() => setTopic(value)} type="radio" value={value} />
+                    <span><i aria-hidden="true" />{value}</span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+            <label className={styles.contactField}>Poruka<textarea name="message" placeholder="Ukratko o ideji, projektu ili pitanju..." required /></label>
+            <button className={styles.submitButton} type="submit">Pošalji poruku <ArrowRight aria-hidden="true" size={16} /></button>
+            <small>Odgovaramo direktno na e-mail koji ostaviš u formi.</small>
+          </form>
+        </div>
+      </div>
     </section>
   );
 }
@@ -978,7 +1071,8 @@ function collectArtists(artists: Artist[]): HomeArtist[] {
   return artists.flatMap((artist) => {
     const image = artist.artworks.find((artwork) => artwork.isFeatured)?.imageUrl ?? artist.artworks[0]?.imageUrl ?? artist.coverImageUrl;
     if (!image) return [];
+    const images = [...new Set([image, ...artist.artworks.map((artwork) => artwork.imageUrl)].filter((url): url is string => Boolean(url)))].slice(0, 3);
     const profile = artist.profileThumbnailUrl ?? artist.profileImageUrl ?? artist.thumbnailUrl ?? artist.coverImageUrl ?? image;
-    return [{ disciplines: artist.disciplines.slice(0, 2).map((item) => item.name).join(" · ") || "Umjetnost", id: artist.id, image, name: artist.name, profile, slug: artist.slug }];
+    return [{ disciplines: artist.disciplines.slice(0, 2).map((item) => item.name).join(" · ") || "Umjetnost", id: artist.id, image, images, name: artist.name, profile, slug: artist.slug }];
   }).slice(0, 8);
 }

@@ -5,17 +5,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, UserRound } from "lucide-react";
 
 import { sharedTestimonials } from "@/components/services-testimonial-rail";
+import { artBoardTestimonialOrder } from "./artboard-testimonial-authors";
 
-const artBoardTestimonialOrder = [
-  "Anita Grgurević",
-  "Petar Đurišić",
-  "Jovana Berkuljan",
-  "Nina Sekulović",
-  "Sofija Drakulović",
-  "Janja Ćetković",
-  "Nadežda Bojana Babović",
-  "Hana Hurić",
-] as const;
+
 
 const artBoardTestimonials = artBoardTestimonialOrder.flatMap((author) => {
   const testimonial = sharedTestimonials.find((item) => item.author === author);
