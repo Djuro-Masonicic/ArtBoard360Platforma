@@ -763,7 +763,13 @@ function Community({ artists }: { artists: HomeArtist[] }) {
         <h2><span className={styles.gradientText}>Zajednica umjetnika</span><br />koja svakodnevno raste.</h2>
         <div>Istraži autore i otkrij radove koji oblikuju umjetničku scenu Crne Gore i regiona.</div>
       </header>
-      <div className={styles.artistCarousel} data-zq="">
+      <div
+        className={styles.artistCarousel}
+        data-zq=""
+        onTouchStart={(event) => { event.currentTarget.dataset.touching = "true"; }}
+        onTouchEnd={(event) => { if (event.touches.length === 0) delete event.currentTarget.dataset.touching; }}
+        onTouchCancel={(event) => { delete event.currentTarget.dataset.touching; }}
+      >
         <div className={styles.artistCarouselTrack} data-zq-track="">
           {carouselArtists.map((artist, index) => (
             <CommunityArtistCard artist={artist} duplicate={index >= artists.length} key={`${artist.id}-${index >= artists.length ? "duplicate" : "original"}`} />
