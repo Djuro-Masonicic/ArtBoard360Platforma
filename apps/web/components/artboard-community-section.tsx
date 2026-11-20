@@ -47,10 +47,14 @@ const CommunityArtistCard = memo(function CommunityArtistCard({
   artist,
   isClone,
   kind,
+  touchKey,
+  isTouchActive,
 }: {
   artist: CommunityArtist;
   isClone: boolean;
   kind: CommunityColumn["kind"];
+  touchKey: string;
+  isTouchActive: boolean;
 }) {
   const [isActive, setIsActive] = useState(false);
   const [activeSlide, setActiveSlide] = useState<number | null>(null);
@@ -62,6 +66,14 @@ const CommunityArtistCard = memo(function CommunityArtistCard({
   const galleryPlayback = useRef<() => void>(() => {});
   const galleryImages = artist.artworks.filter((artwork) => !failedImageUrls.includes(artwork.url)).slice(0, 3);
   const baseArtwork = galleryImages[0];
+  const galleryActive = isActive || isTouchActive;
+
+  useEffect(() => {
+    if (isTouchActive) {
+      setGalleryReady(true);
+      setActiveSlide(0);
+    } else if (!isActive) setActiveSlide(null);
+  }, [isTouchActive, isActive]);
 
   useEffect(() => {
     if (!cardRef.current || typeof IntersectionObserver === "undefined") {
@@ -79,7 +91,7 @@ const CommunityArtistCard = memo(function CommunityArtistCard({
   }, []);
 
   useEffect(() => {
-    if (!isActive || galleryImages.length <= 1) return;
+    if (!galleryActive || galleryImages.length <= 1) return;
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
     let interval: number | undefined;
     const stop = () => window.clearInterval(interval);
@@ -100,7 +112,7 @@ const CommunityArtistCard = memo(function CommunityArtistCard({
       document.removeEventListener("visibilitychange", updatePlayback);
       reducedMotion.removeEventListener("change", updatePlayback);
     };
-  }, [galleryImages.length, isActive]);
+  }, [galleryImages.length, galleryActive]);
 
   function startGallery() {
     setGalleryReady(true);
@@ -117,8 +129,8 @@ const CommunityArtistCard = memo(function CommunityArtistCard({
   const lastName = remainingName.join(" ");
 
   return (
-    <article className={`artboard-community__card artboard-community__card--${kind}`} data-ab-artist="" data-community-reveal="" data-reveal="" onMouseEnter={startGallery} onMouseLeave={stopGallery} ref={cardRef}>
-      <Link aria-label={`${artist.name}, umjetnički profil`} className="artboard-community__card-link" href={`/umjetnik/${artist.slug}`} onBlur={stopGallery} onFocus={startGallery} tabIndex={isClone ? -1 : undefined} />
+    <article className={`artboard-community__card artboard-community__card--${kind}`} data-ab-artist="" data-community-reveal="" data-reveal="" data-touch-key={touchKey} data-touch-active={isTouchActive || undefined} onMouseEnter={() => { if (window.matchMedia("(hover: hover) and (pointer: fine)").matches) startGallery(); }} onMouseLeave={stopGallery} ref={cardRef}>
+      <Link aria-label={`${artist.name}, umjetnički profil`} className="artboard-community__card-link" href={`/umjetnik/${artist.slug}`} onBlur={stopGallery} onFocus={(event) => { if (event.currentTarget.matches(":focus-visible")) startGallery(); }} tabIndex={isClone ? -1 : undefined} />
       <div className="artboard-community__image-wrap">
         {baseArtwork ? (
           <img alt={baseArtwork.alt} className="artboard-community__base-image" decoding="async" loading="lazy" onError={() => setFailedImageUrls((current) => current.includes(baseArtwork.url) ? current : [...current, baseArtwork.url])} src={baseArtwork.url} />
@@ -164,6 +176,87 @@ export function ArtBoardCommunitySection({ artists }: { artists: CommunityArtist
   const pointerInsideRef = useRef(false);
   const pauseUntilRef = useRef(0);
   const playbackRef = useRef<() => void>(() => {});
+  const touchActiveRef = useRef(false);
+  const [heldCard, setHeldCard] = useState<string | null>(null);
+
+  useEffect(() => {
+    const catalog = catalogRef.current;
+    if (!catalog) return;
+    let touchInteraction = false;
+    let suppressClickUntil = 0;
+    let gesture: { id: number; x: number; y: number; scrollLeft: number; started: number; axis: "x" | "y" | null } | null = null;
+
+    const finish = () => {
+      if (!gesture) return;
+      const current = gesture;
+      gesture = null;
+      if (current.axis || performance.now() - current.started >= 350) suppressClickUntil = performance.now() + 800;
+      if (catalog.hasPointerCapture(current.id)) catalog.releasePointerCapture(current.id);
+      touchActiveRef.current = false;
+      pauseUntilRef.current = 0;
+      setHeldCard(null);
+      playbackRef.current();
+    };
+    const start = (event: PointerEvent) => {
+      touchInteraction = event.pointerType !== "mouse";
+      if (!touchInteraction) return;
+      if (!event.isPrimary || gesture) { finish(); return; }
+      gesture = { id: event.pointerId, x: event.clientX, y: event.clientY, scrollLeft: catalog.scrollLeft, started: performance.now(), axis: null };
+      suppressClickUntil = 0;
+      touchActiveRef.current = true;
+      const card = (event.target as Element).closest<HTMLElement>("[data-touch-key]");
+      setHeldCard(card?.dataset.touchKey ?? null);
+      playbackRef.current();
+    };
+    const move = (event: PointerEvent) => {
+      if (!gesture || event.pointerId !== gesture.id) return;
+      const dx = event.clientX - gesture.x;
+      const dy = event.clientY - gesture.y;
+      if (!gesture.axis && Math.max(Math.abs(dx), Math.abs(dy)) > 8) {
+        gesture.axis = Math.abs(dx) > Math.abs(dy) ? "x" : "y";
+        setHeldCard(null);
+        if (gesture.axis === "x") catalog.setPointerCapture(event.pointerId);
+      }
+      if (gesture.axis !== "x") return;
+      if (event.cancelable) event.preventDefault();
+      const desired = gesture.scrollLeft - dx;
+      const midpoint = catalog.scrollWidth / 2;
+      catalog.scrollLeft = shouldLoop && midpoint > 0
+        ? Math.max(1, ((desired % midpoint) + midpoint) % midpoint)
+        : desired;
+    };
+    const end = (event: PointerEvent) => { if (event.pointerId === gesture?.id) finish(); };
+    const contextMenu = (event: MouseEvent) => {
+      if (touchInteraction || window.matchMedia("(hover: none)").matches) event.preventDefault();
+    };
+    const click = (event: MouseEvent) => {
+      if (event.detail !== 0 && performance.now() < suppressClickUntil) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    };
+    const visibility = () => { if (document.hidden) finish(); };
+    catalog.addEventListener("pointerdown", start);
+    catalog.addEventListener("pointermove", move, { passive: false });
+    catalog.addEventListener("contextmenu", contextMenu);
+    catalog.addEventListener("click", click, true);
+    window.addEventListener("pointerup", end);
+    window.addEventListener("pointercancel", end);
+    window.addEventListener("blur", finish);
+    document.addEventListener("visibilitychange", visibility);
+    return () => {
+      catalog.removeEventListener("pointerdown", start);
+      catalog.removeEventListener("pointermove", move);
+      catalog.removeEventListener("contextmenu", contextMenu);
+      catalog.removeEventListener("click", click, true);
+      window.removeEventListener("pointerup", end);
+      window.removeEventListener("pointercancel", end);
+      window.removeEventListener("blur", finish);
+      document.removeEventListener("visibilitychange", visibility);
+      touchActiveRef.current = false;
+      setHeldCard(null);
+    };
+  }, [renderedColumns, shouldLoop]);
 
   useEffect(() => {
     const section = sectionRef.current;
@@ -206,7 +299,7 @@ export function ArtBoardCommunitySection({ artists }: { artists: CommunityArtist
       window.cancelAnimationFrame(frame);
       window.clearTimeout(wakeTimeout);
       lastTime = null;
-      if (!isVisible || document.hidden || reducedMotion.matches || pointerInsideRef.current) return;
+      if (!isVisible || document.hidden || reducedMotion.matches || pointerInsideRef.current || touchActiveRef.current) return;
       const delay = pauseUntilRef.current - performance.now();
       if (delay > 0) {
         wakeTimeout = window.setTimeout(updatePlayback, delay);
@@ -215,7 +308,7 @@ export function ArtBoardCommunitySection({ artists }: { artists: CommunityArtist
       frame = window.requestAnimationFrame(tick);
     };
     const tick = (time: number) => {
-      if (!isVisible || document.hidden || reducedMotion.matches || pointerInsideRef.current || time < pauseUntilRef.current) {
+      if (!isVisible || document.hidden || reducedMotion.matches || pointerInsideRef.current || touchActiveRef.current || time < pauseUntilRef.current) {
         updatePlayback();
         return;
       }
@@ -278,10 +371,13 @@ export function ArtBoardCommunitySection({ artists }: { artists: CommunityArtist
 
         {renderedColumns.length > 0 ? (
           <div className="artboard-community__gallery-shell">
-            <div className="artboard-community__gallery-viewport" data-loop="" id="ab-catalog" onFocusCapture={() => pauseFor(4000)} onPointerDown={() => pauseFor(4000)} onPointerEnter={(event) => { if (event.pointerType === "mouse") { pointerInsideRef.current = true; playbackRef.current(); } }} onPointerLeave={(event) => { if (event.pointerType !== "mouse") return; pointerInsideRef.current = false; pauseFor(1200); }} onTouchStart={() => pauseFor(4000)} onWheel={() => pauseFor(4000)} ref={catalogRef}>
+            <div className="artboard-community__gallery-viewport" data-loop="" id="ab-catalog" onFocusCapture={(event) => { if (event.target.matches(":focus-visible")) pauseFor(4000); }} onPointerDown={(event) => { if (event.pointerType === "mouse") pauseFor(4000); }} onPointerEnter={(event) => { if (event.pointerType === "mouse") { pointerInsideRef.current = true; playbackRef.current(); } }} onPointerLeave={(event) => { if (event.pointerType !== "mouse") return; pointerInsideRef.current = false; pauseFor(1200); }} onWheel={() => pauseFor(4000)} ref={catalogRef}>
               {renderedColumns.map((column, columnIndex) => (
                 <div aria-hidden={column.isClone ? "true" : undefined} className={`artboard-community__gallery-column artboard-community__gallery-column--${column.kind}`} key={`${column.isClone ? "clone" : "source"}-${column.key}-${columnIndex}`}>
-                  {column.artists.map((artist) => <CommunityArtistCard artist={artist} isClone={column.isClone} key={`${column.isClone ? "clone" : "source"}-${column.key}-${artist.id}`} kind={column.kind} />)}
+                  {column.artists.map((artist) => {
+                    const touchKey = `${column.isClone ? "clone" : "source"}-${column.key}-${artist.id}`;
+                    return <CommunityArtistCard artist={artist} isClone={column.isClone} key={touchKey} kind={column.kind} touchKey={touchKey} isTouchActive={heldCard === touchKey} />;
+                  })}
                 </div>
               ))}
             </div>

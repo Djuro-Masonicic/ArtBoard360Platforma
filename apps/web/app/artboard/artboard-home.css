@@ -494,6 +494,32 @@
   letter-spacing: 0.3px;
 }
 
+.artboard-platform-page #umjetnici .artboard-community__gallery-viewport {
+  touch-action: pan-y pinch-zoom;
+  -webkit-touch-callout: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.artboard-platform-page #umjetnici .artboard-community__card-link { -webkit-touch-callout: none; }
+.artboard-platform-page #umjetnici .artboard-community__card img { pointer-events: none; -webkit-user-drag: none; }
+.artboard-platform-page #umjetnici [data-touch-active="true"] .ab-cbars { opacity: 1; transform: none; }
+
+@media (hover: none) {
+  .artboard-platform-page #umjetnici .artboard-community__card:hover { transform: none !important; }
+}
+
+@media (max-width: 760px) {
+  /* Cover the space behind the floating header while the FAQ intro stays sticky. */
+  .artboard-platform-page .artboard-faq__aside::before {
+    position: absolute;
+    z-index: -1;
+    inset: -78px calc(-1 * clamp(20px, 4vw, 56px)) 0;
+    background: #f7f7f9;
+    content: "";
+  }
+}
+
 .artboard-platform-page #umjetnici .artboard-community__card:is(:hover, :focus-within) { box-shadow: var(--ab-home-shadow) !important; }
 
 .artboard-platform-page :is(
