@@ -685,21 +685,24 @@ function Tools() {
 
 type HomeArtist = { disciplines: string; id: string; image: string; images: string[]; name: string; profile: string; slug: string };
 
-function CommunityArtistCard({ artist, duplicate }: { artist: HomeArtist; duplicate: boolean }) {
+function CommunityArtistCard({ artist, duplicate, index, touchActive }: { artist: HomeArtist; duplicate: boolean; index: number; touchActive: boolean }) {
   const [isActive, setIsActive] = useState(false);
   const [activeSlide, setActiveSlide] = useState(0);
   const [failedImages, setFailedImages] = useState<string[]>([]);
   const galleryImages = artist.images.filter((image) => !failedImages.includes(image));
   const [firstName, ...remainingName] = artist.name.trim().split(/\s+/);
   const lastName = remainingName.join(" ");
+  const galleryActive = isActive || touchActive;
 
   useEffect(() => {
-    if (!isActive || galleryImages.length <= 1 || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (!galleryActive) return;
+    setActiveSlide(0);
+    if (galleryImages.length <= 1 || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const interval = window.setInterval(() => {
       setActiveSlide((current) => (current + 1) % galleryImages.length);
     }, 900);
     return () => window.clearInterval(interval);
-  }, [galleryImages.length, isActive]);
+  }, [galleryImages.length, galleryActive]);
 
   function startGallery() {
     setActiveSlide(0);
@@ -721,10 +724,11 @@ function CommunityArtistCard({ artist, duplicate }: { artist: HomeArtist; duplic
       aria-hidden={duplicate || undefined}
       className={styles.artistCarouselCard}
       data-zq-card=""
+      data-zq-index={index}
       href={`/artists/${artist.slug}`}
       onBlur={stopGallery}
-      onFocus={startGallery}
-      onMouseEnter={startGallery}
+      onFocus={(event) => { if (event.currentTarget.matches(":focus-visible")) startGallery(); }}
+      onMouseEnter={() => { if (window.matchMedia("(hover: hover) and (pointer: fine)").matches) startGallery(); }}
       onMouseLeave={stopGallery}
       rel="noreferrer"
       tabIndex={duplicate ? -1 : undefined}
@@ -732,10 +736,10 @@ function CommunityArtistCard({ artist, duplicate }: { artist: HomeArtist; duplic
     >
       <span className={styles.artistCarouselArtwork}>
         {galleryImages[0] ? <img alt={duplicate ? "" : `Rad umjetnika ${artist.name}`} loading="lazy" onError={() => skipFailedImage(galleryImages[0]!)} src={galleryImages[0]} /> : null}
-        {isActive && galleryImages.length > 1 ? galleryImages.map((image, index) => (
+        {galleryActive && galleryImages.length > 1 ? galleryImages.map((image, index) => (
           <img alt="" className={styles.artistCarouselSlide} data-active={activeSlide === index} decoding="async" key={image} onError={() => skipFailedImage(image)} src={image} />
         )) : null}
-        {isActive && galleryImages.length > 1 ? (
+        {galleryActive && galleryImages.length > 1 ? (
           <span aria-hidden="true" className={styles.artistCarouselProgress}>
             {galleryImages.map((image, index) => <i data-state={activeSlide === index ? "active" : index < activeSlide ? "done" : "pending"} key={image} />)}
           </span>
@@ -755,6 +759,100 @@ function CommunityArtistCard({ artist, duplicate }: { artist: HomeArtist; duplic
 
 function Community({ artists }: { artists: HomeArtist[] }) {
   const carouselArtists = [...artists, ...artists];
+  const railRef = useRef<HTMLDivElement>(null);
+  const [heldCard, setHeldCard] = useState<number | null>(null);
+
+  useEffect(() => {
+    const rail = railRef.current;
+    const track = rail?.querySelector<HTMLElement>("[data-zq-track]");
+    if (!rail || !track) return;
+
+    let touchInteraction = false;
+    let suppressClickUntil = 0;
+    let gesture: {
+      id: number; x: number; y: number; started: number; axis: "x" | "y" | null;
+      animation: Animation | undefined; time: number; duration: number; distance: number; scrollLeft: number;
+    } | null = null;
+
+    const finish = () => {
+      if (!gesture) return;
+      const current = gesture;
+      gesture = null;
+      if (current.axis || performance.now() - current.started >= 350) suppressClickUntil = performance.now() + 800;
+      delete rail.dataset.touching;
+      if (rail.hasPointerCapture(current.id)) rail.releasePointerCapture(current.id);
+      setHeldCard(null);
+    };
+
+    const start = (event: PointerEvent) => {
+      touchInteraction = event.pointerType !== "mouse";
+      if (!touchInteraction) return;
+      if (!event.isPrimary || gesture) { finish(); return; }
+      const animation = track.getAnimations()[0];
+      const gap = Number.parseFloat(getComputedStyle(track).columnGap) || 0;
+      gesture = {
+        id: event.pointerId, x: event.clientX, y: event.clientY, started: performance.now(), axis: null,
+        animation, time: Number(animation?.currentTime) || 0,
+        duration: Number(animation?.effect?.getTiming().duration) || 60000,
+        distance: (track.scrollWidth + gap) / 2, scrollLeft: rail.scrollLeft,
+      };
+      suppressClickUntil = 0;
+      rail.dataset.touching = "true";
+      const card = (event.target as Element).closest<HTMLElement>("[data-zq-index]");
+      setHeldCard(card ? Number(card.dataset.zqIndex) : null);
+    };
+
+    const move = (event: PointerEvent) => {
+      if (!gesture || event.pointerId !== gesture.id) return;
+      const dx = event.clientX - gesture.x;
+      const dy = event.clientY - gesture.y;
+      if (!gesture.axis && Math.max(Math.abs(dx), Math.abs(dy)) > 8) {
+        gesture.axis = Math.abs(dx) > Math.abs(dy) ? "x" : "y";
+        setHeldCard(null);
+        if (gesture.axis === "x") rail.setPointerCapture(event.pointerId);
+      }
+      if (gesture.axis !== "x") return;
+      if (event.cancelable) event.preventDefault();
+      if (gesture.animation && gesture.distance > 0) {
+        // Scrub the existing loop instead of adding a second animation or a visible jump.
+        const time = gesture.time - dx / gesture.distance * gesture.duration;
+        gesture.animation.currentTime = ((time % gesture.duration) + gesture.duration) % gesture.duration;
+      } else {
+        rail.scrollLeft = gesture.scrollLeft - dx;
+      }
+    };
+
+    const end = (event: PointerEvent) => { if (event.pointerId === gesture?.id) finish(); };
+    const contextMenu = (event: MouseEvent) => {
+      if (touchInteraction || window.matchMedia("(hover: none)").matches) event.preventDefault();
+    };
+    const click = (event: MouseEvent) => {
+      if (event.detail !== 0 && performance.now() < suppressClickUntil) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    };
+    const visibility = () => { if (document.hidden) finish(); };
+
+    rail.addEventListener("pointerdown", start);
+    rail.addEventListener("pointermove", move, { passive: false });
+    rail.addEventListener("contextmenu", contextMenu);
+    rail.addEventListener("click", click, true);
+    window.addEventListener("pointerup", end);
+    window.addEventListener("pointercancel", end);
+    window.addEventListener("blur", finish);
+    document.addEventListener("visibilitychange", visibility);
+    return () => {
+      rail.removeEventListener("pointerdown", start);
+      rail.removeEventListener("pointermove", move);
+      rail.removeEventListener("contextmenu", contextMenu);
+      rail.removeEventListener("click", click, true);
+      window.removeEventListener("pointerup", end);
+      window.removeEventListener("pointercancel", end);
+      window.removeEventListener("blur", finish);
+      document.removeEventListener("visibilitychange", visibility);
+    };
+  }, []);
 
   return (
     <section className={styles.community} id="zajednica">
@@ -766,13 +864,11 @@ function Community({ artists }: { artists: HomeArtist[] }) {
       <div
         className={styles.artistCarousel}
         data-zq=""
-        onTouchStart={(event) => { event.currentTarget.dataset.touching = "true"; }}
-        onTouchEnd={(event) => { if (event.touches.length === 0) delete event.currentTarget.dataset.touching; }}
-        onTouchCancel={(event) => { delete event.currentTarget.dataset.touching; }}
+        ref={railRef}
       >
         <div className={styles.artistCarouselTrack} data-zq-track="">
           {carouselArtists.map((artist, index) => (
-            <CommunityArtistCard artist={artist} duplicate={index >= artists.length} key={`${artist.id}-${index >= artists.length ? "duplicate" : "original"}`} />
+            <CommunityArtistCard artist={artist} duplicate={index >= artists.length} index={index} touchActive={heldCard === index} key={`${artist.id}-${index >= artists.length ? "duplicate" : "original"}`} />
           ))}
         </div>
       </div>
