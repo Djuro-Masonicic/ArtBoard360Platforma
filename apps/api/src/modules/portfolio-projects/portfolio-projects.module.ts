@@ -19,13 +19,15 @@ import { PortfolioPaymentContextService } from "./portfolio-payment-context.serv
 import { MockPaymentsController, MockPaymentsGuard } from './mock-payments.controller';
 import { MockPaymentsService } from './mock-payments.service';
 import { PromotionPurchaseService } from '../promotions/promotion-purchase.service';
+import { MailModule } from "../../mail/mail.module";
+import { PortfolioPurchaseMailService } from "./portfolio-purchase-mail.service";
 
 // Portfolio Builder is intentionally its own module because it will grow into:
 // PDF generation, payment tracking, public share links, and admin review.
 @Module({
-  imports: [AuthModule, StorageModule],
+  imports: [AuthModule, StorageModule, MailModule],
   controllers: [PortfolioProjectsController, AdminPortfolioProjectsController, PortfolioCollectionsController, PortfolioCommerceController, AdminPortfolioPurchasesController, PortfolioEditorController, PortfolioPaymentContextController, MockPaymentsController],
-  providers: [PortfolioProjectsService, PortfolioAccessGuard, PortfolioCollectionsService, PortfolioCollectionsEnabledGuard, PortfolioCommerceService, PortfolioGuestService, GuestProcessingGuard, PortfolioEditorService, PortfolioEditorProcessingGuard, PortfolioPaymentContextService, MockPaymentsService, MockPaymentsGuard, PromotionPurchaseService],
-  exports: [PortfolioCommerceService],
+  providers: [PortfolioProjectsService, PortfolioAccessGuard, PortfolioCollectionsService, PortfolioCollectionsEnabledGuard, PortfolioCommerceService, PortfolioGuestService, GuestProcessingGuard, PortfolioEditorService, PortfolioEditorProcessingGuard, PortfolioPaymentContextService, MockPaymentsService, MockPaymentsGuard, PromotionPurchaseService, PortfolioPurchaseMailService],
+  exports: [PortfolioCommerceService, PortfolioPurchaseMailService],
 })
 export class PortfolioProjectsModule {}

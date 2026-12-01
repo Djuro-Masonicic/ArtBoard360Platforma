@@ -30,7 +30,7 @@ const premiumFeatures = [
 
 function Features({ items }: { items: Array<{ label: string; comingSoon?: boolean }> }) {
   return <>
-    <p className={styles.included}>Uključeno</p>
+    <p className={styles.included} data-ab-type="eyebrow">Uključeno</p>
     <ul className={styles.features}>
       {items.map(({ label, comingSoon }) => <li key={label}>
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#1a7cff"
@@ -62,7 +62,7 @@ export default function PackagesPage() {
       <p className={styles.intro}>Kreiraj profil i koristi osnovne ArtBoard servise besplatno ili otključaj puni pristup alatima kroz Premium članstvo.</p>
       <div className={styles.plans}>
         <article className={`${styles.plan} ${styles.free}`} aria-labelledby="paketi-free">
-          <div className={styles.planHeading}><h2 id="paketi-free">Besplatno</h2><p className={styles.price}>0€</p></div>
+          <div className={styles.planHeading}><h2 id="paketi-free">Besplatno</h2><p className={styles.price} data-ab-type="price">0€</p></div>
           <div className={styles.divider} aria-hidden="true" />
           <p className={styles.description}>Za umjetnike koji žele da predstave svoj rad i istraže ArtBoard mogućnosti.</p>
           <Features items={freeFeatures.map(label => ({ label }))} />
@@ -71,7 +71,7 @@ export default function PackagesPage() {
         <article className={`${styles.plan} ${styles.premium}`} aria-labelledby="paketi-premium">
           <div className={styles.premiumPanel}>
             <div className={styles.planHeading}><h2 id="paketi-premium">Premium</h2>
-              <p className={styles.price}><span className={styles.pricePrefix}>od</span><span className={styles.gradientText}>8,90€</span></p>
+              <p className={styles.price} data-ab-type="price"><span className={styles.pricePrefix}>od</span><span className={styles.gradientText}>8,90€</span></p>
             </div>
             <div className={styles.divider} aria-hidden="true" />
             <p className={styles.description}>Isti Premium pristup. Ti biraš iznos koji ti trenutno odgovara.</p>

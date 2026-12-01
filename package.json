@@ -17,6 +17,7 @@
     "dev": "concurrently -n web,api -c blue,green \"npm run dev:web\" \"npm run dev:api\"",
     "dev:web": "npm run dev --workspace @artboard/web",
     "dev:api": "npm run start:dev --workspace @artboard/api",
+    "dev:webhook-proxy": "node scripts/allsecure-webhook-proxy.cjs",
     "build": "npm run build --workspace @artboard/api && npm run build --workspace @artboard/web",
     "railway:build:api": "npm run build --workspace @artboard/api",
     "railway:start:api": "npm run start:railway --workspace @artboard/api",

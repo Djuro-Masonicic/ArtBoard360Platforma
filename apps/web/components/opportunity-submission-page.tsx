@@ -240,7 +240,7 @@ export function OpportunitySubmissionPage() {
         <div className={styles.heroInner}>
           <Link className={styles.backLink} href="/oglasi"><ArrowLeft size={14} />Oglasna tabla</Link>
           <h1>Objavi oglas <span>besplatno.</span></h1>
-          <p>Predstavi konkurs, posao, rezidenciju ili saradnju umjetnicima iz regiona. Popuni kratku formu, a nakon provjere oglas postaje dostupan na Oglasnoj tabli.</p>
+          <p data-ab-type="lead">Predstavi konkurs, posao, rezidenciju ili saradnju umjetnicima iz regiona. Popuni kratku formu, a nakon provjere oglas postaje dostupan na Oglasnoj tabli.</p>
           <div className={styles.heroPoints}>
             <span><Check size={14} />Besplatno</span>
             <span><Check size={14} />Bez naloga</span>

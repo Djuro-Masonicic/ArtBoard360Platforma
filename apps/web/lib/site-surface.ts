@@ -21,6 +21,7 @@ const artBoardPrefixes = [
   "/pretplata",
   "/placanje",
   "/portfolio-purchase",
+  "/portfolio-delivery",
   "/admin",
   "/upload",
   "/uredi-profil",

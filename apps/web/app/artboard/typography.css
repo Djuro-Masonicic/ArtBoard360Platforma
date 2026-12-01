@@ -1,0 +1,117 @@
+/* ArtBoard public-page type scale, measured from /artboard.
+   ArtStudio home shares the weight/spacing tokens, with its own sizes/leading.
+   Dashboard, editor and export documents never receive the public-page marker. */
+:root {
+  --public-font-smoothing: auto;
+  --public-font-synthesis-weight: none;
+  --ab-type-heading-weight: 700;
+  --ab-type-hero-spacing: -0.035em;
+  --ab-type-heading-spacing: -0.038em;
+  --ab-type-card-spacing: -0.025em;
+  --ab-type-body-weight: 500;
+  --ab-type-body-spacing: 0px;
+  --ab-type-emphasis-weight: 600;
+  --ab-type-eyebrow-weight: 700;
+  --ab-type-eyebrow-spacing: 0.5px;
+  --ab-type-cta-weight: 700;
+  --ab-type-cta-spacing: 0.3px;
+  --ab-type-hero-size: clamp(34px, 5.4vw, 68px);
+  --ab-type-section-size: clamp(32px, 5vw, 65px);
+  --ab-type-panel-size: clamp(21px, 2vw, 30px);
+  --ab-type-card-size: clamp(18px, 1.8vw, 25px);
+  --ab-type-lead-size: clamp(15px, 1.35vw, 18px);
+  --ab-type-body-size: 15px;
+  --ab-type-caption-size: 12.5px;
+  --ab-type-eyebrow-size: 11px;
+  --ab-type-cta-size: 12.5px;
+}
+
+/* Native smoothing on every public section; preserve real italic and all face weights.
+   !important overrides older component-specific antialiased declarations on macOS. */
+:where([data-public-font-rendering], [data-ab-public-type]),
+:where([data-public-font-rendering], [data-ab-public-type]) * {
+  -webkit-font-smoothing: var(--public-font-smoothing) !important;
+  -moz-osx-font-smoothing: auto !important;
+  font-synthesis-weight: var(--public-font-synthesis-weight);
+}
+
+[data-ab-public-type] {
+  font-size: var(--ab-type-body-size);
+  font-weight: var(--ab-type-body-weight);
+  letter-spacing: var(--ab-type-body-spacing);
+}
+
+[data-ab-public-type] :is(h1, h2, h3, h4, h5, h6, strong) {
+  font-weight: var(--ab-type-heading-weight) !important;
+}
+[data-ab-public-type] :is(h1, h2, h3, h4, h5, h6) :is(span, strong) {
+  font-weight: inherit !important;
+}
+[data-ab-public-type] h1 {
+  font-size: var(--ab-type-hero-size) !important;
+  line-height: 1.08;
+  letter-spacing: var(--ab-type-hero-spacing);
+}
+[data-ab-public-type] h2 {
+  font-size: var(--ab-type-panel-size) !important;
+}
+[data-ab-public-type] h3 {
+  font-size: var(--ab-type-card-size) !important;
+}
+[data-ab-public-type] :is(p, li, blockquote),
+[data-ab-public-type] [data-ab-type="body"] {
+  font-size: var(--ab-type-body-size) !important;
+  font-weight: var(--ab-type-body-weight) !important;
+}
+
+[data-ab-public-type] [data-ab-type="section-title"] {
+  font-size: var(--ab-type-section-size) !important;
+  line-height: 1.08;
+  letter-spacing: var(--ab-type-heading-spacing);
+}
+[data-ab-public-type] [data-ab-type="panel-title"] {
+  font-size: var(--ab-type-panel-size) !important;
+}
+[data-ab-public-type] [data-ab-type="card-title"] {
+  font-size: var(--ab-type-card-size) !important;
+  font-weight: var(--ab-type-heading-weight) !important;
+}
+[data-ab-public-type] :is(p[class*="intro" i], p[class*="lead" i], [data-ab-type="lead"]) {
+  font-size: var(--ab-type-lead-size) !important;
+  font-weight: var(--ab-type-body-weight) !important;
+  line-height: 1.62;
+}
+[data-ab-public-type] [data-ab-type="caption"] {
+  font-size: var(--ab-type-caption-size) !important;
+  font-weight: var(--ab-type-body-weight) !important;
+}
+
+[data-ab-public-type] :is([class*="eyebrow" i], [data-ab-type="eyebrow"]) {
+  font-size: var(--ab-type-eyebrow-size) !important;
+  font-weight: var(--ab-type-eyebrow-weight) !important;
+  letter-spacing: var(--ab-type-eyebrow-spacing) !important;
+}
+[data-ab-public-type] :is(button, [role="button"]) {
+  font-weight: var(--ab-type-cta-weight) !important;
+  letter-spacing: var(--ab-type-cta-spacing) !important;
+}
+[data-ab-public-type] :is(
+  button[type="submit"],
+  a[class*="action" i],
+  a[class*="button" i],
+  a[class*="cta" i],
+  [data-ab-type="cta"]
+) {
+  font-size: var(--ab-type-cta-size) !important;
+  font-weight: var(--ab-type-cta-weight) !important;
+  letter-spacing: var(--ab-type-cta-spacing) !important;
+}
+/* A title implemented as a button keeps its heading's scale and tracking. */
+[data-ab-public-type] :is(h2, h3) button { font-size: inherit; font-weight: inherit !important; letter-spacing: inherit !important; }
+[data-ab-public-type] :is(input, textarea, select) { font-weight: var(--ab-type-body-weight); }
+[data-ab-public-type] [data-ab-type="price"] {
+  font-size: var(--ab-type-panel-size) !important;
+  font-weight: var(--ab-type-emphasis-weight) !important;
+}
+[data-ab-public-type] [data-ab-type="stats"] strong { font-size: var(--ab-type-hero-size) !important; font-weight: 700; }
+[data-ab-public-type] [data-ab-type="stats"] span { font-size: var(--ab-type-eyebrow-size); font-weight: 700; letter-spacing: 0.5px; }

@@ -15,6 +15,8 @@ import type { Artist } from "@/types/api";
 
 import { artboardDisciplines, ArtBoardDisciplineIcon } from "./artboard-discipline-icons";
 import { ArtBoardAnimatedStat } from "./artboard-animated-stat";
+import { ArtBoardArtistRail } from "./artboard-community-section";
+import { toCommunityArtists } from "@/lib/community-artists";
 import {
   ArtistCard,
   formatDiscipline,
@@ -36,6 +38,7 @@ export function ArtistsBrowser({ artists, totalArtists }: ArtistsBrowserProps) {
   const [selectedCity, setSelectedCity] = useState("");
   const [sortValue, setSortValue] = useState("name-asc");
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const showcaseArtists = useMemo(() => toCommunityArtists(artists), [artists]);
 
   const disciplines = useMemo(() => getDisciplineOptions(artists), [artists]);
   const cities = useMemo(() => getCityOptions(artists), [artists]);
@@ -98,7 +101,7 @@ export function ArtistsBrowser({ artists, totalArtists }: ArtistsBrowserProps) {
                 profile.
               </p>
 
-              <div className={styles.stats} id="stats">
+              <div className={styles.stats} id="stats" data-ab-type="stats">
                 <Stat value={Math.max(70, totalArtists)} label="Objavljenih umjetnika" />
                 <Stat value={1013} label="Objavljenih radova" formatValue />
                 <Stat value={26} label="Umjetničkih disciplina" suffix="" />
@@ -132,6 +135,8 @@ export function ArtistsBrowser({ artists, totalArtists }: ArtistsBrowserProps) {
           </div>
         </div>
       </section>
+
+      <ArtBoardArtistRail artists={showcaseArtists} layout="row" direction="right" catalogId="artists-showcase-catalog" />
 
       <section className={styles.browser} id="pretrazivac">
         <div className={styles.wrap}>
@@ -249,7 +254,7 @@ export function ArtistsBrowser({ artists, totalArtists }: ArtistsBrowserProps) {
               <p className={styles.ctaEyebrow}>
                 <span />Postani dio ArtBoard zajednice
               </p>
-              <h2>
+              <h2 data-ab-type="section-title">
                 Tvoj profil može biti <span>sljedeći</span> u pretraživaču.
               </h2>
               <p>

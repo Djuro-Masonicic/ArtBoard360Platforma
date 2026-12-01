@@ -1,21 +1,30 @@
 "use client";
 import { useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { newDeliverySecret } from "@/lib/portfolio-guest-transport";
 import styles from "./portfolio-export-workspace.module.css";
 export function PortfolioAccountPurchase({ id, disabled }: { id: string; disabled: boolean }) {
+  const router = useRouter();
   const [busy, setBusy] = useState(false), [error, setError] = useState(""), [purchase, setPurchase] = useState<string | null>(null);
+  const sending = useRef(false);
   const attempt = useRef<{ operationKey: string; deliverySecret: string } | null>(null);
   async function prepare() {
+    if (sending.current) return;
+    if (purchase) {
+      router.push(`/pretplata/placanje?proizvod=portfolio&narudzbina=${purchase}`);
+      return;
+    }
+    sending.current = true;
     setBusy(true); setError("");
     try {
       attempt.current ??= { operationKey: crypto.randomUUID(), deliverySecret: newDeliverySecret() };
       const response = await fetch(`/api/portfolio-commerce/projects/${id}/purchase`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(attempt.current) });
       const result = await response.json(); if (!response.ok) { if (response.status < 500) attempt.current = null; throw Error(result.message || "Narudžbina nije pripremljena."); }
       setPurchase(result.id);
+      router.push(`/pretplata/placanje?proizvod=portfolio&narudzbina=${result.id}`);
     } catch (failure) { setError(failure instanceof Error ? failure.message : "Narudžbina nije pripremljena."); }
-    finally { setBusy(false); }
+    finally { sending.current = false; setBusy(false); }
   }
-  return <div>{purchase ? <><a className={styles.outline} href={`/pretplata/placanje?proizvod=portfolio&narudzbina=${purchase}`}>Detalji plaćanja</a><a className={styles.outline} href={`/portfolio-purchase/${purchase}`}>Status dodatnog izvoza · ništa nije naplaćeno</a></>
-    : <button type="button" className={styles.outline} disabled={busy || disabled} onClick={() => void prepare()}>{busy ? "Priprema…" : "Pripremi narudžbinu za dodatni izvoz"}</button>}
+  return <div><button type="button" className={styles.outline} disabled={busy || disabled} onClick={() => void prepare()}>{busy ? "Priprema…" : "Plati dodatni izvoz"}</button>
     {error ? <p className={styles.error} role="alert">{error}</p> : null}</div>;
 }

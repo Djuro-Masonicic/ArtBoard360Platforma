@@ -95,7 +95,16 @@ export function readCollectionsEnabled(value: string | undefined): boolean {
 
 export const env = {
   mockPaymentsEnabled: readMockPaymentsEnabled(process.env.MOCK_PAYMENTS_ENABLED),
+  allsecureSandboxEnabled: process.env.ALLSECURE_SANDBOX_ENABLED === "true" &&
+  (process.env.NODE_ENV ?? "development") !== "production",
+
+  allsecureApiUsername : readOptionalEnv("ALLSECURE_API_USERNAME"),
+  allsecureApiPassword : readOptionalEnv("ALLSECURE_API_PASSWORD"),
+  allsecureApiKey: readOptionalEnv("ALLSECURE_API_KEY"),
+  allsecureSharedSecret: readOptionalEnv("ALLSECURE_SHARED_SECRET"),
+  allsecureApiOrigin: readOptionalEnv("ALLSECURE_API_ORIGIN"),
   artistCollectionsEnabled: readCollectionsEnabled(process.env.ARTIST_COLLECTIONS_ENABLED),
+  allsecureCallbackUrl: readOptionalEnv("ALLSECURE_CALLBACK_URL"),
   portfolioCollectionsEnabled: readCollectionsEnabled(process.env.PORTFOLIO_COLLECTIONS_ENABLED),
   nodeEnv: process.env.NODE_ENV ?? "development",
   apiPort: readFirstNumberEnv(["PORT", "API_PORT"], 4000),

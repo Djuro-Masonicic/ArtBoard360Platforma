@@ -51,6 +51,9 @@
 .cardFields, .method { margin-top: clamp(28px, 3vw, 36px); }
 .cardFields h3, .method h3 { margin: 0; }
 .fields { display: flex; flex-direction: column; gap: 12px; margin-top: 14px; }
+.hostedField { height: 46px; width: 100%; margin-top: 7px; }
+.hostedField iframe { width: 100%; height: 100%; border: 0; }
+.mockActions button[aria-pressed="true"] { border-color: #111318; background: #111318; color: #fff; }
 .fields label { display: flex; flex-direction: column; gap: 7px; min-width: 0; font-size: 12.5px; font-weight: 700; color: #4a4f60; }
 .fieldPair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
 .page input:not([type="checkbox"]) { width: 100%; min-width: 0; height: 46px; padding: 13px 14px; border: 1.4px solid #e3e5eb; border-radius: 12px; background: #f7f7f9; color: #111318; font-family: inherit; font-size: 15px; font-weight: 500; outline: none; opacity: 1; }

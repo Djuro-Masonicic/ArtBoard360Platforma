@@ -133,6 +133,22 @@ async function buildFixture() {
     await desktop.route('**/__artboard-touch-fixture*', serveFixture);
     await desktop.goto(`${base}/__artboard-touch-fixture`);
     const desktopCatalog = desktop.locator('#ab-catalog');
+    // Enter the gallery with only its top 80px visible, as in normal page scrolling.
+    await desktop.locator('#root main > div').first().evaluate(el => { el.style.height = '1200px'; });
+    await desktop.mouse.move(1, 1);
+    await desktopCatalog.evaluate(el => window.scrollTo({ top: scrollY + el.getBoundingClientRect().top - innerHeight + 80, behavior: 'instant' }));
+    await desktop.waitForTimeout(150);
+    const enteringScroll = await desktopCatalog.evaluate(el => el.scrollLeft);
+    await desktop.waitForTimeout(350);
+    assert(await desktopCatalog.evaluate(el => el.scrollLeft) > enteringScroll + 3, 'The strip starts with only its top 80px visible, without another scroll');
+    await desktop.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+    await desktop.waitForTimeout(100);
+    const offscreenScroll = await desktopCatalog.evaluate(el => el.scrollLeft);
+    await desktop.waitForTimeout(250);
+    assert.equal(await desktopCatalog.evaluate(el => el.scrollLeft), offscreenScroll, 'Offscreen strip stays paused');
+    await desktopCatalog.evaluate(el => window.scrollTo({ top: scrollY + el.getBoundingClientRect().top - innerHeight + 80, behavior: 'instant' }));
+    await desktop.waitForTimeout(350);
+    assert(await desktopCatalog.evaluate(el => el.scrollLeft) > offscreenScroll + 3, 'Re-entering with 80px visible resumes without further scrolling');
     await desktopCatalog.scrollIntoViewIfNeeded();
     await desktop.waitForTimeout(1300);
     const box = await desktopCatalog.boundingBox();
@@ -144,8 +160,24 @@ async function buildFixture() {
     await desktop.waitForTimeout(200);
     assert.equal(await desktopCatalog.evaluate(el => el.scrollLeft), hoverScroll);
     await desktop.mouse.move(1, 1);
-    await desktop.waitForTimeout(1500);
-    assert(await desktopCatalog.evaluate(el => el.scrollLeft) > hoverScroll + 3);
+    await desktop.waitForTimeout(250);
+    assert(await desktopCatalog.evaluate(el => el.scrollLeft) > hoverScroll + 3, 'Mouse exit immediately resumes the strip');
+    for (let repeat = 0; repeat < 3; repeat++) {
+      await desktop.mouse.move(box.x + 200, box.y + 100);
+      await desktop.waitForTimeout(100);
+      const stopped = await desktopCatalog.evaluate(el => el.scrollLeft);
+      await desktop.waitForTimeout(150);
+      assert.equal(await desktopCatalog.evaluate(el => el.scrollLeft), stopped);
+      await desktop.mouse.move(1, 1);
+      await desktop.waitForTimeout(250);
+      assert(await desktopCatalog.evaluate(el => el.scrollLeft) > stopped + 3, 'Repeated mouse exits must resume playback');
+    }
+    await desktop.mouse.move(box.x + 200, box.y + 100);
+    await desktopCatalog.dispatchEvent('wheel', { deltaX: 32 });
+    const wheelPaused = await desktopCatalog.evaluate(el => el.scrollLeft);
+    await desktop.mouse.move(1, 1);
+    await desktop.waitForTimeout(250);
+    assert(await desktopCatalog.evaluate(el => el.scrollLeft) > wheelPaused + 3, 'Leaving after wheel input clears the interaction delay');
     await desktop.locator('#umjetnici input').fill('Test Umjetnik 0');
     assert.equal(await desktop.locator('[data-ab-artist]').count(), 1);
     await desktop.keyboard.press('Tab');

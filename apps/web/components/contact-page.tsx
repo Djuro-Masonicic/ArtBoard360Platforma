@@ -49,13 +49,13 @@ export function ContactPage() {
       <p className={styles.lead}>Bilo da tražiš kreativnog partnera za novi projekat ili ti je potrebna podrška vezana za ArtBoard platformu, javi nam se putem kontakt forme ili nam piši na e-mail.</p>
       <div className={styles.contactChoices} aria-label="Vrsta upita">
         <button type="button" aria-pressed={topic === "services"} disabled={pending} className={topic === "services" ? styles.selectedService : ""} onClick={() => setTopic("services")}>
-          <span className={styles.serviceIcon}><ContactGlyph kind="briefcase" /></span><span className={styles.choiceCopy}><span className={styles.serviceLabel}>Usluge i saradnje</span><strong>Projekat na kojem želiš da radimo zajedno</strong></span><ContactGlyph kind="arrow" size={18} />
+          <span className={styles.serviceIcon}><ContactGlyph kind="briefcase" /></span><span className={styles.choiceCopy}><span className={styles.serviceLabel} data-ab-type="eyebrow">Usluge i saradnje</span><strong>Projekat na kojem želiš da radimo zajedno</strong></span><ContactGlyph kind="arrow" size={18} />
         </button>
         <button type="button" aria-pressed={topic === "support"} disabled={pending} className={topic === "support" ? styles.selectedSupport : ""} onClick={() => setTopic("support")}>
-          <span className={styles.supportIcon}><ContactGlyph kind="help" /></span><span className={styles.choiceCopy}><span className={styles.supportLabel}>ArtBoard podrška</span><strong>Pitanje o profilu, alatima ili platformi</strong></span><ContactGlyph kind="arrow" size={18} />
+          <span className={styles.supportIcon}><ContactGlyph kind="help" /></span><span className={styles.choiceCopy}><span className={styles.supportLabel} data-ab-type="eyebrow">ArtBoard podrška</span><strong>Pitanje o profilu, alatima ili platformi</strong></span><ContactGlyph kind="arrow" size={18} />
         </button>
       </div>
-      <div className={styles.directContact}><span>Ili direktno</span><a href="mailto:info@artstudio360.me">info@artstudio360.me</a></div>
+      <div className={styles.directContact}><span data-ab-type="eyebrow">Ili direktno</span><a href="mailto:info@artstudio360.me">info@artstudio360.me</a></div>
     </div>
     <div className={styles.formCard + (submitted ? " " + styles.successCard : "")} ref={cardRef} style={submitted ? { minHeight: successHeight } : undefined} data-contact-card="">
       {submitted ? <section className={styles.success} aria-live="polite" role="status" aria-labelledby="contact-success-title">
@@ -70,7 +70,7 @@ export function ContactPage() {
         <div className={styles.topicField}><span id="contact-topic-label">Tema</span><div className={styles.topicButtons} role="group" aria-labelledby="contact-topic-label">{contactTopics.map(item => <button key={item.id} type="button" disabled={pending} aria-pressed={topic === item.id} className={topic === item.id ? styles[item.id] : ""} onClick={() => setTopic(item.id)}>{item.label}</button>)}</div></div>
         <label htmlFor="contact-message"><span>Poruka</span><textarea id="contact-message" name="message" rows={5} placeholder="Ukratko o ideji, projektu ili pitanju…" required maxLength={10000} value={values.message} disabled={pending} onChange={e => update("message", e.target.value)} aria-invalid={Boolean(errors.message)} aria-describedby={errors.message ? "contact-message-error" : undefined} />{errors.message ? <span className={styles.fieldError} id="contact-message-error">{errors.message}</span> : null}</label>
         <div className={styles.honeypot} aria-hidden="true"><label htmlFor="contact-website">Website<input id="contact-website" name="website" tabIndex={-1} autoComplete="off" value={values.website} onChange={e => update("website", e.target.value)} /></label></div>
-        <div className={styles.submitRow}><button className={styles.submitButton} type="submit" disabled={pending}>{pending ? "Šaljemo…" : "Pošalji poruku"}<span><ContactGlyph kind="arrow" size={14} /></span></button><p className={styles.formNote}>{pending ? "Poruka se šalje…" : "Odgovaramo direktno na e-mail koji ostaviš u formi."}</p></div>
+        <div className={styles.submitRow}><button className={styles.submitButton} type="submit" disabled={pending}>{pending ? "Šaljemo…" : "Pošalji poruku"}<span><ContactGlyph kind="arrow" size={14} /></span></button><p className={styles.formNote} data-ab-type="caption">{pending ? "Poruka se šalje…" : "Odgovaramo direktno na e-mail koji ostaviš u formi."}</p></div>
         {error ? <p className={styles.error} role="alert">{error}</p> : null}
       </form>}
     </div>

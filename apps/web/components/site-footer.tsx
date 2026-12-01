@@ -9,6 +9,9 @@ import profileStyles from "./artist-profile-footer.module.css";
 
 export function SiteFooter() {
   const pathname = usePathname();
+  if (pathname === "/artboard") {
+    return <div className={profileStyles.artboardHomeFooterFrame}><ArtBoardFooter id="kontakt" home /></div>;
+  }
   if (getSiteSurface(pathname) === "artboard") {
     // The legal document already has its own #kontakt content section.
     return <ArtBoardFooter id={pathname === "/uslovi-koriscenja" ? "artboard-footer" : "kontakt"} />;
@@ -16,18 +19,18 @@ export function SiteFooter() {
   return <ArtStudioFooter />;
 }
 
-function ArtBoardFooter({ id }: { id: string }) {
+function ArtBoardFooter({ id, home = false }: { id: string; home?: boolean }) {
   return (
     <footer
       data-artboard-footer=""
-      className={`${profileStyles.footer} ${profileStyles.artboardFooter}`}
+      className={`${profileStyles.footer} ${profileStyles.artboardFooter} ${home ? profileStyles.artboardHomeFooter : ""}`}
       id={id}
     >
       <div className={profileStyles.inner}>
         <div className={profileStyles.grid}>
           <div className={profileStyles.identity}>
             <Link className={profileStyles.brand} href={siteRoutes.artboard} aria-label="ArtBoard početna">
-              <ArtBoardLogo tone="dark" />
+              <ArtBoardLogo tone={home ? "light" : "dark"} />
             </Link>
             <p>Tvoj prostor za umjetnost.</p>
             <strong>Created by Art Studio 360</strong>

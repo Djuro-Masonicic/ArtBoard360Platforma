@@ -17,6 +17,8 @@ import type { CSSProperties } from "react";
 import type { Artist } from "@/types/api";
 import type { ArtBoardStats } from "@/services/stats";
 
+import { ArtBoardArtistRail, type CommunityArtist } from "./artboard-community-section";
+import { toCommunityArtists } from "@/lib/community-artists";
 import styles from "./art-studio-home.module.css";
 
 const asset = (id: string, extension = "jpg") => `/artstudio-home/${id}.${extension}`;
@@ -181,7 +183,7 @@ const testimonials = [
 ] as const;
 
 export function ArtStudioHome({ artists, stats }: { artists: Artist[]; stats: ArtBoardStats }) {
-  const showcaseArtists = useMemo(() => collectArtists(artists), [artists]);
+  const showcaseArtists = useMemo(() => toCommunityArtists(artists), [artists]);
   const projectRailRef = useRef<HTMLDivElement>(null);
 
   return (
@@ -683,177 +685,7 @@ function Tools() {
   );
 }
 
-type HomeArtist = { disciplines: string; id: string; image: string; images: string[]; name: string; profile: string; slug: string };
-
-function CommunityArtistCard({ artist, duplicate, index, touchActive }: { artist: HomeArtist; duplicate: boolean; index: number; touchActive: boolean }) {
-  const [isActive, setIsActive] = useState(false);
-  const [activeSlide, setActiveSlide] = useState(0);
-  const [failedImages, setFailedImages] = useState<string[]>([]);
-  const galleryImages = artist.images.filter((image) => !failedImages.includes(image));
-  const [firstName, ...remainingName] = artist.name.trim().split(/\s+/);
-  const lastName = remainingName.join(" ");
-  const galleryActive = isActive || touchActive;
-
-  useEffect(() => {
-    if (!galleryActive) return;
-    setActiveSlide(0);
-    if (galleryImages.length <= 1 || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const interval = window.setInterval(() => {
-      setActiveSlide((current) => (current + 1) % galleryImages.length);
-    }, 900);
-    return () => window.clearInterval(interval);
-  }, [galleryImages.length, galleryActive]);
-
-  function startGallery() {
-    setActiveSlide(0);
-    setIsActive(true);
-  }
-
-  function stopGallery() {
-    setIsActive(false);
-    setActiveSlide(0);
-  }
-
-  function skipFailedImage(image: string) {
-    setFailedImages((current) => current.includes(image) ? current : [...current, image]);
-    setActiveSlide(0);
-  }
-
-  return (
-    <a
-      aria-hidden={duplicate || undefined}
-      className={styles.artistCarouselCard}
-      data-zq-card=""
-      data-zq-index={index}
-      href={`/artists/${artist.slug}`}
-      onBlur={stopGallery}
-      onFocus={(event) => { if (event.currentTarget.matches(":focus-visible")) startGallery(); }}
-      onMouseEnter={() => { if (window.matchMedia("(hover: hover) and (pointer: fine)").matches) startGallery(); }}
-      onMouseLeave={stopGallery}
-      rel="noreferrer"
-      tabIndex={duplicate ? -1 : undefined}
-      target="_blank"
-    >
-      <span className={styles.artistCarouselArtwork}>
-        {galleryImages[0] ? <img alt={duplicate ? "" : `Rad umjetnika ${artist.name}`} loading="lazy" onError={() => skipFailedImage(galleryImages[0]!)} src={galleryImages[0]} /> : null}
-        {galleryActive && galleryImages.length > 1 ? galleryImages.map((image, index) => (
-          <img alt="" className={styles.artistCarouselSlide} data-active={activeSlide === index} decoding="async" key={image} onError={() => skipFailedImage(image)} src={image} />
-        )) : null}
-        {galleryActive && galleryImages.length > 1 ? (
-          <span aria-hidden="true" className={styles.artistCarouselProgress}>
-            {galleryImages.map((image, index) => <i data-state={activeSlide === index ? "active" : index < activeSlide ? "done" : "pending"} key={image} />)}
-          </span>
-        ) : null}
-      </span>
-      <span className={styles.artistCarouselBody}>
-        <span className={styles.artistCarouselIdentity}>
-          <strong>{firstName}{lastName ? <><br />{lastName}</> : null}</strong>
-          <span className={styles.artistCarouselAvatar}><img alt="" loading="lazy" src={artist.profile} /></span>
-        </span>
-        <i className={styles.artistCarouselLine} />
-        <small>{artist.disciplines}</small>
-      </span>
-    </a>
-  );
-}
-
-function Community({ artists }: { artists: HomeArtist[] }) {
-  const carouselArtists = [...artists, ...artists];
-  const railRef = useRef<HTMLDivElement>(null);
-  const [heldCard, setHeldCard] = useState<number | null>(null);
-
-  useEffect(() => {
-    const rail = railRef.current;
-    const track = rail?.querySelector<HTMLElement>("[data-zq-track]");
-    if (!rail || !track) return;
-
-    let touchInteraction = false;
-    let suppressClickUntil = 0;
-    let gesture: {
-      id: number; x: number; y: number; started: number; axis: "x" | "y" | null;
-      animation: Animation | undefined; time: number; duration: number; distance: number; scrollLeft: number;
-    } | null = null;
-
-    const finish = () => {
-      if (!gesture) return;
-      const current = gesture;
-      gesture = null;
-      if (current.axis || performance.now() - current.started >= 350) suppressClickUntil = performance.now() + 800;
-      delete rail.dataset.touching;
-      if (rail.hasPointerCapture(current.id)) rail.releasePointerCapture(current.id);
-      setHeldCard(null);
-    };
-
-    const start = (event: PointerEvent) => {
-      touchInteraction = event.pointerType !== "mouse";
-      if (!touchInteraction) return;
-      if (!event.isPrimary || gesture) { finish(); return; }
-      const animation = track.getAnimations()[0];
-      const gap = Number.parseFloat(getComputedStyle(track).columnGap) || 0;
-      gesture = {
-        id: event.pointerId, x: event.clientX, y: event.clientY, started: performance.now(), axis: null,
-        animation, time: Number(animation?.currentTime) || 0,
-        duration: Number(animation?.effect?.getTiming().duration) || 60000,
-        distance: (track.scrollWidth + gap) / 2, scrollLeft: rail.scrollLeft,
-      };
-      suppressClickUntil = 0;
-      rail.dataset.touching = "true";
-      const card = (event.target as Element).closest<HTMLElement>("[data-zq-index]");
-      setHeldCard(card ? Number(card.dataset.zqIndex) : null);
-    };
-
-    const move = (event: PointerEvent) => {
-      if (!gesture || event.pointerId !== gesture.id) return;
-      const dx = event.clientX - gesture.x;
-      const dy = event.clientY - gesture.y;
-      if (!gesture.axis && Math.max(Math.abs(dx), Math.abs(dy)) > 8) {
-        gesture.axis = Math.abs(dx) > Math.abs(dy) ? "x" : "y";
-        setHeldCard(null);
-        if (gesture.axis === "x") rail.setPointerCapture(event.pointerId);
-      }
-      if (gesture.axis !== "x") return;
-      if (event.cancelable) event.preventDefault();
-      if (gesture.animation && gesture.distance > 0) {
-        // Scrub the existing loop instead of adding a second animation or a visible jump.
-        const time = gesture.time - dx / gesture.distance * gesture.duration;
-        gesture.animation.currentTime = ((time % gesture.duration) + gesture.duration) % gesture.duration;
-      } else {
-        rail.scrollLeft = gesture.scrollLeft - dx;
-      }
-    };
-
-    const end = (event: PointerEvent) => { if (event.pointerId === gesture?.id) finish(); };
-    const contextMenu = (event: MouseEvent) => {
-      if (touchInteraction || window.matchMedia("(hover: none)").matches) event.preventDefault();
-    };
-    const click = (event: MouseEvent) => {
-      if (event.detail !== 0 && performance.now() < suppressClickUntil) {
-        event.preventDefault();
-        event.stopPropagation();
-      }
-    };
-    const visibility = () => { if (document.hidden) finish(); };
-
-    rail.addEventListener("pointerdown", start);
-    rail.addEventListener("pointermove", move, { passive: false });
-    rail.addEventListener("contextmenu", contextMenu);
-    rail.addEventListener("click", click, true);
-    window.addEventListener("pointerup", end);
-    window.addEventListener("pointercancel", end);
-    window.addEventListener("blur", finish);
-    document.addEventListener("visibilitychange", visibility);
-    return () => {
-      rail.removeEventListener("pointerdown", start);
-      rail.removeEventListener("pointermove", move);
-      rail.removeEventListener("contextmenu", contextMenu);
-      rail.removeEventListener("click", click, true);
-      window.removeEventListener("pointerup", end);
-      window.removeEventListener("pointercancel", end);
-      window.removeEventListener("blur", finish);
-      document.removeEventListener("visibilitychange", visibility);
-    };
-  }, []);
-
+function Community({ artists }: { artists: CommunityArtist[] }) {
   return (
     <section className={styles.community} id="zajednica">
       <header className={styles.lightHeading}>
@@ -861,17 +693,7 @@ function Community({ artists }: { artists: HomeArtist[] }) {
         <h2><span className={styles.gradientText}>Zajednica umjetnika</span><br />koja svakodnevno raste.</h2>
         <div>Istraži autore i otkrij radove koji oblikuju umjetničku scenu Crne Gore i regiona.</div>
       </header>
-      <div
-        className={styles.artistCarousel}
-        data-zq=""
-        ref={railRef}
-      >
-        <div className={styles.artistCarouselTrack} data-zq-track="">
-          {carouselArtists.map((artist, index) => (
-            <CommunityArtistCard artist={artist} duplicate={index >= artists.length} index={index} touchActive={heldCard === index} key={`${artist.id}-${index >= artists.length ? "duplicate" : "original"}`} />
-          ))}
-        </div>
-      </div>
+      <ArtBoardArtistRail artists={artists} catalogId="studio-community-catalog" />
       <div className={styles.actionsCenter}>
         <a className={styles.blackButton} href="/umjetnici" target="_blank" rel="noreferrer">Pogledaj sve umjetnike <ArrowUpRight size={15} /></a>
         <a className={styles.lightOutlineButton} href="/prijava" target="_blank" rel="noreferrer">Prijavi se besplatno <ArrowUpRight size={15} /></a>
@@ -1167,14 +989,4 @@ function CosmosCanvas() {
     return () => { cancelAnimationFrame(frame); window.removeEventListener("resize", resize); };
   }, []);
   return <canvas aria-hidden="true" className={styles.cosmos} ref={ref} />;
-}
-
-function collectArtists(artists: Artist[]): HomeArtist[] {
-  return artists.flatMap((artist) => {
-    const image = artist.artworks.find((artwork) => artwork.isFeatured)?.imageUrl ?? artist.artworks[0]?.imageUrl ?? artist.coverImageUrl;
-    if (!image) return [];
-    const images = [...new Set([image, ...artist.artworks.map((artwork) => artwork.imageUrl)].filter((url): url is string => Boolean(url)))].slice(0, 3);
-    const profile = artist.profileThumbnailUrl ?? artist.profileImageUrl ?? artist.thumbnailUrl ?? artist.coverImageUrl ?? image;
-    return [{ disciplines: artist.disciplines.slice(0, 2).map((item) => item.name).join(" · ") || "Umjetnost", id: artist.id, image, images, name: artist.name, profile, slug: artist.slug }];
-  }).slice(0, 8);
 }

@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, OnModuleDestroy, OnModuleInit } from "@nestjs/common";
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, OnModuleDestroy, OnModuleInit, Optional } from "@nestjs/common";
 import { createHash } from "node:crypto";
 import { creditPromotionPurchase } from "../promotions/promotion-purchase.service";
 import { Prisma, ArtistSubscription } from "@prisma/client";
@@ -9,6 +9,7 @@ import { generatePortfolioPdf } from "./portfolio-pdf.generator";
 import { portfolioPrices } from "./portfolio-prices";
 import { subscriptionQuotaWindow } from "../artist-subscriptions/subscription-access";
 import { mockPaymentsEnabled } from '../../config/mock-payments';
+import { PortfolioPurchaseMailService } from "./portfolio-purchase-mail.service";
 
 export const contentHash = (value: unknown) => {
   // Rendering timestamps are frozen in the manifest but aren't editable content.
@@ -34,7 +35,8 @@ export function quotaWindow(subscription: ArtistSubscription | null, now = new D
 @Injectable()
 export class PortfolioCommerceService implements OnModuleInit, OnModuleDestroy {
   private timer?: ReturnType<typeof setInterval>;
-  constructor(private readonly prisma: PrismaService, private readonly storage: R2StorageService) {}
+  constructor(private readonly prisma: PrismaService, private readonly storage: R2StorageService,
+    @Optional() private readonly purchaseMail?: PortfolioPurchaseMailService) {}
   onModuleInit() {
     // Expired workers cannot finalize. Recovery releases only expired reservations.
     this.timer = setInterval(() => { void this.recover().catch(error => console.error("Portfolio reservation recovery failed", error)); }, 60_000);
@@ -140,8 +142,8 @@ export class PortfolioCommerceService implements OnModuleInit, OnModuleDestroy {
       return this.purchaseStatus(purchase);
     });
   }
-  private purchaseStatus(purchase: { id: string; status: string; amountCents: number; currency: string; product: string }) {
-    return { id: purchase.id, status: purchase.status, amountCents: purchase.amountCents, currency: purchase.currency, product: purchase.product, checkoutAvailable: mockPaymentsEnabled(), message: mockPaymentsEnabled() ? "Sadržaj narudžbine je sačuvan. Dostupno je testno plaćanje bez banke i stvarne naplate." : "Sadržaj narudžbine je sačuvan. AllSecure plaćanje još nije dostupno; ništa nije naplaćeno." };
+  private purchaseStatus(purchase: { id: string; status: string; amountCents: number; currency: string; product: string; provider?: string | null }) {
+    return { id: purchase.id, status: purchase.status, amountCents: purchase.amountCents, currency: purchase.currency, product: purchase.product, allsecureStarted: purchase.provider === "allsecure", checkoutAvailable: mockPaymentsEnabled(), message: mockPaymentsEnabled() ? "Sadržaj narudžbine je sačuvan. Dostupno je testno plaćanje bez banke i stvarne naplate." : "Sadržaj narudžbine je sačuvan. AllSecure plaćanje još nije dostupno; ništa nije naplaćeno." };
   }
   private async grant(tx: Prisma.TransactionClient, id: string, token: string, paid = false) {
     if (!uuid.test(id) || !/^[a-f0-9]{64}$/.test(token)) throw new NotFoundException("Narudžbina nije pronađena.");
@@ -151,6 +153,10 @@ export class PortfolioCommerceService implements OnModuleInit, OnModuleDestroy {
     return grant;
   }
   async status(id: string, token: string) { return this.purchaseStatus((await this.grant(this.prisma, id, token)).purchase); }
+  // Recheck the capability under the purchase lock before reserving a debit.
+  async authorizeCheckout(id: string, token: string, reader: Prisma.TransactionClient) {
+    return (await this.grant(reader, id, token)).purchase;
+  }
   async checkoutSnapshot(id: string, token: string) {
     const p = (await this.grant(this.prisma, id, token)).purchase;
     const account = p.artistAccountId ? await this.prisma.artistAccount.findUnique({ where: { id: p.artistAccountId }, select: { id: true, name: true, email: true } }) : null;
@@ -207,20 +213,22 @@ export class PortfolioCommerceService implements OnModuleInit, OnModuleDestroy {
   private async recordVerifiedPayment(input: { purchaseId: string; provider: string; eventId: string; paymentRef: string; amountCents: number; currency: string; payloadHash: string }, paid: boolean) {
     const mock = input.provider === 'mock' && mockPaymentsEnabled();
     if (!input.eventId || input.eventId.length > 200 || !input.paymentRef || input.paymentRef.length > 200 || !/^[a-f0-9]{64}$/.test(input.payloadHash) || (input.provider !== "allsecure" && !mock)) throw new BadRequestException("Neispravna potvrda procesora.");
-    return this.prisma.$transaction(async tx => {
+    const result = await this.prisma.$transaction(async tx => {
       await tx.$queryRaw`SELECT id FROM "PortfolioPurchase" WHERE id=${input.purchaseId}::uuid FOR UPDATE`;
       const p = await tx.portfolioPurchase.findUnique({ where: { id: input.purchaseId } }); if (!p) throw new NotFoundException();
       if (mock && p.provider && !['mock','allsecure-pending'].includes(p.provider)) throw new ConflictException('Narudžbina nije testna.');
       if (p.amountCents !== input.amountCents || p.currency !== input.currency) throw new BadRequestException("Iznos ili valuta ne odgovaraju narudžbini.");
       const event = await tx.portfolioPaymentEvent.findUnique({ where: { provider_deduplicationKey: { provider: input.provider, deduplicationKey: input.eventId } } });
-      if (event) { if (event.purchaseId !== p.id || event.payloadHash !== input.payloadHash) throw new ConflictException("Neusklađen ponovljeni događaj."); return { id: p.id, status: p.status }; }
+      if (event) { if (event.purchaseId !== p.id || event.payloadHash !== input.payloadHash) throw new ConflictException("Neusklađen ponovljeni događaj."); return { id: p.id, status: p.status, newlyPaid: false }; }
       if (!["PENDING", "PAID", ...(mock ? ['FAILED'] : [])].includes(p.status) || (p.providerPaymentRef && p.providerPaymentRef !== input.paymentRef)) throw new ConflictException("Narudžbina ne prihvata ovu potvrdu.");
       await tx.portfolioPaymentEvent.create({ data: { purchaseId: p.id, provider: input.provider, deduplicationKey: input.eventId, payloadHash: input.payloadHash, status: "VERIFIED", verifiedAt: new Date() } });
       // A late failed event must never roll a verified paid transaction back.
       const status = paid || p.status === "PAID" ? "PAID" : "FAILED";
       await tx.portfolioPurchase.update({ where: { id: p.id }, data: { status, ...(status === "PAID" ? { paidAt: p.paidAt ?? new Date() } : {}), provider: input.provider, providerPaymentRef: input.paymentRef } });
       if(status==='PAID'&&p.product==='GENERATOR_PACK')await creditPromotionPurchase(tx,p.id);
-      return { id: p.id, status };
+      return { id: p.id, status, newlyPaid: status === "PAID" && p.status !== "PAID" };
     });
+    if (result.newlyPaid) await this.purchaseMail?.sendConfirmation(result.id);
+    return { id: result.id, status: result.status };
   }
 }

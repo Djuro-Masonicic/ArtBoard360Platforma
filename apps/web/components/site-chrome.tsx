@@ -12,6 +12,7 @@ import {
 import { ArtBoardDirectEntry } from "@/components/artboard-transition-link";
 import { ArtBoardSiteHeader } from "@/components/artboard-site-header";
 import { SiteFooter } from "@/components/site-footer";
+import { usesArtBoardPublicTypography, usesPublicFontRendering } from "@/lib/artboard-public-typography";
 import { SiteHeader } from "@/components/site-header";
 import {
   getSiteSurface,
@@ -70,13 +71,14 @@ export function SiteChrome({ children, session = null }: SiteChromeProps) {
   }, [pathname]);
 
   const content = isArtistDashboard && !isNotFoundChrome ? children : isPortfolioBuilder && !isNotFoundChrome ? (
-    <div className="min-h-screen bg-[#eef2f7] text-[#20242d]">
+    <div className="min-h-screen bg-[#eef2f7] text-[#20242d]" data-public-font-rendering={isPortfolioBuilderLanding ? "" : undefined}>
       {isPortfolioBuilderLanding ? <ArtBoardSiteHeader session={session} /> : null}
       {children}
       {isPortfolioBuilderLanding ? <SiteFooter /> : null}
     </div>
   ) : (
     <div
+      data-public-font-rendering={!isNotFoundChrome && usesPublicFontRendering(pathname) ? "" : undefined}
       className={`site-chrome min-h-screen bg-[var(--background)] text-[var(--foreground)] ${
         isArtStudioSurface && !isNotFoundChrome && !isLegalPage ? "art-studio-page-frame" : ""
       } ${isLegalPage ? "legal-page-frame" : ""} ${isNotFoundChrome ? "site-chrome--not-found" : ""}`}
@@ -86,6 +88,7 @@ export function SiteChrome({ children, session = null }: SiteChromeProps) {
       {isArtBoardHome && !isNotFoundChrome ? <ArtBoardDirectEntry /> : null}
       {!isNotFoundChrome && !isLegalPage && !isArtStudioHome ? <SiteHeader session={session} /> : null}
       <main
+        data-ab-public-type={usesArtBoardPublicTypography(pathname) ? "" : undefined}
         className={
           isNotFoundChrome
             ? "site-chrome__main site-chrome__main--not-found"

@@ -94,6 +94,23 @@ export class ResendMailService {
     );
   }
 
+  async sendPortfolioPurchaseConfirmation(data: {
+    purchaseId: string; email: string; product: "PORTFOLIO" | "CV";
+    amountCents: number; currency: string; paidAt: Date; expiresAt: Date;
+    orderUrl: string; testPayment: boolean;
+  }) {
+    const product = data.product === "CV" ? "CV PDF" : "Portfolio PDF";
+    const amount = new Intl.NumberFormat("sr-Latn-ME", { style: "currency", currency: data.currency }).format(data.amountCents / 100);
+    const date = (value: Date) => new Intl.DateTimeFormat("sr-Latn-ME", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Podgorica" }).format(value);
+    const test = data.testPayment ? "Ovo je potvrda testne uplate. Stvarni novac nije naplaćen." : "Plaćanje je uspješno potvrđeno.";
+    const text = `${test}\n\nProizvod: ${product}\nIznos: ${amount}\nNarudžbina: ${data.purchaseId}\nPotvrđeno: ${date(data.paidAt)}\n\nOtvori narudžbinu i preuzimanje PDF-a:\n${data.orderUrl}\n\nLink važi do ${date(data.expiresAt)} i omogućava najviše pet preuzimanja. Ne dijeli ga sa drugima. Nalog nije potreban.\n\nOva poruka je potvrda kupovine, nije fiskalni račun.\nPodrška: info@artstudio360.me`;
+    const html = `<div style="background:#f7f7f9;padding:28px 16px;font-family:Arial,sans-serif;color:#111318"><div style="max-width:560px;margin:auto;background:#fff;border-radius:20px;padding:28px"><h1 style="font-size:24px;margin:0 0 18px">ArtBoard — potvrda kupovine</h1><p>${escapeHtml(test)}</p><p><strong>${escapeHtml(product)}</strong> · ${escapeHtml(amount)}</p><p style="font-size:13px;line-height:1.6">Narudžbina: ${escapeHtml(data.purchaseId)}<br>Potvrđeno: ${escapeHtml(date(data.paidAt))}</p><p style="margin:26px 0"><a href="${escapeHtml(data.orderUrl)}" style="display:inline-block;background:#111318;color:#fff;border-radius:24px;padding:14px 22px;text-decoration:none;font-weight:bold">Otvori narudžbinu</a></p><p style="font-size:13px;line-height:1.6">Nalog nije potreban. Link važi do ${escapeHtml(date(data.expiresAt))} i omogućava najviše pet preuzimanja. Ne dijeli ga sa drugima.</p><p style="font-size:12px;color:#626878">Ova poruka je potvrda kupovine, nije fiskalni račun.</p><p style="font-size:13px">Podrška: info@artstudio360.me</p></div></div>`;
+    const response = await this.sendWithLogging({ mailType: "portfolio purchase confirmation", recipients: [data.email],
+      subject: `${data.testPayment ? "[TEST] " : ""}ArtBoard — potvrda kupovine`, text, html,
+      idempotencyKey: `portfolio-purchase-confirmation/${data.purchaseId}`, sensitive: true });
+    if (!response.data?.id) throw new InternalServerErrorException("Mail was not accepted.");
+  }
+
   async sendArtistDeletionAcknowledgement(data: { requestId: string; email: string; name: string; dueAt: Date }) {
     const response = await this.sendWithLogging({ mailType: "artist deletion acknowledgement", recipients: [data.email], html: `<p>${escapeHtml(data.name)}, zahtjev za brisanje je evidentiran.</p><p>Nalog ostaje aktivan do pregleda. Rok za odgovor: ${data.dueAt.toISOString().slice(0,10)}.</p><p>info@artstudio360.me</p>`,
       idempotencyKey: `artist-deletion:${data.requestId}:ack`, subject: "ArtBoard — zahtjev za brisanje naloga je evidentiran",
@@ -370,6 +387,7 @@ export class ResendMailService {
     html: string;
     replyTo?: string;
     idempotencyKey?: string;
+    sensitive?: boolean;
   }) {
     this.assertConfigured();
 
@@ -393,7 +411,7 @@ export class ResendMailService {
       : "";
 
     console.info(
-      `[mail] Starting ${input.mailType}. to=${recipients.join(",")} cc=${(cc ?? []).join(",")}${isTestDelivery ? ` originalTo=${originalRecipients.join(",")}` : ""}`,
+      input.sensitive ? `[mail] Starting ${input.mailType}.` : `[mail] Starting ${input.mailType}. to=${recipients.join(",")} cc=${(cc ?? []).join(",")}${isTestDelivery ? ` originalTo=${originalRecipients.join(",")}` : ""}`,
     );
 
     try {
@@ -408,7 +426,7 @@ export class ResendMailService {
       }, input.idempotencyKey ? { idempotencyKey: input.idempotencyKey } : undefined);
 
       if (response.error) {
-        console.error(`[mail] Resend returned an error for ${input.mailType}.`, response.error);
+        console.error(`[mail] Resend returned an error for ${input.mailType}.`, input.sensitive ? response.error.name : response.error);
         throw new InternalServerErrorException(
           `Resend could not send ${input.mailType}: ${response.error.message}`,
         );
@@ -420,7 +438,7 @@ export class ResendMailService {
 
       return response;
     } catch (error) {
-      console.error(`[mail] Failed ${input.mailType} after ${Date.now() - startedAt}ms.`, error);
+      console.error(`[mail] Failed ${input.mailType} after ${Date.now() - startedAt}ms.`, input.sensitive ? "Delivery failed" : error);
 
       throw new InternalServerErrorException(
         `Could not send ${input.mailType}. Check Resend configuration and API access.`,

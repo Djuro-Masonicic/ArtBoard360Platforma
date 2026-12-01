@@ -235,8 +235,8 @@ export default async function ArtistDetailPage({ params, searchParams }: ArtistD
 function SectionHeading({ eyebrow, title }: { eyebrow: string; title: string }) {
   return (
     <div className={styles.sectionHeading}>
-      <p>{eyebrow}</p>
-      <h2>{title}</h2>
+      <p data-ab-type="eyebrow">{eyebrow}</p>
+      <h2 data-ab-type="section-title">{title}</h2>
     </div>
   );
 }

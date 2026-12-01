@@ -15,7 +15,7 @@ function ContentsLinks({ privacy = false }: { privacy?: boolean }) {
 }
 
 function PolicyPart({ id, part, title, description }: { id: string; part: string; title: string; description: string }) {
-  return <div className={styles.part} id={id}><span className={styles.eyebrow}>{part}</span><h2>{title}</h2><p>{description}</p></div>;
+  return <div className={styles.part} id={id}><span className={styles.eyebrow}>{part}</span><h2 data-ab-type="section-title">{title}</h2><p>{description}</p></div>;
 }
 
 export function LegalPolicyDocument() {
@@ -24,7 +24,7 @@ export function LegalPolicyDocument() {
     <section className={styles.hero} aria-labelledby="legal-title"><div className={styles.heroGlow} aria-hidden="true" /><div className={styles.heroInner}>
       <div className={styles.heroEyebrow}><span aria-hidden="true" />Pravila platforme · važi od {LEGAL_POLICY.effectiveDateLabel}</div>
       <h1 id="legal-title">Uslovi korišćenja i <span className={styles.gradient}>privatnost</span></h1>
-      <p className={styles.heroCopy}>Pravila za sve koji koriste ArtBoard: umjetnike, posjetioce, oglašivače i kupce. Stranica ima dva dijela: <em>Uslove korišćenja</em> i <em>Politiku privatnosti</em>.</p>
+      <p className={styles.heroCopy} data-ab-type="lead">Pravila za sve koji koriste ArtBoard: umjetnike, posjetioce, oglašivače i kupce. Stranica ima dva dijela: <em>Uslove korišćenja</em> i <em>Politiku privatnosti</em>.</p>
     </div></section>
     <div className={styles.layout}>
       <aside className={styles.toc} aria-label="Sadržaj pravnih informacija"><div className={styles.eyebrow}>Sadržaj</div>

@@ -77,7 +77,7 @@ export function ArtBoardToolsSection() {
 
   function toggleGroup(index: number) {
     const opening = activeGroup !== index;
-    scrollToPreview.current = opening && window.matchMedia("(max-width: 820px)").matches;
+    scrollToPreview.current = opening;
     setActiveGroup(opening ? index : null);
   }
 
@@ -98,7 +98,7 @@ export function ArtBoardToolsSection() {
     <section className="artboard-toolkit" data-preview-open={previewOpen} id="artboard-alati" ref={sectionRef}>
       <div className="artboard-toolkit__inner">
         <header className="artboard-toolkit__intro">
-          <p data-reveal="" data-tool-reveal>ArtBoard alati</p>
+          <p className="artboard-toolkit__eyebrow" data-reveal="" data-tool-reveal>ArtBoard alati</p>
           <h2 data-reveal="" data-tool-reveal>Sve što je umjetnicima potrebno, <span>na jednom mjestu.</span></h2>
           <div data-reveal="" data-tool-reveal>ArtBoard alati ti pomažu u različitim fazama razvoja umjetničke karijere, bilo da uređuješ profil, kreiraš portfolio ili tražiš nove prilike.</div>
         </header>
@@ -142,7 +142,7 @@ export function ArtBoardToolsSection() {
                 ) : (
                   <div className="artboard-toolkit__tab-media artboard-toolkit__tab-media--empty"><ToolGlyph name={item.icon} /></div>
                 )}
-                <div><strong>{item.title}</strong><p>{item.description}</p>{"href" in item ? <Link href={item.href}>{item.action}<span aria-hidden="true">↗</span></Link> : <span className="artboard-toolkit__soon">{item.action}</span>}</div>
+                <div><strong>{item.title}</strong><p>{item.description}</p>{"href" in item ? <Link href={item.href}>{item.action}<span aria-hidden="true">↗</span></Link> : <button className="artboard-toolkit__soon" disabled type="button">{item.action}</button>}</div>
               </article>
             ))}
           </div>

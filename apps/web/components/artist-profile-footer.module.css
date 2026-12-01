@@ -187,9 +187,9 @@
 .artboardFooter .brand { width: auto; }
 .artboardFooter .brand :global(.artboard-logo) { height: 30px; }
 .artboardFooter .identity > p { margin-top: 14px; font-size: 13px; line-height: 1.45; font-weight: 500; color: #4a4f60; }
-.artboardFooter .identity > strong { margin-top: 18px; font-size: 10.5px; line-height: 1.45; letter-spacing: .1em; color: #6b7080; }
+.artboardFooter .identity > strong { margin-top: 18px; font-size: 10.5px; line-height: 1.45; font-weight: var(--ab-type-eyebrow-weight); letter-spacing: var(--ab-type-eyebrow-spacing); color: #6b7080; }
 .artboardFooter .column { flex: 1 1 140px; min-width: 0; }
-.artboardFooter .column > p { margin: 0; font-size: 10.5px; line-height: 1.45; font-weight: 800; letter-spacing: .1em; color: #6b7080; }
+.artboardFooter .column > p { margin: 0; font-size: 10.5px; line-height: 1.45; font-weight: var(--ab-type-eyebrow-weight); letter-spacing: var(--ab-type-eyebrow-spacing); color: #6b7080; }
 .artboardFooter .column nav { margin-top: 14px; gap: 6px; }
 .artboardFooter .column a { font-size: 13px; line-height: 1.45; font-weight: 500; color: #2a2f3d; }
 .artboardFooter .column a:hover { color: #0d74ff; }
@@ -209,6 +209,28 @@
 .artboardFooter .bottom a:focus-visible,
 .artboardFooter .brand:focus-visible { outline: 2px solid #0d74ff; outline-offset: 4px; }
 @keyframes artboardFooterLine { from { background-position: 0% 50%; } to { background-position: 200% 50%; } }
+
+/* Inset dark footer on the ArtBoard homepage, matching its dark sections. */
+.artboardHomeFooterFrame {
+  padding: 6px clamp(8px, 1.1vw, 16px) 16px;
+  background: #f7f7f9;
+}
+.artboardHomeFooter {
+  border-radius: 14px;
+  background: #0b0d12;
+  color: #fff;
+}
+.artboardHomeFooter::before { display: none; }
+.artboardHomeFooter .identity > p,
+.artboardHomeFooter .column a { color: #bcc1cc; font-weight: 300; }
+.artboardHomeFooter .identity > strong,
+.artboardHomeFooter .column > p { color: #a9afbd; font-weight: 700; letter-spacing: 0.5px; }
+.artboardHomeFooter .bottom { border-color: rgba(255, 255, 255, 0.14); color: #a9afbd; }
+.artboardHomeFooter .bottom p { font-weight: 300; }
+.artboardHomeFooter .bottom a { color: #fff; }
+.artboardHomeFooter .column a:hover,
+.artboardHomeFooter .column a:focus-visible { color: #6aa6ff; }
+
 @media (prefers-reduced-motion: reduce) {
   .artboardFooter::before { animation: none; }
   .artboardFooter .column a { transition: none; transform: none; }

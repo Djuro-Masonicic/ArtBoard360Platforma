@@ -1,0 +1,67 @@
+import { Injectable, Logger } from "@nestjs/common";
+import { createHash, createHmac } from "node:crypto";
+import { env } from "../../config/env";
+import { ResendMailService } from "../../mail/resend-mail.service";
+import { PrismaService } from "../../prisma/prisma.service";
+
+@Injectable()
+export class PortfolioPurchaseMailService {
+  private readonly logger = new Logger(PortfolioPurchaseMailService.name);
+
+  constructor(private readonly prisma: PrismaService, private readonly mail: ResendMailService) {}
+
+  // Called only after the transaction that first changes the order to PAID.
+  // Mail delivery is separate from settlement: a mail failure never reverses a payment.
+  async sendConfirmation(purchaseId: string): Promise<void> {
+    try {
+      const base = new URL(env.siteBaseUrl);
+      if (base.username || base.password ||
+          (base.protocol !== "https:" && !(env.nodeEnv !== "production" && base.protocol === "http:" && ["localhost", "127.0.0.1"].includes(base.hostname)))) {
+        throw new Error("Invalid mail site origin");
+      }
+
+      const delivery = await this.prisma.$transaction(async tx => {
+        // Serialize issuing a mail grant with administrator revocation.
+        await tx.$queryRaw`SELECT id FROM "PortfolioPurchase" WHERE id = ${purchaseId}::uuid FOR UPDATE`;
+        const purchase = await tx.portfolioPurchase.findUnique({ where: { id: purchaseId } });
+        if (!purchase || purchase.status !== "PAID" || !purchase.paidAt ||
+            !["PORTFOLIO", "CV"].includes(purchase.product) || !purchase.buyerEmail) return null;
+        const active = await tx.portfolioDeliveryGrant.findFirst({
+          where: { purchaseId, revokedAt: null, expiresAt: { gt: new Date() } },
+          orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+        });
+        // Never restore access after all grants have expired or been revoked.
+        if (!active) return null;
+
+        // Domain-separated HMAC uses the existing server signing secret. No new
+        // env key or plaintext delivery token is stored in the database.
+        const token = createHmac("sha256", env.adminAuthSecret)
+          .update(JSON.stringify(["portfolio-purchase-mail/v1", purchase.id, purchase.paidAt.toISOString(), purchase.providerPaymentRef]))
+          .digest("hex");
+        // Match PortfolioCommerceService's existing contentHash(secret) format.
+        const tokenHash = createHash("sha256").update(JSON.stringify(token)).digest("hex");
+        const grant = await tx.portfolioDeliveryGrant.upsert({
+          where: { tokenHash }, update: {},
+          create: { purchaseId, tokenHash, expiresAt: active.expiresAt, maximumDownloads: 5 },
+        });
+        if (grant.purchaseId !== purchaseId || grant.revokedAt || grant.expiresAt <= new Date()) return null;
+        const url = new URL(`/portfolio-delivery/${purchaseId}`, base);
+        // A fragment is not sent in HTTP request URLs, access logs or referrers.
+        url.hash = `access=${token}`;
+        return { purchase, expiresAt: grant.expiresAt, url: url.toString() };
+      });
+      if (!delivery) return;
+
+      await this.mail.sendPortfolioPurchaseConfirmation({
+        purchaseId, email: delivery.purchase.buyerEmail!, product: delivery.purchase.product as "PORTFOLIO" | "CV",
+        amountCents: delivery.purchase.amountCents, currency: delivery.purchase.currency,
+        paidAt: delivery.purchase.paidAt!, expiresAt: delivery.expiresAt, orderUrl: delivery.url,
+        testPayment: delivery.purchase.provider === "mock" ||
+          (delivery.purchase.provider === "allsecure" && env.allsecureSandboxEnabled),
+      });
+    } catch {
+      // Never log the link/token, recipient, provider response or credentials.
+      this.logger.error(`Purchase confirmation email was not sent for ${purchaseId}. Payment remains unchanged; manual retry may be required.`);
+    }
+  }
+}

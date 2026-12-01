@@ -72,7 +72,7 @@ export function PortfolioBuilderLanding({
 
   return (
     <div className={styles.page}>
-      <main className={styles.main}>
+      <main className={styles.main} data-ab-public-type="">
         <section className={styles.introPanel}>
           <div className={styles.introCopy}>
             <div className={styles.eyebrowEntrance}><span className={styles.eyebrow} data-ab-grad>ArtBoard Portfolio Builder</span></div>
@@ -81,7 +81,7 @@ export function PortfolioBuilderLanding({
               Profesionalni <span data-ab-grad>portfolio</span> za par minuta.
             </h1>
 
-            <p className={styles.description}>
+            <p className={styles.description} data-ab-type="lead">
               Kreiraj profesionalni PDF portfolio ili link za dijeljenje i pripremi se za konkurse,
               saradnje, galerije, prodaju i nove poslovne prilike. Izaberi kako želiš da počneš.
             </p>
@@ -121,18 +121,18 @@ export function PortfolioBuilderLanding({
                 </span>
                 <span className={styles.optionHeading}>
                   <span className={styles.profileEyebrow}>Imam ArtBoard profil</span>
-                  <strong>Generiši iz profila</strong>
+                  <strong data-ab-type="panel-title">Generiši iz profila</strong>
                 </span>
                 <span className={styles.badge}>Automatski</span>
               </span>
 
-              <span className={styles.optionDescription}>
+              <span className={styles.optionDescription} data-ab-type="body">
                 Poveži svoj profil jednim klikom i builder automatski povlači informacije sa profila,
                 uključujući galeriju radova. Ništa ne unosiš ponovo, samo provjeriš i izvezeš.
               </span>
 
               <span className={styles.cardActionRow}>
-                <span className={styles.cardAction}>
+                <span className={styles.cardAction} data-ab-type="cta">
                   {isCreating ? "Otvaram editor..." : "Generiši portfolio jednim klikom"}
                   <PortfolioArrow />
                 </span>
@@ -160,18 +160,18 @@ export function PortfolioBuilderLanding({
                 </span>
                 <span className={styles.optionHeading}>
                   <span className={styles.manualEyebrow}>Bez ArtBoard profila</span>
-                  <strong>Kreiraj od nule</strong>
+                  <strong data-ab-type="panel-title">Kreiraj od nule</strong>
                 </span>
                 <span className={styles.badge}>Bez registracije</span>
               </span>
 
-              <span className={styles.optionDescription}>
+              <span className={styles.optionDescription} data-ab-type="body">
                 Korak po korak unesi podatke, dodaj radove i izaberi stil. Portfolio vidiš u pregledu
                 prije nego što ga izvezeš.
               </span>
 
               <span className={styles.cardActionRow}>
-                <span className={styles.cardAction}>
+                <span className={styles.cardAction} data-ab-type="cta">
                   Kreiraj portfolio
                   <PortfolioArrow />
                 </span>

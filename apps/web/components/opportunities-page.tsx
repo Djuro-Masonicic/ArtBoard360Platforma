@@ -120,22 +120,22 @@ export function OpportunitiesPage({ couldLoad, opportunities, initialSelected = 
             <button type="submit"><Search size={15} aria-hidden="true" />Pretraži</button>
           </form>
         </div>
-        <div className={styles.liveStats}>
-          <p className={styles.liveLabel}><i />Uživo na tabli</p>
+        <div className={styles.liveStats} data-ab-type="stats">
+          <p className={styles.liveLabel} data-ab-type="eyebrow"><i />Uživo na tabli</p>
           <div><strong>{couldLoad ? active.length : "—"}</strong><span>Aktivnih prilika</span></div>
           <div><strong>{couldLoad ? newThisWeek : "—"}</strong><span>Novo ove sedmice</span></div>
         </div>
       </div>
     </section>
     {featured.length > 0 && <section className={styles.featuredSection} aria-labelledby="featured-title"><div className={styles.wrap}>
-      <h2 className={styles.sectionTitle} id="featured-title">Izdvojeno <span>ove sedmice.</span></h2>
+      <h2 data-ab-type="section-title" className={styles.sectionTitle} id="featured-title">Izdvojeno <span>ove sedmice.</span></h2>
       <div className={styles.featuredGrid}>{featured.map((item) => <article className={styles.featuredCard} key={item.id}>
         <OpportunityCover item={item} className={styles.featuredMedia}><div className={styles.mediaBadges}><span className={styles.darkBadge}><i data-type={item.type} />{typeLabels[item.type]}</span><span className={styles.whiteBadge}>{deadlineLabel(item, now)}</span></div></OpportunityCover>
         <div className={styles.featuredBody}>
           <h3><button className={styles.cardTitle} onClick={() => openOpportunity(item)} type="button">{item.title}</button></h3>
           <p className={styles.organization}>{item.organization || "Organizator nije naveden"} · {locationLabel(item)}</p>
           <p className={styles.featuredSummary}>{item.summary || item.description}</p>
-          <div className={styles.featuredBottom}><div><small>{compensationLabel(item)}</small><strong>{compensationValue(item)}</strong></div><span className={styles.featuredOpenButton}>Pogledaj oglas <ArrowRight size={15} /></span></div>
+          <div className={styles.featuredBottom}><div><small data-ab-type="eyebrow">{compensationLabel(item)}</small><strong>{compensationValue(item)}</strong></div><span className={styles.featuredOpenButton}>Pogledaj oglas <ArrowRight size={15} /></span></div>
         </div>
       </article>)}</div>
     </div></section>}
@@ -167,7 +167,7 @@ export function OpportunitiesPage({ couldLoad, opportunities, initialSelected = 
     </div></section>
 
     <section className={styles.organizers} id="organizatori"><div className={styles.wrap}>
-      <p className={styles.darkEyebrow}><i />Za organizatore</p><h2>Tražiš umjetnike?<span>Objavi oglas besplatno.</span></h2>
+      <p className={styles.darkEyebrow}><i />Za organizatore</p><h2 data-ab-type="section-title">Tražiš umjetnike?<span>Objavi oglas besplatno.</span></h2>
       <p className={styles.organizerLead}>Bilo da si pojedinac, neformalna grupa ili organizacija, predstavi svoju priliku umjetnicima besplatno. Popuni kratku formu, a nakon provjere oglas postaje dostupan ArtBoard zajednici.</p>
       <div className={styles.steps}>{[{ title: "Popuni formu", text: "Unesi podatke o prilici, uslovima i prijavi." }, { title: "Pošalji na provjeru", text: "ArtBoard tim provjerava oglas prije objave." }, { title: "Poveži se sa umjetnicima", text: "Umjetnici vide odobren oglas i javljaju se tebi." }].map(({ title, text }, index) => <article key={title}><h3><span>0{index + 1}</span>{title}</h3><p>{text}</p></article>)}</div>
       <Link className={styles.organizerButton} href="/oglasi/objavi">Objavi oglas besplatno <ArrowRight size={16} /></Link>
@@ -179,7 +179,7 @@ export function OpportunitiesPage({ couldLoad, opportunities, initialSelected = 
 function CountrySelect({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
   return <select aria-label={label} value={value} onChange={(event) => onChange(event.target.value)}>{OPPORTUNITY_COUNTRIES.map(({ code, name }) => <option key={code} value={code}>{name}</option>)}</select>;
 }
-function FilterGroup({ label, children }: { label: string; children: ReactNode }) { return <div className={styles.filterGroup}><p className={styles.filterLabel}>{label}</p>{children}</div>; }
+function FilterGroup({ label, children }: { label: string; children: ReactNode }) { return <div className={styles.filterGroup}><p className={styles.filterLabel} data-ab-type="eyebrow">{label}</p>{children}</div>; }
 function Toggle({ checked, description, onChange, title }: { checked: boolean; description: string; onChange: (value: boolean) => void; title: string }) {
   return <button className={styles.toggleRow} role="switch" aria-checked={checked} onClick={() => onChange(!checked)} type="button"><span><strong>{title}</strong><small>{description}</small></span><i className={checked ? styles.toggleOn : ""}><b /></i></button>;
 }
@@ -202,11 +202,11 @@ function OpportunityCard({ item, now, view, isSaved, onOpen, onSave }: { item: O
         <p className={styles.cardOrganization}>{item.organization || "Organizator nije naveden"}{item.organizerType && <span> · {organizerTypeLabels[item.organizerType]}</span>}</p>
         <div className={styles.cardFacts}><span><MapPin size={15} />{locationLabel(item)}</span>{item.workMode && <span><Globe2 size={15} />{workModeLabels[item.workMode]}</span>}{item.applicationLanguages.length > 0 && <span><Languages size={15} />{item.applicationLanguages.map((code) => languageLabels[code] || code).join(", ")}</span>}</div>
         {item.disciplines.length > 0 && <div className={styles.disciplineTags}>{item.disciplines.slice(0, 3).map((name) => <span key={name}>{name}</span>)}{item.disciplines.length > 3 && <span title={item.disciplines.slice(3).join(", ")}>+{item.disciplines.length - 3}</span>}</div>}
-      </div><div className={styles.cardSide}><small>{compensationLabel(item)}</small><strong>{compensationValue(item)}</strong>{feeLabel(item) && <span>{feeLabel(item)}</span>}</div></div>
+      </div><div className={styles.cardSide}><small data-ab-type="eyebrow">{compensationLabel(item)}</small><strong>{compensationValue(item)}</strong>{feeLabel(item) && <span>{feeLabel(item)}</span>}</div></div>
     </div>
   </article>;
 }
-function Meta({ label, children }: { label: string; children: ReactNode }) { return <div className={styles.drawerMetaCard}><small>{label}</small><strong>{children}</strong></div>; }
+function Meta({ label, children }: { label: string; children: ReactNode }) { return <div className={styles.drawerMetaCard}><small data-ab-type="eyebrow">{label}</small><strong>{children}</strong></div>; }
 function ApplicationAction({ item, now }: { item: Opportunity; now: number }) {
   if (item.isDemo) return <span className={styles.disabledAction} aria-disabled="true">Demonstracioni oglas</span>;
   if (!isOpenOpportunity(item, now)) return <span className={styles.disabledAction}>Prijave su završene</span>;
@@ -252,7 +252,7 @@ function OpportunityDrawer({ item, now, isSaved, onSave, onClose }: { item: Oppo
   async function copyLink() {
     try { await navigator.clipboard.writeText(`${window.location.origin}/oglasi?oglas=${encodeURIComponent(item.slug)}`); setCopied(true); setCopyError(false); } catch { setCopyError(true); }
   }
-  return <dialog ref={dialogRef} className={styles.drawer} aria-labelledby="opportunity-title" data-lenis-prevent onCancel={(event) => { event.preventDefault(); onClose(); }} onClick={(event) => { if (event.target === event.currentTarget && event.clientX < event.currentTarget.getBoundingClientRect().left) onClose(); }}>
+  return <dialog data-ab-public-type="" ref={dialogRef} className={styles.drawer} aria-labelledby="opportunity-title" data-lenis-prevent onCancel={(event) => { event.preventDefault(); onClose(); }} onClick={(event) => { if (event.target === event.currentTarget && event.clientX < event.currentTarget.getBoundingClientRect().left) onClose(); }}>
     <header className={styles.drawerHeader}><div className={styles.drawerHeaderBadges}><Badges item={item} now={now} /></div><button type="button" aria-label="Zatvori oglas" onClick={onClose} className={styles.drawerClose} autoFocus><X size={21} /></button></header>
     <div className={styles.drawerContent}>
       <h2 id="opportunity-title">{item.title}</h2><p className={styles.drawerOrganization}>{item.organization || "Organizator nije naveden"}{item.organizerType && <span> · {organizerTypeLabels[item.organizerType]}</span>}</p><p className={styles.drawerPublished}>{publishedLabel(item, now)}{views > 0 && ` · ${views.toLocaleString("sr-Latn-ME")} pregleda`}</p>

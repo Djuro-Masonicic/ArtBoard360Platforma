@@ -7,7 +7,7 @@ export function PrijavaEntryOptions() {
   return (
     <div className={styles.entryOptions}>
       <article className={styles.entryCard}>
-        <span className={styles.entryLabel}>
+        <span className={styles.entryLabel} data-ab-type="eyebrow">
           <CirclePlus aria-hidden="true" size={15} strokeWidth={2.2} />
           Nova prijava
         </span>
@@ -22,7 +22,7 @@ export function PrijavaEntryOptions() {
       </article>
 
       <article className={styles.entryCard}>
-        <span className={`${styles.entryLabel} ${styles.entryLabelBlue}`}>
+        <span className={`${styles.entryLabel} ${styles.entryLabelBlue}`} data-ab-type="eyebrow">
           <UserRound aria-hidden="true" size={15} strokeWidth={2.2} />
           Postojeći profil
         </span>

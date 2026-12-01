@@ -101,6 +101,7 @@ export function SiteHeader({ session = null }: SiteHeaderProps) {
     pathname.startsWith(siteRoutes.registration) ||
     pathname.startsWith(siteRoutes.login) ||
     pathname.startsWith(siteRoutes.account) ||
+    pathname.startsWith("/portfolio-delivery/") ||
     pathname.startsWith(siteRoutes.subscription);
   const navColors = isArtBoardUnit ? ["#ff151d", "#0875ff", "#ffd31a"] : ["#ffc41d", "#182fc7", "#dc1735"];
   const navigationItems = isArtBoardUnit

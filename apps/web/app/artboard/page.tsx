@@ -6,6 +6,7 @@ import { ArtBoardJourneySection } from "@/components/artboard-journey-section";
 import { ArtBoardOpportunitiesSection } from "@/components/artboard-opportunities-section";
 import { ArtBoardPricingSection } from "@/components/artboard-pricing-section";
 import { ArtBoardPlatformHero, type HeroArtworkPreview } from "@/components/artboard-platform-hero";
+import { ARTBOARD_HERO_ARTWORK_COUNT } from "@/lib/artboard-hero";
 import { ArtBoardProofStrip } from "@/components/artboard-proof-strip";
 import { ArtBoardToolsSection } from "@/components/artboard-tools-section";
 import { ArtBoardTestimonialsSection } from "@/components/artboard-testimonials-section";
@@ -15,6 +16,7 @@ import { artBoardTestimonialOrder } from "@/components/artboard-testimonial-auth
 import { getArtists } from "@/services/artists";
 import { getArtBoardStats } from "@/services/stats";
 import type { Artist } from "@/types/api";
+import { toCommunityArtists } from "@/lib/community-artists";
 import "./artboard-home.css";
 
 // This page intentionally uses live API data and random artist previews.
@@ -153,32 +155,9 @@ export default async function ArtBoardPage() {
       tone: "red" as const,
     },
   ];
-  const communityArtists = getRandomArtists(artists, artists.length).flatMap((artist) => {
-    const seenArtworkUrls = new Set<string>();
-    const artworks = [...artist.artworks.filter((item) => item.isFeatured), ...artist.artworks]
-      .filter((item) => {
-        if (!item.imageUrl || seenArtworkUrls.has(item.imageUrl)) return false;
-        seenArtworkUrls.add(item.imageUrl);
-        return true;
-      })
-      .slice(0, 6)
-      .map((item) => ({
-        url: item.imageUrl,
-        alt: item.altText || item.title || `Rad umjetnika ${artist.name}`,
-      }));
-
-    if (artworks.length === 0) return [];
-
-    return [{
-      id: artist.id,
-      name: artist.name,
-      slug: artist.slug,
-      artworks,
-      avatarUrl: artist.profileThumbnailUrl || artist.profileImageUrl || null,
-      disciplines: artist.disciplines.map((discipline) => discipline.name),
-    }];
-  }).sort((left, right) => Number(right.artworks.length > 1) - Number(left.artworks.length > 1));
-  const heroArtworks = getRandomHeroArtworks(artists, 18);
+  const communityArtists = toCommunityArtists(getRandomArtists(artists, artists.length))
+    .sort((left, right) => Number(right.artworks.length > 1) - Number(left.artworks.length > 1));
+  const heroArtworks = getRandomHeroArtworks(artists, ARTBOARD_HERO_ARTWORK_COUNT);
   const verificationArtworks = getRandomHeroArtworks(artists, 8);
   const testimonialAuthors = new Set(artBoardTestimonialOrder.map((name) => name.trim().toLocaleLowerCase()));
   const testimonialArtistAvatars = artists.filter((artist) => testimonialAuthors.has(artist.name.trim().toLocaleLowerCase())).flatMap((artist) => {
@@ -215,7 +194,7 @@ export default async function ArtBoardPage() {
 
       <ArtBoardPricingSection />
 
-      <ArtBoardDisciplinesSection />
+      <ArtBoardDisciplinesSection artworks={heroArtworks.slice(0, 8)} />
 
       <div className="artboard-disciplines-to-faq" aria-hidden="true" />
 

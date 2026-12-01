@@ -5,6 +5,7 @@ import { PortfolioCommerceService } from "./portfolio-commerce.service";
 import { portfolioPrices, premiumMonthlyAmounts } from "./portfolio-prices";
 import { promotionUsage } from "../promotions/promotion.access";
 import { mockPaymentsEnabled } from '../../config/mock-payments';
+import { env } from '../../config/env';
 
 export type CheckoutProduct = "premium" | "portfolio" | "generator";
 @Injectable()
@@ -13,7 +14,8 @@ export class PortfolioPaymentContextService {
   catalog() {
     return { currency: "EUR", guestExportCents: portfolioPrices.guestExportCents, extraExportCents: portfolioPrices.extraExportCents,
       premiumAmountsCents: premiumMonthlyAmounts, generatorPackCents: 490, generatorPackSize: 10,
-      checkoutAvailable: mockPaymentsEnabled(), mockPaymentsEnabled: mockPaymentsEnabled(), generatorAvailable: false };
+      checkoutAvailable: mockPaymentsEnabled(), mockPaymentsEnabled: mockPaymentsEnabled(), generatorAvailable: false,
+      allsecureSandboxEnabled: env.nodeEnv !== "production" && env.allsecureSandboxEnabled };
   }
   private document(p: any) {
     return { id: p.id, title: p.title || `${p.artistName} Portfolio`, style: p.template === "INSTITUTIONAL_MINIMAL" ? getMinimalDesignLabel(p) : p.template === "ARTBOARD_EDITORIAL" ? "Editorial" : "Sales / Pro",

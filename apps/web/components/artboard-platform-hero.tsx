@@ -10,27 +10,7 @@ import {
   hasSeenArtBoardIntro,
 } from "@/components/artboard-transition-link";
 import { siteRoutes } from "@/lib/site-routes";
-
-const cardPaths = [
-  { x: "-44vw", y: "-34vh", mobileX: "-49vw", mobileY: "-35vh", rotate: "-8deg" },
-  { x: "42vw", y: "-32vh", mobileX: "49vw", mobileY: "-30vh", rotate: "6deg" },
-  { x: "-39vw", y: "22vh", mobileX: "-48vw", mobileY: "28vh", rotate: "-5deg" },
-  { x: "40vw", y: "24vh", mobileX: "49vw", mobileY: "26vh", rotate: "8deg" },
-  { x: "-18vw", y: "-42vh", mobileX: "-18vw", mobileY: "-43vh", rotate: "-7deg" },
-  { x: "18vw", y: "-40vh", mobileX: "20vw", mobileY: "-42vh", rotate: "5deg" },
-  { x: "-50vw", y: "-4vh", mobileX: "-57vw", mobileY: "-2vh", rotate: "-10deg" },
-  { x: "50vw", y: "2vh", mobileX: "57vw", mobileY: "3vh", rotate: "9deg" },
-  { x: "-22vw", y: "36vh", mobileX: "-24vw", mobileY: "40vh", rotate: "4deg" },
-  { x: "24vw", y: "37vh", mobileX: "24vw", mobileY: "39vh", rotate: "-6deg" },
-  { x: "-31vw", y: "-24vh", mobileX: "-40vw", mobileY: "-24vh", rotate: "7deg" },
-  { x: "33vw", y: "-20vh", mobileX: "40vw", mobileY: "-22vh", rotate: "-4deg" },
-  { x: "-43vw", y: "-18vh", mobileX: "-54vw", mobileY: "-16vh", rotate: "5deg" },
-  { x: "44vw", y: "-15vh", mobileX: "54vw", mobileY: "-15vh", rotate: "-7deg" },
-  { x: "-35vw", y: "38vh", mobileX: "-38vw", mobileY: "38vh", rotate: "-9deg" },
-  { x: "37vw", y: "40vh", mobileX: "39vw", mobileY: "40vh", rotate: "6deg" },
-  { x: "-6vw", y: "-43vh", mobileX: "-8vw", mobileY: "-45vh", rotate: "-3deg" },
-  { x: "7vw", y: "42vh", mobileX: "8vw", mobileY: "44vh", rotate: "4deg" },
-] as const;
+import { ARTBOARD_HERO_MOBILE_ARTWORK_COUNT, artBoardHeroCardPaths } from "@/lib/artboard-hero";
 
 export type HeroArtworkPreview = {
   id: string;
@@ -83,9 +63,10 @@ export function ArtBoardPlatformHero({ artworks }: { artworks: HeroArtworkPrevie
 
       <div className="artboard-redesign-hero__cards" aria-hidden="true">
         {artworks.map((artwork, index) => {
-          const card = cardPaths[index % cardPaths.length]!;
+          const card = artBoardHeroCardPaths[index % artBoardHeroCardPaths.length]!;
           const style = {
-            "--card-delay": `${index * -(8.4 / cardPaths.length)}s`,
+            "--card-delay": `${index * -(8.4 / artworks.length)}s`,
+            "--card-mobile-delay": `${index * -(8.4 / Math.min(artworks.length, ARTBOARD_HERO_MOBILE_ARTWORK_COUNT))}s`,
             "--path-x": card.x,
             "--path-y": card.y,
             "--path-mobile-x": card.mobileX,

@@ -827,7 +827,7 @@ export function PrijavaForm({ disciplines }: PrijavaFormProps) {
 
         <div className={styles.panel}>
           <div className={styles.panelHeader}>
-            <p>
+            <p data-ab-type="eyebrow">
               {activeStep.eyebrow} / {steps.length}
             </p>
             <h2>{activeStep.title}</h2>

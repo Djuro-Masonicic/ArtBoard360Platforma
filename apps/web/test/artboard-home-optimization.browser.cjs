@@ -15,7 +15,7 @@ const { chromium } = require('@playwright/test');
     assert(!/<img[^>]+class="ab-cv/.test(await response.text()), 'SSR must defer invisible hover images');
     await page.locator('.artboard-entry-guard').waitFor({ state: 'hidden' });
     await page.locator('#hero.artboard-redesign-hero--ready').waitFor();
-    assert.equal(await page.locator('#hero .artboard-redesign-hero__card').count(), 18);
+    assert.equal(await page.locator('#hero .artboard-redesign-hero__card').count(), 28);
     assert.equal(await page.locator('#prijava .ab-vfly img').count(), 8);
     assert.equal(await page.locator('#prijava .ab-vfly img[loading="lazy"]').count(), 8);
     assert.equal(await page.locator('#utisci figure').count(), 8);

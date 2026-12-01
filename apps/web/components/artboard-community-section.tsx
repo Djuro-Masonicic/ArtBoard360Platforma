@@ -22,8 +22,9 @@ type CommunityColumn = {
 const MAX_SHOWCASE_ARTISTS = 25;
 const AUTO_SCROLL_SPEED = 0.035;
 
-function buildCommunityColumns(artists: CommunityArtist[]) {
+function buildCommunityColumns(artists: CommunityArtist[], layout: "mosaic" | "row") {
   const showcaseArtists = artists.slice(0, MAX_SHOWCASE_ARTISTS);
+  if (layout === "row") return showcaseArtists.map((artist) => ({ key: artist.id, kind: "large" as const, artists: [artist] }));
   const columns: CommunityColumn[] = [];
   let artistIndex = 0;
 
@@ -158,7 +159,18 @@ const CommunityArtistCard = memo(function CommunityArtistCard({
   );
 });
 
-export function ArtBoardCommunitySection({ artists }: { artists: CommunityArtist[] }) {
+type ArtistRailOptions = {
+  artists: CommunityArtist[];
+  direction?: "left" | "right";
+  layout?: "mosaic" | "row";
+  catalogId?: string;
+};
+
+export function ArtBoardArtistRail(props: ArtistRailOptions) {
+  return <ArtBoardCommunitySection {...props} railOnly />;
+}
+
+export function ArtBoardCommunitySection({ artists, railOnly = false, direction = "left", layout = "mosaic", catalogId = "ab-catalog" }: ArtistRailOptions & { railOnly?: boolean }) {
   const sectionRef = useRef<HTMLElement>(null);
   const catalogRef = useRef<HTMLDivElement>(null);
   const [searchTerm, setSearchTerm] = useState("");
@@ -167,13 +179,12 @@ export function ArtBoardCommunitySection({ artists }: { artists: CommunityArtist
     () => artists.filter((artist) => normalizedSearch.length === 0 || artist.name.toLocaleLowerCase().includes(normalizedSearch) || artist.disciplines.some((discipline) => discipline.toLocaleLowerCase().includes(normalizedSearch))),
     [artists, normalizedSearch],
   );
-  const columns = useMemo(() => buildCommunityColumns(filteredArtists), [filteredArtists]);
+  const columns = useMemo(() => buildCommunityColumns(filteredArtists, layout), [filteredArtists, layout]);
   const shouldLoop = columns.length > 1;
   const renderedColumns = useMemo(
     () => shouldLoop ? [...columns.map((column) => ({ ...column, isClone: false })), ...columns.map((column) => ({ ...column, isClone: true }))] : columns.map((column) => ({ ...column, isClone: false })),
     [columns, shouldLoop],
   );
-  const pointerInsideRef = useRef(false);
   const pauseUntilRef = useRef(0);
   const playbackRef = useRef<() => void>(() => {});
   const touchActiveRef = useRef(false);
@@ -220,7 +231,7 @@ export function ArtBoardCommunitySection({ artists }: { artists: CommunityArtist
       if (gesture.axis !== "x") return;
       if (event.cancelable) event.preventDefault();
       const desired = gesture.scrollLeft - dx;
-      const midpoint = catalog.scrollWidth / 2;
+      const midpoint = getLoopWidth(catalog);
       catalog.scrollLeft = shouldLoop && midpoint > 0
         ? Math.max(1, ((desired % midpoint) + midpoint) % midpoint)
         : desired;
@@ -283,13 +294,20 @@ export function ArtBoardCommunitySection({ artists }: { artists: CommunityArtist
     if (!catalog || !shouldLoop || typeof IntersectionObserver === "undefined") return;
 
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const hoverPointer = window.matchMedia("(hover: hover) and (pointer: fine)");
+    // Keep hover state local to this catalog instance. Some pointer exit events
+    // omit pointerType; movement outside the strip also releases the pause.
+    let pointerInside = hoverPointer.matches && Boolean(catalog.matches(":hover") || catalog.querySelector(":hover"));
     let frame = 0;
     let wakeTimeout = 0;
     let lastTime: number | null = null;
     let remainder = 0;
     let isVisible = false;
-    let midpoint = catalog.scrollWidth / 2;
-    const measure = () => { midpoint = catalog.scrollWidth / 2; };
+    let midpoint = getLoopWidth(catalog);
+    const measure = () => {
+      midpoint = getLoopWidth(catalog);
+      if (direction === "right" && catalog.scrollLeft < 1) catalog.scrollLeft = midpoint;
+    };
     const normalizeScroll = () => {
       if (midpoint <= 0) return;
       if (catalog.scrollLeft >= midpoint) catalog.scrollLeft -= midpoint;
@@ -299,7 +317,7 @@ export function ArtBoardCommunitySection({ artists }: { artists: CommunityArtist
       window.cancelAnimationFrame(frame);
       window.clearTimeout(wakeTimeout);
       lastTime = null;
-      if (!isVisible || document.hidden || reducedMotion.matches || pointerInsideRef.current || touchActiveRef.current) return;
+      if (!isVisible || document.hidden || reducedMotion.matches || pointerInside || touchActiveRef.current) return;
       const delay = pauseUntilRef.current - performance.now();
       if (delay > 0) {
         wakeTimeout = window.setTimeout(updatePlayback, delay);
@@ -308,46 +326,75 @@ export function ArtBoardCommunitySection({ artists }: { artists: CommunityArtist
       frame = window.requestAnimationFrame(tick);
     };
     const tick = (time: number) => {
-      if (!isVisible || document.hidden || reducedMotion.matches || pointerInsideRef.current || touchActiveRef.current || time < pauseUntilRef.current) {
+      if (!isVisible || document.hidden || reducedMotion.matches || pointerInside || touchActiveRef.current || time < pauseUntilRef.current) {
         updatePlayback();
         return;
       }
       if (lastTime === null) lastTime = time;
       const delta = Math.min(time - lastTime, 48);
       lastTime = time;
-      if (isVisible && !pointerInsideRef.current && time >= pauseUntilRef.current) {
+      if (isVisible && !pointerInside && time >= pauseUntilRef.current) {
         remainder += delta * AUTO_SCROLL_SPEED;
         const pixels = Math.floor(remainder);
         if (pixels >= 1) {
           remainder -= pixels;
-          catalog.scrollLeft += pixels;
+          const next = catalog.scrollLeft + (direction === "right" ? -pixels : pixels);
+          catalog.scrollLeft = next <= 0 ? next + midpoint : next;
         }
       }
       frame = window.requestAnimationFrame(tick);
     };
 
-    const observer = new IntersectionObserver(([entry]) => {
-      isVisible = Boolean(entry?.isIntersecting && entry.intersectionRatio >= 0.3);
+    const syncPointer = (event: PointerEvent) => {
+      if (event.pointerType !== "mouse") return;
+      const inside = event.target instanceof Node && catalog.contains(event.target);
+      if (inside === pointerInside) return;
+      pointerInside = inside;
+      if (!inside) pauseUntilRef.current = 0;
       updatePlayback();
-    }, { threshold: 0.3 });
+    };
+    const releasePointer = () => {
+      pointerInside = false;
+      pauseUntilRef.current = 0;
+      updatePlayback();
+    };
+    const syncVisibility = () => {
+      pointerInside = !document.hidden && hoverPointer.matches && Boolean(catalog.matches(":hover") || catalog.querySelector(":hover"));
+      updatePlayback();
+    };
+    const observer = new IntersectionObserver(([entry]) => {
+      // Start as soon as the strip enters the viewport, even when only the top
+      // of its tall cards is visible. Keep offscreen playback paused.
+      isVisible = Boolean(entry?.isIntersecting);
+      updatePlayback();
+    }, { threshold: 0 });
     const resizeObserver = typeof ResizeObserver !== "undefined" ? new ResizeObserver(measure) : null;
     playbackRef.current = updatePlayback;
+    measure();
     catalog.addEventListener("scroll", normalizeScroll, { passive: true });
-    document.addEventListener("visibilitychange", updatePlayback);
+    catalog.addEventListener("pointerenter", syncPointer);
+    catalog.addEventListener("pointerleave", releasePointer);
+    window.addEventListener("pointermove", syncPointer, { passive: true });
+    window.addEventListener("blur", releasePointer);
+    document.addEventListener("visibilitychange", syncVisibility);
     reducedMotion.addEventListener("change", updatePlayback);
     observer.observe(catalog);
     resizeObserver?.observe(catalog);
     return () => {
       playbackRef.current = () => {};
       catalog.removeEventListener("scroll", normalizeScroll);
-      document.removeEventListener("visibilitychange", updatePlayback);
+      catalog.removeEventListener("pointerenter", syncPointer);
+      catalog.removeEventListener("pointerleave", releasePointer);
+      window.removeEventListener("pointermove", syncPointer);
+      window.removeEventListener("blur", releasePointer);
+      document.removeEventListener("visibilitychange", syncVisibility);
       reducedMotion.removeEventListener("change", updatePlayback);
       observer.disconnect();
       resizeObserver?.disconnect();
       window.cancelAnimationFrame(frame);
       window.clearTimeout(wakeTimeout);
     };
-  }, [renderedColumns, shouldLoop]);
+  }, [renderedColumns, shouldLoop, direction]);
 
   function pauseFor(milliseconds: number) {
     pauseUntilRef.current = Math.max(pauseUntilRef.current, performance.now() + milliseconds);
@@ -355,9 +402,9 @@ export function ArtBoardCommunitySection({ artists }: { artists: CommunityArtist
   }
 
   return (
-    <section className="artboard-community" id="umjetnici" ref={sectionRef} aria-labelledby="artboard-community-title">
+    <section className={`artboard-community${railOnly ? " artboard-artist-rail" : ""}`} id={railOnly ? undefined : "umjetnici"} ref={sectionRef} aria-label={railOnly ? "Radovi umjetnika" : undefined} aria-labelledby={railOnly ? undefined : "artboard-community-title"} data-layout={layout} data-direction={direction}>
       <div className="artboard-community__inner">
-        <header className="artboard-community__header">
+        {!railOnly && <><header className="artboard-community__header">
           <p className="artboard-community__eyebrow" data-community-reveal="" data-reveal="">ArtBoard zajednica</p>
           <h2 className="artboard-community__title" data-community-reveal="" data-reveal="" id="artboard-community-title"><span>Zajednica umjetnika</span> koja svakodnevno raste.</h2>
           <p className="artboard-community__intro" data-community-reveal="" data-reveal="">Istraži autore i otkrij radove koji oblikuju umjetničku scenu Crne Gore i regiona.</p>
@@ -367,13 +414,13 @@ export function ArtBoardCommunitySection({ artists }: { artists: CommunityArtist
           <Search aria-hidden="true" />
           <span className="sr-only">Pretraži umjetnike po imenu, disciplini ili lokaciji</span>
           <input onChange={(event) => setSearchTerm(event.target.value)} placeholder="Pretraži umjetnike po imenu, disciplini ili lokaciji" type="search" value={searchTerm} />
-        </label>
+        </label></>}
 
         {renderedColumns.length > 0 ? (
           <div className="artboard-community__gallery-shell">
-            <div className="artboard-community__gallery-viewport" data-loop="" id="ab-catalog" onFocusCapture={(event) => { if (event.target.matches(":focus-visible")) pauseFor(4000); }} onPointerDown={(event) => { if (event.pointerType === "mouse") pauseFor(4000); }} onPointerEnter={(event) => { if (event.pointerType === "mouse") { pointerInsideRef.current = true; playbackRef.current(); } }} onPointerLeave={(event) => { if (event.pointerType !== "mouse") return; pointerInsideRef.current = false; pauseFor(1200); }} onWheel={() => pauseFor(4000)} ref={catalogRef}>
+            <div className="artboard-community__gallery-viewport" data-loop="" id={catalogId} onFocusCapture={(event) => { if (event.target.matches(":focus-visible")) pauseFor(4000); }} onPointerDown={(event) => { if (event.pointerType === "mouse") pauseFor(4000); }} onWheel={() => pauseFor(4000)} ref={catalogRef}>
               {renderedColumns.map((column, columnIndex) => (
-                <div aria-hidden={column.isClone ? "true" : undefined} className={`artboard-community__gallery-column artboard-community__gallery-column--${column.kind}`} key={`${column.isClone ? "clone" : "source"}-${column.key}-${columnIndex}`}>
+                <div aria-hidden={column.isClone ? "true" : undefined} data-community-clone={column.isClone ? "true" : undefined} className={`artboard-community__gallery-column artboard-community__gallery-column--${column.kind}`} key={`${column.isClone ? "clone" : "source"}-${column.key}-${columnIndex}`}>
                   {column.artists.map((artist) => {
                     const touchKey = `${column.isClone ? "clone" : "source"}-${column.key}-${artist.id}`;
                     return <CommunityArtistCard artist={artist} isClone={column.isClone} key={touchKey} kind={column.kind} touchKey={touchKey} isTouchActive={heldCard === touchKey} />;
@@ -384,11 +431,17 @@ export function ArtBoardCommunitySection({ artists }: { artists: CommunityArtist
           </div>
         ) : <p className="artboard-community__empty">{searchTerm.trim() ? "Nema umjetnika za ovu pretragu." : "Radovi umjetnika trenutno nisu dostupni."}</p>}
 
-        <div className="artboard-community__actions" data-community-reveal="" data-reveal="">
+        {!railOnly && <div className="artboard-community__actions" data-community-reveal="" data-reveal="">
           <Link className="artboard-community__button artboard-community__button--primary" href="/umjetnici">Pogledaj sve umjetnike</Link>
           <Link className="artboard-community__button artboard-community__button--secondary" href="/prijava">Prijavi se besplatno</Link>
-        </div>
+        </div>}
       </div>
     </section>
   );
+}
+
+function getLoopWidth(catalog: HTMLElement) {
+  const source = catalog.firstElementChild as HTMLElement | null;
+  const clone = catalog.querySelector<HTMLElement>("[data-community-clone]");
+  return source && clone ? clone.offsetLeft - source.offsetLeft : catalog.scrollWidth / 2;
 }

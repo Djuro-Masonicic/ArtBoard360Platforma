@@ -10,19 +10,19 @@ import { getArtistBySlug } from "@/services/artists";
 
 import "lenis/dist/lenis.css";
 import "./globals.css";
+import "./artboard/typography.css";
 
 const alcyone = localFont({
   display: "swap",
   fallback: ["Arial", "sans-serif"],
   preload: false,
+  declarations: [{ prop: "font-family", value: "alcyone" }],
   src: [
     { path: "./fonts/Alcyone-Thin.woff2", style: "normal", weight: "100" },
     { path: "./fonts/Alcyone-ExtraLight.woff2", style: "normal", weight: "200" },
     { path: "./fonts/Alcyone-Light.woff2", style: "normal", weight: "300" },
     { path: "./fonts/Alcyone-Regular.woff2", style: "normal", weight: "400" },
-    { path: "./fonts/Alcyone-Medium.woff2", style: "normal", weight: "500" },
     { path: "./fonts/Alcyone-SemiBold.woff2", style: "normal", weight: "600" },
-    { path: "./fonts/Alcyone-Bold.woff2", style: "normal", weight: "700" },
     { path: "./fonts/Alcyone-Black.woff2", style: "normal", weight: "900" },
     { path: "./fonts/Alcyone-ThinItalic.woff2", style: "italic", weight: "100" },
     { path: "./fonts/Alcyone-ExtraLightItalic.woff2", style: "italic", weight: "200" },
@@ -34,6 +34,19 @@ const alcyone = localFont({
     { path: "./fonts/Alcyone-BlackItalic.woff2", style: "italic", weight: "900" },
   ],
   variable: "--font-alcyone",
+});
+
+// Complement the same family with priority faces, without preloading all 16 files.
+const alcyonePriority = localFont({
+  display: "swap",
+  preload: true,
+  adjustFontFallback: false,
+  declarations: [{ prop: "font-family", value: "alcyone" }],
+  src: [
+    { path: "./fonts/Alcyone-Medium.woff2", style: "normal", weight: "500" },
+    { path: "./fonts/Alcyone-Bold.woff2", style: "normal", weight: "700" },
+  ],
+  variable: "--font-alcyone-priority",
 });
 
 export const metadata: Metadata = {
@@ -92,7 +105,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
 
   return (
     <html lang="sr">
-      <body className={`${alcyone.className} ${alcyone.variable}`}>
+      <body className={`${alcyone.className} ${alcyone.variable} ${alcyonePriority.variable}`}>
         <UiFeedbackProvider>
           <SmoothScrollProvider>
             <SiteChrome session={headerSession}>{children}</SiteChrome>

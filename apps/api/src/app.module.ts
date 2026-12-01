@@ -17,6 +17,7 @@ import { StatsModule } from "./modules/stats/stats.module";
 import { TestimonialsModule } from "./modules/testimonials/testimonials.module";
 import { PrismaModule } from "./prisma/prisma.module";
 import { StorageModule } from "./storage/storage.module";
+import { PaymentsModule } from "./modules/payments/payments.module";
 
 /**
  * The root module is intentionally small.
@@ -41,6 +42,7 @@ import { StorageModule } from "./storage/storage.module";
     PortfolioProjectsModule,
     StatsModule,
     TestimonialsModule,
+    PaymentsModule
   ],
 })
 export class AppModule {}

@@ -1,0 +1,137 @@
+// Isolated Next dev harness + synthetic Payment.js + local fake API.
+// No real credentials, purchases, gateway requests, database or storage access.
+const assert = require('node:assert/strict');
+const fs = require('node:fs'), path = require('node:path'), http = require('node:http');
+const { spawn } = require('node:child_process');
+const { randomUUID } = require('node:crypto');
+const { chromium, expect } = require('@playwright/test');
+const root = path.resolve(__dirname, '../../..');
+const out = path.join(root, '.tmp/allsecure-browser'), dir = path.join(out, 'harness');
+const base = 'http://localhost:3135', checks = [], errors = [];
+const id = randomUUID(), secret = 'e'.repeat(64);
+let browser, next, api, page, state, calls = 0, tokenizations = 0;
+const write = (file, value) => { const p = path.join(dir, file); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, value); };
+const check = name => checks.push(name);
+const context = {
+  product: 'portfolio', variant: 'PORTFOLIO_GUEST', amountCents: 490, checkoutAvailable: true, status: 'UNAVAILABLE',
+  catalog: { currency: 'EUR', guestExportCents: 490, extraExportCents: 490, premiumAmountsCents: [890, 1000],
+    generatorPackCents: 490, generatorPackSize: 10, generatorAvailable: true, checkoutAvailable: true,
+    mockPaymentsEnabled: true, allsecureSandboxEnabled: true },
+  account: null, quota: null, portfolio: { id: null, title: 'Isolated test portfolio', style: 'Minimal', format: 'A4', language: 'Crnogorski', pageCount: 3 },
+  purchase: { id, status: 'PENDING', allsecureStarted: false }, paymentMethod: null, buyerEmail: 'guest@example.invalid',
+};
+(async () => {
+  state = { status: 'PENDING', allsecureStarted: false };
+  api = http.createServer(async (req, res) => {
+    res.setHeader('Content-Type', 'application/json');
+    if (req.headers['x-portfolio-delivery'] !== secret) { res.writeHead(404); res.end('{}'); return; }
+    if (req.method === 'POST' && req.url === `/payments/allsecure/purchases/${id}/debit`) {
+      let body = ''; for await (const chunk of req) body += chunk;
+      assert.equal(JSON.parse(body).transactionToken, 'synthetic-payment-js-token');
+      calls++; state.allsecureStarted = true;
+      await new Promise(resolve => setTimeout(resolve, 150));
+      res.end(JSON.stringify({ purchaseId: id, success: true, returnType: 'PENDING' })); return;
+    }
+    if (req.method === 'GET' && req.url === `/portfolio-commerce/purchases/${id}`) {
+      res.end(JSON.stringify({ id, ...state })); return;
+    }
+    res.writeHead(404); res.end('{}');
+  });
+  await new Promise(resolve => api.listen(0, '127.0.0.1', resolve));
+  write('package.json', JSON.stringify({ private: true }));
+  write('tsconfig.json', JSON.stringify({ compilerOptions: { target: 'ES2022', lib: ['DOM', 'ES2022'], jsx: 'preserve', module: 'ESNext',
+    moduleResolution: 'Bundler', esModuleInterop: true, resolveJsonModule: true, skipLibCheck: true, strict: true,
+    baseUrl: path.join(root, 'apps/web'), paths: { '@/*': ['*'] } }, include: ['next-env.d.ts', 'app/**/*.tsx', 'app/**/*.ts', '.next/types/**/*.ts'] }));
+  write('next.config.js', `const path=require('path');module.exports={devIndicators:false,experimental:{externalDir:true},webpack(c){c.resolve.alias['@']=${JSON.stringify(path.join(root, 'apps/web'))};return c}}`);
+  write('app/layout.tsx', `export default function Layout({children}:{children:React.ReactNode}){return <html lang="sr"><head><style>{'*{box-sizing:border-box}main{padding:32px 20px}@media(min-width:640px){main{padding:40px 32px}}@media(min-width:1024px){main{padding:48px 40px}}'}</style></head><body style={{margin:0,fontFamily:'Arial,sans-serif'}}><main>{children}</main></body></html>}`);
+  write('app/page.tsx', `import {PaymentWorkspace} from '@/components/payment-workspace';export default async function Page({searchParams}:{searchParams:Promise<Record<string,string>>}){const q=await searchParams;const c:any=${JSON.stringify(context)};if(q.product==='premium'){c.product='premium';c.variant='PREMIUM';c.purchase=null;c.amountCents=890;}if(q.started){c.purchase.allsecureStarted=true;}return <PaymentWorkspace context={c}/>}`);
+  write('app/api/portfolio-commerce/purchases/[id]/allsecure-payment/route.ts', `export const runtime='nodejs';export {POST} from '@/app/api/portfolio-commerce/purchases/[id]/allsecure-payment/route';`);
+  write('app/api/portfolio-commerce/[...operation]/route.ts', `export const runtime='nodejs';export {GET,POST} from '@/app/api/portfolio-commerce/[...operation]/route';`);
+  const env = { ...process.env, NODE_ENV: 'development', INTERNAL_API_BASE_URL: `http://127.0.0.1:${api.address().port}`,
+    NEXT_PUBLIC_ALLSECURE_PUBLIC_INTEGRATION_KEY: 'synthetic-public-key', NEXT_TELEMETRY_DISABLED: '1' };
+  next = spawn(process.execPath, [path.join(root, 'node_modules/next/dist/bin/next'), 'dev', '--webpack', '-p', '3135'], {
+    cwd: dir, env, stdio: ['ignore', fs.openSync(path.join(out, 'next.log'), 'w'), fs.openSync(path.join(out, 'next.err.log'), 'w')],
+  });
+  for (let n = 0; n < 120; n++) {
+    try { if ((await fetch(base)).ok) break; } catch {}
+    if (next.exitCode !== null) throw Error('Next harness exited; see next.err.log');
+    if (n === 119) throw Error('Next harness did not start');
+    await new Promise(resolve => setTimeout(resolve, 500));
+  }
+  browser = await chromium.launch({ channel: 'chrome', headless: true });
+  const browserContext = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  await browserContext.addCookies([{ name: `portfolio_delivery_${id}`, value: secret, domain: 'localhost', path: `/api/portfolio-commerce/purchases/${id}`, httpOnly: true, sameSite: 'Strict' }]);
+  page = await browserContext.newPage(); page.on('pageerror', e => errors.push(e.message));
+  await page.exposeFunction('testTokenized', () => tokenizations++);
+  await page.route('https://asxgw.paymentsandbox.cloud/**', route => route.fulfill({ contentType: 'application/javascript', body: `
+    window.PaymentJs=class {
+      init(key,number,cvv,ready){for(const id of [number,cvv]){const f=document.createElement('iframe');f.title=id.includes('number')?'Test card number':'Test CVV';document.getElementById(id).append(f);}setTimeout(ready,0);}
+      tokenize(data,ok){window.testTokenized();setTimeout(()=>ok('synthetic-payment-js-token'),30);}
+    };
+  ` }));
+  await page.goto(base);
+  await expect(page.getByRole('button', { name: 'Simuliraj uspješnu uplatu · 4,90 €' })).toBeVisible();
+  await page.getByRole('button', { name: 'AllSecure sandbox', exact: true }).click();
+  await expect(page.getByRole('button', { name: /Simuliraj uspješnu/ })).toHaveCount(0);
+  const pay = page.getByRole('button', { name: 'Plati testnom karticom · 4,90 €' });
+  await expect(pay).toBeDisabled();
+  check('Sandbox and mock actions are separate; consent is required');
+  await page.getByRole('checkbox').check();
+  await expect(pay).toBeEnabled();
+  await pay.click();
+  await expect(page.locator('section[aria-label="AllSecure sandbox plaćanje"] [role="alert"]')).toContainText('ispravan mjesec');
+  assert.equal(tokenizations, 0); assert.equal(calls, 0);
+  check('Invalid expiry/name never tokenize or start payment');
+  await page.getByPlaceholder('Ime i prezime', { exact: true }).fill('Test Guest');
+  await page.getByPlaceholder('MM', { exact: true }).fill('12');
+  await page.getByPlaceholder('GGGG', { exact: true }).fill(String(new Date().getFullYear() + 2));
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+  await page.screenshot({ path: path.join(out, 'sandbox-mobile.png'), fullPage: true });
+  check('Mobile sandbox layout has no horizontal overflow');
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await pay.click();
+  await expect(page.getByRole('button', { name: 'Provjeri status', exact: true })).toBeVisible();
+  await expect.poll(() => calls, { timeout: 15000 }).toBe(1);
+  assert.equal(tokenizations, 1);
+  await expect(page.getByRole('link', { name: 'Preuzmi PDF', exact: true })).toHaveCount(0);
+  assert(!(await page.evaluate(() => document.cookie)).includes(secret));
+  check('Payment.js token crosses the real Next proxy; HttpOnly secret is never exposed; pending does not unlock PDF');
+  await page.screenshot({ path: path.join(out, 'sandbox-pending-desktop.png'), fullPage: true });
+  await page.reload();
+  // A return/refresh loads this flag from the server context in the real application.
+  await page.goto(base + '/?started=1');
+  await expect(page.getByRole('button', { name: 'Plati testnom karticom · 4,90 €' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /Simuliraj uspješnu/ })).toHaveCount(0);
+  assert.equal(calls, 1);
+  check('An already submitted order cannot be resubmitted or switched to mock after reload');
+  state.status = 'PAID';
+  await expect(page.getByRole('link', { name: 'Preuzmi PDF', exact: true })).toBeVisible({ timeout: 10000 });
+  await page.screenshot({ path: path.join(out, 'sandbox-paid-desktop.png'), fullPage: true });
+  check('Server status polling reveals download only after PAID');
+  const operation = `/api/portfolio-commerce/purchases/${id}/allsecure-payment`;
+  assert.equal((await browserContext.request.post(base + operation, { headers: { Origin: 'https://forged.invalid' }, data: { transactionToken: 'x' } })).status(), 403);
+  assert.equal((await browserContext.request.post(base + operation, { headers: { Origin: base, 'Content-Type': 'text/plain' }, data: 'x' })).status(), 415);
+  assert.equal((await browserContext.request.post(base + operation, { headers: { Origin: base }, data: { transactionToken: 'x'.repeat(9000) } })).status(), 413);
+  const anonymous = await browser.newContext();
+  assert.equal((await anonymous.request.post(base + operation, { headers: { Origin: base }, data: { transactionToken: 'x' } })).status(), 404);
+  await anonymous.close();
+  assert.equal(calls, 1);
+  check('Real Next route rejects cross-site requests, wrong content type, oversized body and missing cookie');
+  await page.goto(base + '/?product=premium');
+  await expect(page.getByRole('button', { name: 'AllSecure sandbox', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /Simuliraj uspješnu uplatu/ })).toBeVisible();
+  check('Premium remains on its existing explicit mock flow');
+  assert.deepEqual(errors, []);
+  check('No browser runtime errors');
+  fs.writeFileSync(path.join(out, 'results.json'), JSON.stringify({ checks, errors }, null, 2));
+  console.log(JSON.stringify({ checks, errors }, null, 2));
+})().catch(async error => {
+  console.error(error);
+  if (page) await page.screenshot({ path: path.join(out, 'failure.png'), fullPage: true }).catch(() => {});
+  process.exitCode = 1;
+}).finally(async () => {
+  await browser?.close();
+  next?.kill();
+  if (api) await new Promise(resolve => api.close(resolve));
+});

@@ -1,0 +1,198 @@
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from "@nestjs/common";
+
+import { PrismaService } from "../../prisma/prisma.service";
+import {
+  parseAllSecureWebhookPayload,
+  type AllSecureWebhookPayload,
+} from "./allsecure-webhook-payload";
+import { createHash } from "node:crypto";
+import { creditPromotionPurchase } from "../promotions/promotion-purchase.service";
+import { Prisma } from "@prisma/client";
+import { PortfolioPurchaseMailService } from "../portfolio-projects/portfolio-purchase-mail.service";
+
+@Injectable()
+export class AllSecureWebhookService {
+  constructor(private readonly prisma: PrismaService, private readonly purchaseMail: PortfolioPurchaseMailService) {}
+
+  async handle(rawBody: Buffer) {
+    let value: unknown;
+
+    try {
+      value = JSON.parse(rawBody.toString("utf8"));
+    } catch {
+      throw new BadRequestException("Neispravan webhook JSON.");
+    }
+
+    const payload = parseAllSecureWebhookPayload(value);
+
+    if (payload.transactionType !== "DEBIT") {
+      throw new BadRequestException(
+        "Ovaj tok trenutno obrađuje samo DEBIT transakcije.",
+      );
+    }
+
+    const extraData = (value as Record<string, unknown>).extraData;
+
+    if (
+      extraData !== null &&
+      typeof extraData === "object" &&
+      ("networkTokenStatus" in extraData ||
+        "networkTokenMetadata" in extraData ||
+        "lastNetworkTokenUpdateDate" in extraData ||
+        "lastNetworkTokenUpdateResult" in extraData)
+    ) {
+      throw new BadRequestException(
+        "Obavještenje o tokenu nije potvrda naplate.",
+      );
+    }
+
+    const deduplicationKey = createHash("sha256")
+      .update(
+        JSON.stringify([
+          payload.merchantTransactionId,
+          payload.uuid,
+          payload.transactionType,
+          payload.result,
+          payload.amountCents,
+          payload.currency,
+        ]),
+      )
+      .digest("hex");
+
+    const payloadHash = createHash("sha256").update(rawBody).digest("hex");
+
+    const result = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`
+      SELECT id
+      FROM "PortfolioPurchase"
+      WHERE provider = 'allsecure'
+        AND "providerOrderRef" = ${payload.merchantTransactionId}
+      FOR UPDATE
+    `;
+
+      const purchase = await this.findPurchase(payload, tx);
+
+      if (
+        !["PORTFOLIO", "CV", "GENERATOR_PACK"].includes(purchase.product) ||
+        !["PENDING", "FAILED", "PAID"].includes(purchase.status)
+      ) {
+        throw new ConflictException(
+          "Narudžbina ne podržava ovu obradu plaćanja.",
+        );
+      }
+
+      const previous = await tx.portfolioPaymentEvent.findUnique({
+        where: {
+          provider_deduplicationKey: {
+            provider: "allsecure",
+            deduplicationKey,
+          },
+        },
+      });
+
+      if (previous) {
+        if (previous.purchaseId !== purchase.id) {
+          throw new ConflictException(
+            "Događaj je već povezan sa drugom narudžbinom.",
+          );
+        }
+
+        return {
+          id: purchase.id,
+          status: purchase.status,
+          newlyPaid: false,
+        };
+      }
+
+      await tx.portfolioPaymentEvent.create({
+        data: {
+          purchaseId: purchase.id,
+          provider: "allsecure",
+          deduplicationKey,
+          payloadHash,
+          status: "VERIFIED",
+          verifiedAt: new Date(),
+        },
+      });
+
+      let status = purchase.status;
+
+      if (payload.result === "OK") {
+        status = "PAID";
+      } else if (payload.result === "ERROR" && purchase.status !== "PAID") {
+        status = "FAILED";
+      }
+
+      await tx.portfolioPurchase.update({
+        where: { id: purchase.id },
+        data: {
+          status,
+          providerPaymentRef: payload.uuid,
+          ...(status === "PAID" && purchase.paidAt === null
+            ? { paidAt: new Date() }
+            : {}),
+        },
+      });
+
+      if (payload.result === "OK" && purchase.product === "GENERATOR_PACK") {
+        await creditPromotionPurchase(tx, purchase.id);
+      }
+
+      return {
+        id: purchase.id,
+        status,
+        newlyPaid: status === "PAID" && purchase.status !== "PAID",
+      };
+    });
+    if (result.newlyPaid) await this.purchaseMail.sendConfirmation(result.id);
+    return { id: result.id, status: result.status };
+  }
+
+  async findPurchase(
+    payload: AllSecureWebhookPayload,
+    reader: Prisma.TransactionClient = this.prisma,
+  ) {
+    const purchase = await reader.portfolioPurchase.findUnique({
+      where: {
+        provider_providerOrderRef: {
+          provider: "allsecure",
+          providerOrderRef: payload.merchantTransactionId,
+        },
+      },
+      select: {
+        id: true,
+        status: true,
+        product: true,
+        amountCents: true,
+        currency: true,
+        providerPaymentRef: true,
+        paidAt: true,
+      },
+    });
+
+    if (!purchase) {
+      throw new NotFoundException("AllSecure narudžbina nije pronađena.");
+    }
+
+    if (
+      purchase.amountCents !== payload.amountCents ||
+      purchase.currency !== payload.currency
+    ) {
+      throw new ConflictException("Iznos ili valuta ne odgovaraju narudžbini.");
+    }
+
+    if (
+      purchase.providerPaymentRef !== null &&
+      purchase.providerPaymentRef !== payload.uuid
+    ) {
+      throw new ConflictException("Transakcija ne odgovara narudžbini.");
+    }
+
+    return purchase;
+  }
+}

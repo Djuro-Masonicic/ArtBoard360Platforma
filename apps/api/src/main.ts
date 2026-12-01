@@ -9,12 +9,13 @@ import { RequestLoggingInterceptor } from "./common/interceptors/request-logging
 import { env } from "./config/env";
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule, {
-    cors: {
-      origin: env.webOrigins,
-      credentials: true,
-    },
-  });
+ const app = await NestFactory.create(AppModule, {
+  rawBody: true,
+  cors: {
+    origin: env.webOrigins,
+    credentials: true,
+  },
+});
 
   // Global validation keeps controllers lean and ensures DTOs are the single
   // place where request contracts are described.

@@ -8,7 +8,60 @@
   --ab-home-gradient-animation: abHomeGradientFlow;
   --ab-home-outline-animation: abHomeOutlineFlow;
   --ab-home-section-gutter: clamp(8px, 1.1vw, 16px);
+  /* ArtBoard homepage typography. Font sizes and heading tracking stay local. */
+  --ab-home-eyebrow-weight: var(--ab-type-eyebrow-weight);
+  --ab-home-eyebrow-spacing: var(--ab-type-eyebrow-spacing);
+  --ab-home-heading-weight: var(--ab-type-heading-weight);
+  --ab-home-body-weight: var(--ab-type-body-weight);
+  --ab-home-cta-weight: var(--ab-type-cta-weight);
+  --ab-home-cta-spacing: var(--ab-type-cta-spacing);
+  --ab-home-hero-font-size: var(--ab-type-hero-size);
+  --ab-home-section-heading-size: var(--ab-type-section-size);
+
+  /* Hero white veil: increase width/height for a wider clear area behind text.
+     Core is the end of the nearly opaque area; fade is the translucent midpoint. */
+  --ab-hero-mist-width: 59%;
+  --ab-hero-mist-height: 94%;
+  --ab-hero-mist-core: 44%;
+  --ab-hero-mist-fade: 55%;
+  --ab-hero-mist-edge: 77%;
   background-color: #f7f7f9;
+}
+
+/* Role-based rules, confined to this page (not Studio, editors or exports). */
+.artboard-platform-page :is(h1, h2, h3, h4, h5, h6),
+.artboard-platform-page :is(h1, h2, h3, h4, h5, h6) *,
+.artboard-platform-page [class*="__title-row"] strong,
+.artboard-platform-page .artboard-toolkit__tab-card strong {
+  font-weight: var(--ab-home-heading-weight) !important;
+}
+
+.artboard-platform-page :is(p, blockquote),
+.artboard-platform-page .artboard-toolkit__intro > div,
+.artboard-platform-page .artboard-toolkit__copy > span:last-child,
+.artboard-platform-page .artboard-pricing__plan li > span {
+  font-weight: var(--ab-home-body-weight) !important;
+  letter-spacing: var(--ab-type-body-spacing);
+}
+
+.artboard-platform-page [class*="__eyebrow"],
+.artboard-platform-page .artboard-pricing__included,
+.artboard-platform-page .artboard-proof-strip__metric > span,
+.artboard-platform-page .artboard-proof-strip__support > span {
+  font-weight: var(--ab-home-eyebrow-weight) !important;
+  letter-spacing: var(--ab-home-eyebrow-spacing) !important;
+}
+
+.artboard-platform-page :is(a, button)[class*="__action"],
+.artboard-platform-page :is(a, button)[class*="__button"],
+.artboard-platform-page :is(a, button)[class*="__cta"],
+.artboard-platform-page .artboard-redesign-hero__primary,
+.artboard-platform-page .artboard-redesign-hero__secondary,
+.artboard-platform-page .artboard-why__card-link,
+.artboard-platform-page .artboard-toolkit__tab-card a:not(.artboard-toolkit__tab-media),
+.artboard-platform-page .artboard-opportunities__choice a {
+  font-weight: var(--ab-home-cta-weight) !important;
+  letter-spacing: var(--ab-home-cta-spacing) !important;
 }
 
 /* Inverse of ArtStudio's light frame: dark surfaces on the light page. */
@@ -41,6 +94,9 @@
 
 .artboard-platform-page #paketi.artboard-pricing:not(.artboard-pricing--page) .artboard-pricing__plan-head :is(h3, strong) {
   font-size: clamp(21px, 2vw, 30px);
+}
+
+.artboard-platform-page #paketi.artboard-pricing:not(.artboard-pricing--page) .artboard-pricing__plan-head strong {
   font-weight: 600 !important;
 }
 
@@ -48,7 +104,7 @@
   font-weight: inherit;
 }
 
-/* Discipline layout and individual icons from the supplied reference, without artwork. */
+/* Discipline layout and individual icons from the supplied reference. */
 .artboard-platform-page .artboard-disciplines {
   min-height: 0;
   overflow: hidden;
@@ -64,6 +120,24 @@
   align-items: center;
 }
 
+/* Fade the artwork layer before the section edge; keep the text and CTA crisp. */
+.artboard-platform-page .artboard-disciplines__decorations {
+  --ab-disciplines-artwork-fade: 120px;
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - var(--ab-disciplines-artwork-fade)), transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - var(--ab-disciplines-artwork-fade)), transparent 100%);
+}
+
+.artboard-platform-page .artboard-disciplines__decoration--upper-left {
+  top: 24px;
+  left: 16%;
+  opacity: 0.18;
+}
+
+@media (max-width: 1100px) {
+  .artboard-platform-page .artboard-disciplines__decoration--middle-left { left: -65px; opacity: 0.2; }
+  .artboard-platform-page .artboard-disciplines__decoration--middle-right { right: -55px; opacity: 0.15; }
+}
+
 .artboard-platform-page .artboard-disciplines__eyebrow {
   color: #5b6070;
   letter-spacing: 0.1em;
@@ -72,21 +146,17 @@
 .artboard-platform-page .artboard-disciplines__title {
   margin: 18px 0 0;
   color: #111318;
-  font-size: clamp(32px, 5vw, 65px);
-  letter-spacing: -0.038em;
+  font-size: var(--ab-home-section-heading-size);
+  letter-spacing: var(--ab-type-heading-spacing);
   line-height: 1.08;
   text-wrap: wrap;
 }
-
-.artboard-platform-page .artboard-disciplines__title,
-.artboard-platform-page .artboard-disciplines__title > span { font-weight: 800 !important; }
 
 .artboard-platform-page .artboard-disciplines__intro {
   max-width: 620px;
   margin: 18px 0 0;
   color: #4a4f60;
   font-size: clamp(15px, 1.35vw, 18px);
-  font-weight: 400 !important;
   line-height: 1.62;
 }
 
@@ -226,7 +296,10 @@
 .artboard-platform-page .artboard-toolkit__tab-card > div:last-child { flex: 1; }
 .artboard-platform-page .artboard-toolkit__tab-media img { display: block; }
 
-.artboard-platform-page .artboard-toolkit__tab-card a:not(.artboard-toolkit__tab-media) {
+.artboard-platform-page .artboard-toolkit__tab-card :is(a:not(.artboard-toolkit__tab-media), .artboard-toolkit__soon) {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
   min-height: 38px;
   margin-top: auto;
   padding: 0 22px;
@@ -234,10 +307,20 @@
   border-radius: 999px;
   background-color: transparent;
   color: #fff;
+  font-family: inherit;
+  font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.3px;
   line-height: 1.2;
+  text-transform: uppercase;
   transition: border-color 220ms, transform 220ms;
+}
+
+.artboard-platform-page .artboard-toolkit__tab-card button.artboard-toolkit__soon {
+  border-color: #4c505b;
+  background: #292d34;
+  color: #b8bbc4;
+  cursor: not-allowed;
 }
 
 .artboard-platform-page .artboard-toolkit__tab-card p { margin-bottom: 10px; }
@@ -302,14 +385,21 @@
   to { background-position: 100% 50%; }
 }
 
-/* More visible artwork around a smaller, softly protected text area. */
+/* Artwork around the text area; tune the white veil using --ab-hero-mist-* above. */
 .artboard-platform-page .artboard-redesign-hero {
   min-height: min(840px, max(620px, calc(100svh - 90px)));
 }
 
 .artboard-platform-page .artboard-redesign-hero::after {
   inset: 0;
-  background: radial-gradient(ellipse 45% 46% at 50% 48%, #f7f7f9 0%, rgba(247, 247, 249, 0.96) 35%, rgba(247, 247, 249, 0.68) 55%, rgba(247, 247, 249, 0.18) 76%, transparent 100%);
+  background: radial-gradient(
+    ellipse var(--ab-hero-mist-width) var(--ab-hero-mist-height) at 50% 48%,
+    #f7f7f9 0%,
+    rgba(247, 247, 249, 0.96) var(--ab-hero-mist-core),
+    rgba(247, 247, 249, 0.68) var(--ab-hero-mist-fade),
+    rgba(247, 247, 249, 0.18) var(--ab-hero-mist-edge),
+    transparent 100%
+  );
 }
 
 .artboard-platform-page .artboard-redesign-hero__ambient {
@@ -340,11 +430,15 @@
   100% { opacity: 0; transform: translate3d(calc(-50% + var(--card-x)), calc(-50% + var(--card-y)), 180px) scale(var(--card-scale)) rotate(var(--card-rotate)); }
 }
 
-/* Larger statistics within the original dark section. */
+/* Keep statistics and the hero heading on the same responsive type scale. */
+.artboard-platform-page .artboard-redesign-hero h1,
+.artboard-platform-page .artboard-proof-strip__metric strong {
+  font-size: var(--ab-home-hero-font-size);
+}
+
 .artboard-platform-page .artboard-proof-strip__stats {
   display: flex;
   align-items: center;
-  padding-block: clamp(48px, 5.5vw, 78px);
 }
 
 .artboard-platform-page .artboard-proof-strip__metric {
@@ -352,7 +446,6 @@
 }
 
 .artboard-platform-page .artboard-proof-strip__metric strong {
-  font-size: clamp(72px, 7vw, 104px);
   font-weight: 700;
 }
 
@@ -410,7 +503,6 @@
   .artboard-redesign-hero__primary,
   .artboard-why__cta,
   .artboard-community__button--primary,
-  .artboard-verification__button--primary,
   .artboard-pricing__plan--premium .artboard-pricing__action,
   .artboard-disciplines__action
 ):is(:hover, :focus-visible) {
@@ -427,14 +519,15 @@
 .artboard-platform-page :is(
   .artboard-redesign-hero__secondary,
   .artboard-community__button--secondary,
+  .artboard-verification__button--primary,
   .artboard-verification__button--secondary,
   .artboard-pricing__plan--free .artboard-pricing__action
 ):is(:hover, :focus-visible) {
   border-color: transparent !important;
   background-color: transparent !important;
   background-image: linear-gradient(var(--ab-cta-surface), var(--ab-cta-surface)), var(--ab-home-gradient) !important;
-  background-origin: padding-box, border-box;
-  background-clip: padding-box, border-box;
+  background-origin: padding-box, border-box !important;
+  background-clip: padding-box, border-box !important;
   background-size: 100% 100%, 240% 100% !important;
   color: var(--ab-home-ink) !important;
   animation: var(--ab-home-outline-animation) 3s ease-in-out infinite alternate;
@@ -538,18 +631,23 @@
   .artboard-platform-page .artboard-proof-strip__support { grid-column: 1 / -1; display: flex; align-items: center; justify-content: center; gap: 20px; text-align: left; }
   .artboard-platform-page .artboard-proof-strip__support > span { white-space: nowrap; }
   .artboard-platform-page .artboard-proof-strip__support-lockup { margin-top: 0; }
-  .artboard-platform-page .artboard-proof-strip__metric strong { font-size: clamp(56px, 9vw, 76px); }
 }
 
 @media (max-width: 640px) {
-  .artboard-platform-page .artboard-redesign-hero { min-height: max(660px, calc(100svh - 80px)); }
+  .artboard-platform-page .artboard-redesign-hero {
+    --ab-hero-mist-width: 88%;
+    --ab-hero-mist-height: 48%;
+    --ab-hero-mist-core: 48%;
+    min-height: max(660px, calc(100svh - 80px));
+  }
   .artboard-platform-page .artboard-redesign-hero__card {
     --card-x: var(--path-mobile-x);
     --card-y: var(--path-mobile-y);
     width: 90px;
+    animation-delay: var(--card-mobile-delay);
   }
-  .artboard-platform-page .artboard-redesign-hero__card:nth-child(n + 13) { display: none; }
-  .artboard-platform-page .artboard-proof-strip__metric strong { font-size: clamp(42px, 12.3vw, 56px); }
+  /* Keep in sync with ARTBOARD_HERO_MOBILE_ARTWORK_COUNT. */
+  .artboard-platform-page .artboard-redesign-hero__card:nth-child(n + 31) { display: none; }
   .artboard-platform-page .artboard-proof-strip__stats { padding-inline: 18px; }
 }
 
@@ -558,7 +656,11 @@
     --ab-home-gradient-animation: none;
     --ab-home-outline-animation: none;
   }
-  .artboard-platform-page .artboard-redesign-hero--ready .artboard-redesign-hero__card { animation: none; opacity: 0.7; }
+  .artboard-platform-page .artboard-redesign-hero--ready .artboard-redesign-hero__card {
+    animation: none;
+    opacity: 0.7;
+    transform: translate(calc(-50% + var(--card-x)), calc(-50% + var(--card-y))) rotate(var(--card-rotate));
+  }
 }
 
 /* Keep paint-heavy gradients and image motion idle outside the viewport or tab. */
