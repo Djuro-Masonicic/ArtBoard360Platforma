@@ -9,7 +9,7 @@ import {
   Post,
   UseGuards,
 } from "@nestjs/common";
-import { IsString, Matches, MaxLength } from "class-validator";
+import { IsOptional, IsString, Matches, MaxLength } from "class-validator";
 
 import { GuestProcessingGuard } from "../portfolio-projects/portfolio-commerce.controller";
 import { AllSecureCheckoutService } from "./allsecure-checkout.service";
@@ -19,6 +19,11 @@ class AllSecureCheckoutDto {
   @Matches(/^\S+$/)
   @MaxLength(4096)
   transactionToken!: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  returnOrigin?: string;
 }
 
 @Controller("payments/allsecure")
@@ -40,6 +45,7 @@ export class AllSecureCheckoutController {
       purchaseId,
       typeof deliverySecret === "string" ? deliverySecret : "",
       dto.transactionToken,
+      dto.returnOrigin,
     );
   }
 }

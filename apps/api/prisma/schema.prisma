@@ -724,6 +724,7 @@ model PortfolioPurchase {
   version            PortfolioVersion?
   exportUsage        PortfolioExportUsage?
   paymentEvents      PortfolioPaymentEvent[]
+  allsecureLogs      AllSecureLog[]
   deliveryGrants     PortfolioDeliveryGrant[]
   promotionCredits   PromotionCreditLedger?
 
@@ -731,6 +732,50 @@ model PortfolioPurchase {
   @@unique([provider, providerPaymentRef])
   @@index([status, createdAt])
   @@index([artistAccountId, createdAt])
+}
+
+// Operational audit only. Never store raw card data, tokens, auth headers or secrets.
+model AllSecureLog {
+  id                   String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  createdAt            DateTime @default(now()) @db.Timestamptz(6)
+  correlationId        String   @db.Uuid
+  environment          String
+  sandbox              Boolean
+  direction            String
+  operation            String
+  stage                String
+  method               String?
+  endpoint             String?
+  purchaseId           String?  @db.Uuid
+  claimedPurchaseId    String?  @db.Uuid
+  artistAccountId      String?  @db.Uuid
+  artistId             String?  @db.Uuid
+  artistName           String?
+  artistEmail          String?
+  buyerEmail           String?
+  portfolioId          String?  @db.Uuid
+  product              String?
+  amountCents          Int?
+  currency             String?
+  gatewayTransactionId String?
+  callbackUrl          String?
+  httpStatus           Int?
+  durationMs           Int?
+  signatureVerified    Boolean?
+  statusBefore         String?
+  statusAfter          String?
+  errorCode            String?
+  requestData          Json?
+  responseData         Json?
+  metadata             Json?
+  purchase             PortfolioPurchase? @relation(fields: [purchaseId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+
+  @@index([createdAt])
+  @@index([correlationId, createdAt])
+  @@index([purchaseId, createdAt])
+  @@index([artistAccountId, createdAt])
+  @@index([gatewayTransactionId])
+  @@index([operation, stage, createdAt])
 }
 
 model PortfolioPaymentEvent {

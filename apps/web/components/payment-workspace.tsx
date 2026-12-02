@@ -207,8 +207,9 @@ export function PaymentWorkspace({ context }: { context: PaymentContext }) {
   );
   const mock = Boolean(c.catalog.mockPaymentsEnabled),
     paid = mockStatus === "PAID" || c.status === "PAID";
-  const sandboxAvailable = process.env.NODE_ENV !== "production" &&
-    Boolean(c.catalog.allsecureSandboxEnabled) && c.product === "portfolio";
+  // The API's APP_ENV/flag is authoritative, including a production Next build
+  // serving the explicitly configured public staging environment.
+  const sandboxAvailable = Boolean(c.catalog.allsecureSandboxEnabled) && c.product === "portfolio";
   const [paymentMode, setPaymentMode] = useState<"mock" | "sandbox">(
     c.purchase?.allsecureStarted || !mock ? "sandbox" : "mock",
   );
@@ -219,9 +220,13 @@ export function PaymentWorkspace({ context }: { context: PaymentContext }) {
   const sandbox = (sandboxAvailable && paymentMode === "sandbox") || bankStarted;
 
   async function refreshBankStatus(id: string, signal?: AbortSignal) {
-    const response = await fetch(`/api/portfolio-commerce/purchases/${id}`, { cache: "no-store", signal });
+    const timeout = AbortSignal.timeout(10_000);
+    const response = await fetch(`/api/portfolio-commerce/purchases/${id}`, {
+      cache: "no-store", signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+    });
     const data = await response.json();
     if (!response.ok) throw Error("Status narudžbine nije dostupan. Sačekaj prije novog pokušaja.");
+    if (signal?.aborted) return;
     setContext(old => ({ ...old, status: data.status,
       purchase: { id, status: data.status, allsecureStarted: Boolean(data.allsecureStarted) } }));
     setBankAttempted(Boolean(data.allsecureStarted));
@@ -232,18 +237,31 @@ export function PaymentWorkspace({ context }: { context: PaymentContext }) {
     const id = c.purchase?.id;
     if (!id || !bankStarted || ["PAID", "FAILED", "CANCELED"].includes(c.purchase?.status ?? "")) return;
     const abort = new AbortController();
+    const waiting = "Potvrda još nije stigla. Automatska provjera je zaustavljena. Koristi Provjeri status; ne pokreći novu uplatu.";
     let timer: ReturnType<typeof setTimeout>;
     let checks = 0;
+    // A wall-clock deadline also covers slow requests and a background tab.
+    // Each request only reads our order; it never submits another bank debit.
+    const deadline = setTimeout(() => {
+      clearTimeout(timer);
+      abort.abort();
+      setBankMessage(waiting);
+    }, 120_000);
     const check = async () => {
       try {
         const status = await refreshBankStatus(id, abort.signal);
-        if (["PAID", "FAILED", "CANCELED"].includes(status)) return;
-      } catch { if (abort.signal.aborted) return; }
+        if (status && ["PAID", "FAILED", "CANCELED"].includes(status)) { clearTimeout(deadline); return; }
+      } catch {
+        if (abort.signal.aborted) return;
+        clearTimeout(deadline);
+        setBankMessage("Automatska provjera statusa trenutno nije dostupna. Koristi Provjeri status; ne pokreći novu uplatu.");
+        return;
+      }
       if (!abort.signal.aborted && ++checks < 60) timer = setTimeout(() => void check(), 2000);
-      else if (!abort.signal.aborted) setBankMessage("Potvrda još nije stigla. Koristi Provjeri status; ne pokreći novu uplatu.");
+      else if (!abort.signal.aborted) { clearTimeout(deadline); setBankMessage(waiting); }
     };
     timer = setTimeout(() => void check(), 1000);
-    return () => { abort.abort(); clearTimeout(timer); };
+    return () => { abort.abort(); clearTimeout(timer); clearTimeout(deadline); };
   }, [c.purchase?.id, c.purchase?.status, bankStarted]);
 
   async function paySandbox(transactionToken: string) {
@@ -675,13 +693,13 @@ export function PaymentWorkspace({ context }: { context: PaymentContext }) {
                     />
                   </label>
                   <p>
-                    Na ovaj e-mail šaljemo račun i link za preuzimanje PDF-a. Za
+                    Na ovaj e-mail šaljemo potvrdu kupovine i link za preuzimanje PDF-a. Za
                     kupovinu ti ne treba nalog.
                   </p>
                   {c.purchase ? (
                     <p>
                       E-mail pripremljene narudžbine se ne može mijenjati.
-                      Automatsko slanje čeka povezivanje naplate i isporuke.
+                      Potvrdu šaljemo nakon potvrđene uplate.
                     </p>
                   ) : null}
                   <Link href="/prijava">

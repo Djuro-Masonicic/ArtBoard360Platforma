@@ -1,6 +1,6 @@
 # AllSecure plaćanje u ArtBoard projektu
 
-Stanje implementacije: 1. decembar 2026.
+Stanje implementacije: 2. decembar 2026.
 
 Ovaj vodič objašnjava kako su povezani stranica plaćanja, Payment.js, Next.js posrednik, NestJS backend, baza, AllSecure webhook i isporuka PDF-a. Na kraju su koraci za prvi test i postupak traženja greške.
 
@@ -14,7 +14,7 @@ Trenutno je povezan **sandbox tok za postojeće portfolio i CV narudžbine**. Pr
 | Mock simulacija u aplikaciji | Ne | Ne | Simulirani uspjeh, odbijanje i otkazivanje; uspjeh zaista upisuje testna prava u povezanu bazu |
 | AllSecure sandbox | Da, testni sistem | Isključivo AllSecure testnu karticu | Komunikaciju sa stvarnim testnim trgovcem, eventualnu bankarsku potvrdu i dolazak webhooka |
 
-Sandbox je implementaciono blokiran kada je `NODE_ENV=production`. Postojeći mock u produkciji je zasebna funkcionalnost i ne znači da je bankarska integracija uključena.
+Sandbox je blokiran kada je `APP_ENV=production`. `APP_ENV=staging` omogućava eksplicitno uključen sandbox i uz `NODE_ENV=production`, koji služi optimizacijama frameworka. Bez `APP_ENV` produkcioni build se i dalje smatra pravom produkcijom i blokira sandbox. Postojeći mock je zasebna funkcionalnost i ne znači da je bankarska integracija uključena. Tačna konfiguracija zajedničkog testnog okruženja nalazi se na kraju dokumenta.
 
 **Zeleni automatizovani testovi ne predstavljaju potvrdu da je banka prihvatila prvu transakciju.**
 
@@ -490,7 +490,7 @@ ALLSECURE_CALLBACK_URL=https://<AKTUELNI_QUICK_TUNNEL_HOST>/payments/allsecure/w
 SITE_BASE_URL=http://localhost:3000
 ```
 
-`SITE_BASE_URL` je adresa našeg frontenda za povratak iz bankarskog toka. Nije adresa AllSecure servera.
+`SITE_BASE_URL` je kanonska adresa našeg frontenda za mail linkove i podrazumijevani povratak iz bankarskog toka. Next.js posrednik za checkout izvodi `returnOrigin` iz provjerenog same-origin zahtjeva. API ga provjerava prema `WEB_ORIGIN`/`SITE_BASE_URL` listi, pa lokalno pokrenuta kupovina može da se vrati na localhost iako je mail link javni Vercel. Callback i dalje dolazi isključivo iz serverske konfiguracije. `SITE_BASE_URL` nije adresa AllSecure servera.
 
 `ALLSECURE_CALLBACK_URL` je javna HTTPS adresa našeg webhooka. Mora sadržati tačnu putanju `/payments/allsecure/webhook`, bez query parametara ili fragmenta. Quick Tunnel može dobiti novu adresu pri svakom pokretanju.
 
@@ -524,7 +524,7 @@ Frontend pokreni u drugom terminalu:
 npm run dev:web
 ```
 
-Za ovaj sandbox UI koristi razvojni režim. Produkcioni `next build` i `next start` namjerno ne prikazuju novu sandbox formu.
+Sandbox UI radi i u optimizovanom `next build`/`next start` prikazu kada API katalog vrati `allsecureSandboxEnabled: true`. API nezavisno provjerava `APP_ENV` i sandbox flag; prikaz forme ne daje dodatna prava za naplatu.
 
 ## Lokalni webhook preko ograničenog tunela
 
@@ -602,6 +602,8 @@ U AllSecure testnom nalogu treba da budu usaglašeni javni integration key, API 
 | HTTP 503 poslije slanja | Gateway odgovor nije pouzdano primljen ili je neispravan; ne ponavljaj uplatu naslijepo |
 | AllSecure traži dodatnu potvrdu | Obradi `REDIRECT`; trenutni kod ne izvršava proizvoljan `HTML` odgovor |
 | Bankarski portal pokazuje uspjeh, a naš status ostaje PENDING | Javni callback URL, tunel, proxy, potpis, sistemsko vrijeme i API webhook log |
+| Ponavljaju se GET zahtjevi sa statusom PENDING | To je provjera naše baze, ne nova naplata. Automatski prestaje najkasnije poslije dva minuta; pojedinačni zahtjev ima timeout 10 sekundi, greška prekida automatsku provjeru. Ručno dugme Provjeri status ostaje dostupno |
+| Callback hostname vraća ENOTFOUND | Quick Tunnel adresa više nema DNS zapis. Pokrenuti tunel, postaviti aktuelni ALLSECURE_CALLBACK_URL i restartovati API. Promjena env-a ne mijenja callback već poslat za postojeću transakciju |
 | Webhook vraća 401 | Potpis, shared secret, datum, tačni bajtovi, Content-Type ili putanja se ne podudaraju |
 | Webhook vraća 409 | Iznos, valuta, UUID ili kupovina ne odgovaraju našoj evidenciji |
 | PAID, ali PDF nije dostupan | Grant i broj preuzimanja, privatni R2, ograničenje veličine i PDF generator; ne naplaćivati ponovo |
@@ -609,6 +611,8 @@ U AllSecure testnom nalogu treba da budu usaglašeni javni integration key, API 
 Gateway trenutno pretvara neuspješan HTTP odgovor procesora ili neispravan JSON u generičku 503 poruku. To ograničava detaljnu dijagnostiku prve bankarske greške. Za dodatnu dijagnostiku treba izdvajati bezbjedne kodove/status, bez ispisivanja kredencijala, tokena ili kompletnog zahtjeva.
 
 Ako je naplata poslana, a odgovor neizvjestan, prvo provjeri AllSecure portal i postojeću narudžbinu. Nemoj ručno mijenjati `PAID`, brisati `checkout:<id>` događaj ili praviti drugu naplatu dok rezultat prethodne nije razjašnjen.
+
+Povratak browsera sa bankarske potvrde nije serverski dokaz naplate. Ako stara Quick Tunnel adresa više ne radi, za postojeću transakciju prvo potvrdi rezultat u merchant portalu i provjeri mogućnost ponovne dostave webhooka na dostupnu adresu sa AllSecure podrškom. Nova adresa u lokalnom env-u važi za nove zahtjeve; sama ne nadoknađuje izgubljenu potvrdu ranijeg zahtjeva. UI poslije isteka provjeravanja ne mijenja `PENDING` u `FAILED` ili `PAID`.
 
 ## Šta je potvrđeno testovima
 
@@ -624,7 +628,7 @@ Rezultati iz implementacije od 1. decembra 2026:
 | Browser test | Devet provjera, stvarna Next.js ruta, zamjenska Payment.js biblioteka i lokalni testni API |
 | Mobilni prikaz | U izolovanom testu nema horizontalnog prelivanja |
 | TypeScript | API i web prolaze |
-| Build | API i Next.js produkcioni build prolaze; uspješan produkcioni build ne uključuje sandbox UI |
+| Build | Optimizovani Next build može prikazati sandbox UI prema API katalogu; prava produkcija blokira sandbox na API-ju |
 | Stariji test autorizacije | 24/26; dva ista pada postoje i sa prethodnim commerce/context servisima, zbog nepotpunih fixture podataka kolekcija |
 | Prva stvarna sandbox transakcija | Još nije izvršena i potvrđena |
 
@@ -650,9 +654,188 @@ Browser test se pokreće komandom `node apps/web/test/allsecure-checkout.browser
 | Promjena iznosa i otkazivanje | Usklađivanje bankarske i naše pretplatničke evidencije |
 | Refund i chargeback | Posebna obrada; trenutni DEBIT webhook ih ne obrađuje |
 | Dodatni gateway odgovori | Bezbjedna podrška za `HTML` ako je zatraži konkretni konektor |
-| E-mail isporuka | Stvarno slanje računa/linka i dogovor kako se obnavlja ograničeni pristup |
+| E-mail isporuka | Potvrda kupovine i privatni link su povezani; trajni red slanja, automatski retry i fiskalni račun još nijesu implementirani |
 | Produkcija | Posebno uključivanje, produkcioni kredencijali/origin/biblioteka, stalna HTTPS callback adresa i testiranje |
 | Konačni izgled forme | Uskladiti sa finalnim dizajnom; kartična polja ostaju AllSecure iframeovi |
+
+## E-mail potvrda kupovine — 2. decembar 2026.
+
+Nakon prvog serverski potvrđenog prelaska kupovine portfolija ili zasebnog CV-a u `PAID`, šalje se potvrda kroz postojeći Resend servis. Slanje počinje poslije commit-a transakcije. Iznos, valuta, proizvod i adresa primaoca čitaju se iz serverske evidencije kupovine. Ponovljeni ili paralelni webhook ne pokreće novi mail. Mock i AllSecure sandbox potvrde jasno su označene kao testne, bez stvarne naplate. Postojeće plaćene kupovine se ne obrađuju retroaktivno.
+
+Ovo je potvrda kupovine, a ne fiskalni račun. UX forme, bankarska potvrda i PDF generator nijesu mijenjani u ovom koraku.
+
+### Fajlovi i redosljed
+
+1. `src/modules/payments/allsecure-webhook.service.ts` potvrđuje bankarski događaj i nakon prvog `PAID` poziva mail servis. `src/modules/portfolio-projects/portfolio-commerce.service.ts` radi isto za postojeću pouzdanu/mock potvrdu.
+2. `src/modules/portfolio-projects/portfolio-purchase-mail.service.ts` zaključava kupovinu i izdaje zaseban pristup samo za isporuku. Koristi postojeći `PortfolioDeliveryGrant`; nema novog modela ili migracije.
+3. `src/mail/resend-mail.service.ts` priprema tekst i HTML potvrde i šalje ih preko Resenda. Sadržaj potvrde, privatni link, token, email i gateway odgovor se ne ispisuju u log ovog slanja.
+4. Link vodi na `/portfolio-delivery/[id]#access=...`. Tajni dio je URL fragment, koji se ne šalje u HTTP adresi ili referrer-u. `apps/web/components/portfolio-email-access.tsx` ga uklanja iz adresne trake i razmjenjuje kroz POST.
+5. `apps/web/app/api/portfolio-commerce/purchases/[id]/email-access/route.ts` provjerava pristup na backendu, zahtijeva `PAID` i postavlja postojeći HttpOnly kolačić ograničen na tu kupovinu. Zatim se otvara postojeća stranica plaćanja sa preuzimanjem. Nalog nije potreban ni u drugom browseru.
+
+Email token se izvodi domain-separated HMAC-om sa postojećim `ADMIN_AUTH_SECRET`; baza čuva samo njegov hash. Originalni browser grant ostaje nepromijenjen. Email grant ima svoj limit od pet preuzimanja i ne produžava postojeći rok pristupa. Opoziv svih grantova kupovine obuhvata i njega; ne izdaje se novi pristup ako više nema aktivnog granta. Otvaranje mail linka samo po sebi ne preuzima PDF i ne troši preuzimanja.
+
+### Podešavanje prije push-a/deploya
+
+- API koristi postojeće `RESEND_API_KEY` i `RESEND_FROM_EMAIL`; pošiljalac/domen mora biti odobren kod Resenda. Tajne ostaju u privatnom env-u, ne u Gitu.
+- `SITE_BASE_URL` je javna HTTPS adresa frontenda na produkciji. Lokalno je dozvoljen `http://localhost:3000`. Lokalni mail link može se otvoriti samo tamo gdje je taj frontend dostupan.
+- Dok je `EMAIL_TEST_RECIPIENT` postavljen, svi mailovi idu na tu testnu adresu. Ukloni ga tek kada želiš stvarnu isporuku na email kupca. Ne mijenja se automatski u kodu.
+- Restartuj API nakon izmjene env-a. Nema novih obaveznih env ključeva ili migracije.
+- Privatni PDF storage je odvojena konfiguracija. Slanje maila ne popravlja nedostajući `R2_PRIVATE_PDF_BUCKET_NAME` niti potvrđuje da je PDF generisan; mail daje pristup postojećoj isporuci.
+
+### Granice pouzdanosti
+
+Ako Resend odbije poruku, kupovina ostaje `PAID`; bilježi se bezbjedna greška sa ID-em kupovine. Trenutno nema trajnog outbox-a, evidencije dostave niti automatskog ponavljanja poslije pada procesa. Ako se proces ugasi između commit-a i slanja, mail može izostati. Ponovljeni webhook namjerno ne šalje mail ponovo. Za pouzdano automatsko nadoknađivanje potreban je zaseban trajni red slanja.
+
+Resendu se šalje stabilan idempotency ključ po kupovini; njegovo deduplikovanje ima ograničen rok (24 sata), pa nije zamjena za trajnu evidenciju dostave. Direktan ponovni poziv internog mail servisa poslije tog roka može poslati novu poruku; javna ruta za ponovno slanje nije dodata.
+
+API testovi koriste zasebnu bazu `artboard_allsecure_test` i zamjenski Resend transport. Pokrivaju prvi `PAID`, paralelne duplikate, cijenu iz baze, pristup preko hashiranog granta, testno preusmjeravanje emaila, neuspjelo slanje i zabranu obnavljanja istečenog/opozvanog pristupa. Browser test `apps/web/test/portfolio-checkout-navigation.browser.cjs` provjerava stvarnu novu Next rutu uz lažni API. Ne šalje se pravi mail niti pokreće naplata.
+
+Završna provjera: **24/24 API testa**, **15/15 browser provjera**, API i web TypeScript prolaze. Browser provjera obuhvata otvaranje mail linka u novom browseru, HttpOnly kolačić, odbijanje podmetnutog tokena i neplaćene kupovine, bez tokena u HTTP adresama ili browser storageu. Stvarna isporuka u inbox nije testirana ovim izolovanim testovima.
+
+## AllSecure operativni logovi — 2. decembar 2026.
+
+Tabela je `AllSecureLog`. Migracija: `prisma/migrations/20261202110000_allsecure_audit_log/migration.sql`. Dodaje samo tabelu, indekse i opcionu vezu sa `PortfolioPurchase`; ne mijenja istorijske kupovine ili njihove statuse. Stara tabela `PortfolioPaymentEvent` ostaje autoritativna evidencija potvrda/deduplikacije; operativni log nije dokaz uspješne naplate.
+
+### Šta se bilježi
+
+| Polja | Značenje |
+| --- | --- |
+| `id`, `createdAt`, `correlationId` | ID reda, vrijeme i zajednička veza svih događaja jednog HTTP zahtjeva |
+| `environment`, `sandbox` | Režim aplikacije i sandbox flag u trenutku događaja |
+| `direction`, `operation`, `stage` | Ulaz/izlaz/interna obrada; CHECKOUT/DEBIT/WEBHOOK; prijem, zahtjev, odgovor, greška, duplikat, primjena, završetak HTTP-a |
+| `method`, `endpoint`, `httpStatus`, `durationMs` | Pozvana ruta, HTTP rezultat i trajanje; API ključ u gateway putanji je uklonjen |
+| `purchaseId`, `claimedPurchaseId` | Provjereno povezana kupovina nasuprot nepotvrđenom ID-u iz dolaznog zahtjeva |
+| `product`, `amountCents`, `currency`, `portfolioId` | Šta se plaća i iznos iz sačuvane kupovine. Snapshot portfolija dostupan je kroz vezu `purchase`, ne kopira se u svaki log |
+| `artistAccountId`, `artistId`, `artistName`, `artistEmail`, `buyerEmail` | Nalog/umjetnik iz kupovine i kontakt kupca. Za Guest je nalog prazan, ime dolazi iz snapshot-a. `artistEmail` je email naloga |
+| `gatewayTransactionId`, `callbackUrl` | AllSecure UUID i stvarna callback adresa poslata uz taj DEBIT zahtjev |
+| `signatureVerified`, `statusBefore`, `statusAfter` | Provjera potpisa i rezultat obrade kupovine; duplikat se bilježi, ali ne naplaćuje niti šalje mail ponovo |
+| `errorCode` | Mrežni kod, npr. ENOTFOUND/timeout, HTTP/validaciona greška; ne čuva se proizvoljan stack trace ili poruka koja može sadržati tajne |
+| `requestData`, `responseData`, `metadata` | Očišćen pregled dozvoljenih polja; prisustvo auth/potpisa bez vrijednosti, Content-Type/Date, hash primljenog tijela i fingerprint konfiguracije baze |
+
+`AllSecureAuditMiddleware` se registruje u `main.ts` prije body parser-a. Zato i neispravan JSON, DTO, nedostajući pristup kupovini, isključen sandbox i odbijen potpis imaju ulaznu evidenciju i HTTP ishod. Gateway servis čuva DEBIT zahtjev prije mrežnog poziva i zatim pregled odgovora ili grešku. Webhook guard bilježi provjeru potpisa, a servis validaciju/primjenu/duplikat. Direktne GET provjere statusa naše baze, browser Payment.js iframeovi i mailovi nijesu AllSecure server-to-server pozivi i ne ulaze u ovu tabelu.
+
+Identitet umjetnika se ne preuzima iz browser `artistId`/`ownerId` polja. Log dobija vezu sa kupovinom tek poslije autorizacije ili provjerenog podudaranja webhooka. Nepotvrđeni ID ostaje `claimedPurchaseId`; odbijen događaj ne dokazuje da je pozivalac vlasnik tog umjetnika.
+
+### Podaci koje namjerno ne čuvamo
+
+Nema sirovog request/response dump-a. PAN/broj kartice, CVV, tokenizovana kartica/transactionToken, delivery token, Authorization, X-Signature, API ključ, lozinka i shared secret ne upisuju se. Dozvoljena polja su eksplicitno navedena u `allsecure-audit.service.ts`; nepoznata polja se izostavljaju uz broj `omittedFields`. Provider slobodne tekstualne poruke/HTML se izostavljaju jer mogu odjeknuti tajne; kodovi grešaka ostaju. Query/fragment i auth putanja redirect URL-a se uklanjaju, kao i kredencijali u URL-u. Log zato ima dijagnostički pregled, a ne apsolutno sve bajtove AllSecure poruke.
+
+Logove otvaraj u Prisma Studio kao `AllSecureLog`, sortiraj `createdAt` opadajuće i filtriraj po `purchaseId` ili `correlationId`. Nema nove javne API rute za čitanje logova. Sadrže email/ime, pa su namijenjeni administratoru sa pristupom bazi. Ne objavljivati dump logova u Gitu niti držati produkcioni Prisma Studio javno dostupan. Automatsko čišćenje/retention i poseban admin UI nijesu dodati.
+
+Prijem zahtjeva i izlazni DEBIT zahtjev upisuju se prije obrade/pozivanja banke. Ako taj upis ne uspije, zahtjev se odbija prije naplate. Poslije bankarskog poziva ne može postojati atomska transakcija banke i naše baze: ako kasniji log ne može da se upiše, rezultat naplate se ne poništava i ne ponavlja se DEBIT. Bilježi se statična greška u server logu; početni red ostaje dostupan. HTTP_COMPLETED zapis je završna telemetrija poslije odgovora i može izostati pri naglom gašenju procesa.
+
+### Lokalni i javni webhook
+
+`ALLSECURE_CALLBACK_URL` je HTTPS adresa **API rute** `/payments/allsecure/webhook`, ne proizvoljna adresa objavljenog Next.js sajta. Trenutni frontend nema Next proxy za dolazni bankarski webhook. API mora imati istu kupovinu u istoj bazi, odgovarajući connector shared secret i ispravan originalni potpis/tijelo/putanju. Gateway i webhook guard blokiraju sandbox u `APP_ENV=production`; javni testni API koristi `APP_ENV=staging` i eksplicitni sandbox flag.
+
+| Checkout/baza | Primalac webhooka | Rezultat |
+| --- | --- | --- |
+| Lokalni API + lokalna baza | Tunel do istog lokalnog API-ja | Odgovarajući razvojni tok |
+| Lokalni API + lokalna baza | Javni API + druga baza | Ne nalazi kupovinu; ne potvrđuje lokalnu narudžbinu |
+| Poseban javni staging + njegova testna baza | Isti staging API i ista testna baza | Odgovarajući javni sandbox tok nakon posebne konfiguracije |
+| Objavljeni Next frontend bez webhook proxy rute | URL frontenda umjesto API-ja | Nije dovoljna javna adresa; ruta ne postoji |
+
+Fingerprint baze u metadata se izvodi iz hosta/porta/imena baze bez lozinke. Pomaže poređenju konfiguracija, ali različiti aliasi/pooler adrese istog servera mogu dati različit fingerprint; nije samostalni dokaz fizički različitih baza. Trenutna dijagnostika `ENOTFOUND` odnosila se na tada podešenu lokalnu callback adresu, a ne na AllSecure odgovor ili nepostojeći istorijski audit red. Nova tabela ne popunjava podatke retroaktivno i ne provjerava DNS callbacka pri svakoj naplati.
+
+Bez audit tabele AllSecure rute vraćaju 503 prije obrade. Migracija je prvo provjerena lokalno, a 2. decembra 2026. uz posebno odobrenje primijenjena i na zajedničku Railway **testnu** bazu. Potvrđeni su tabela, 32 kolone, primarni i šest dodatnih indeksa, validan FK i završena Prisma migracija sa istim SQL checksumom. Nema preostalih ili neuspjelih migracija. Deploy aplikacije i buduća prava produkciona baza nijesu mijenjani.
+
+Provjera audit implementacije: **34/34 izolovana API testa**, API/web TypeScript i API build prolazili su prije staging izmjena opisanih ispod. Pokriveni su povezivanje sa Guest/nalogom umjetnika, korelacija paralelnih zahtjeva, stvarno poslata callback adresa, redakcija, ENOTFOUND, duplikati, neispravan potpis/JSON i nedostajuća kupovina. Ako audit upis zakaže prije obrade nema DEBIT poziva; ako zakaže poslije potvrde ne poništava PAID. Lokalni smoke je poslao samo sintetički webhook bez potpisa: 401, tri audit reda, bez poziva banke i bez promjene broja/statusa kupovina. Sintetički redovi su ostavljeni u lokalnoj tabeli; stare kupovine nijesu dopunjavane izmišljenim logovima.
+
+## Zajednicko testno okruzenje — localhost, Railway i Vercel
+
+Dogovoreno 2. decembra 2026: localhost i postojeći Vercel su testna okruženja. Koriste **postojeću bazu javnog Railway API-ja**. Buduća prava produkcija dobija zasebnu bazu, domen, tajne i merchant konfiguraciju. Ovaj dogovor ne kopira, spaja niti briše dosadašnju lokalnu bazu. Stare lokalne narudžbine neće automatski postati dostupne u javnoj bazi.
+
+| Dio | Adresa / uloga |
+| --- | --- |
+| Lokalni frontend | `http://localhost:3000` |
+| Lokalni API | `http://localhost:4000`, pristupa zajedničkoj testnoj bazi preko javnog PostgreSQL TCP proxyja |
+| Javni testni frontend | `https://art-board360-platforma-web.vercel.app` |
+| Javni testni API | `https://artboardapi-production-1cb6.up.railway.app` |
+| Interna API adresa | `artboardapi.railway.internal` — samo unutar Railway mreže; ovo nije adresa baze |
+| Bankarski webhook za nove kupovine | `https://artboardapi-production-1cb6.up.railway.app/payments/allsecure/webhook` |
+
+### 1. Railway API — Variables
+
+Naredne vrijednosti nijesu tajne:
+
+```dotenv
+APP_ENV=staging
+ALLSECURE_SANDBOX_ENABLED=true
+ALLSECURE_API_ORIGIN=https://asxgw.paymentsandbox.cloud
+ALLSECURE_CALLBACK_URL=https://artboardapi-production-1cb6.up.railway.app/payments/allsecure/webhook
+SITE_BASE_URL=https://art-board360-platforma-web.vercel.app
+WEB_ORIGIN=http://localhost:3000,https://art-board360-platforma-web.vercel.app
+```
+
+Railway optimizovani runtime zadržava `NODE_ENV=production`. Nemoj ga mijenjati u `development` da bi uključio sandbox. `APP_ENV` parsira `apps/api/src/config/app-environment.ts`; nedostajuća vrijednost pod `NODE_ENV=production` znači pravu produkciju, a ne staging. Pogrešno napisana vrijednost zaustavlja API startup.
+
+U Railway Variables direktno postavi iste **sandbox** `ALLSECURE_API_USERNAME`, `ALLSECURE_API_PASSWORD`, `ALLSECURE_API_KEY` i `ALLSECURE_SHARED_SECRET` iz privatnog fajla. Nemoj ih slati u chat ili commitovati. Postojeću vezu API-ja sa njegovim PostgreSQL servisom zadrži; unutar Railway mreže interna adresa baze je odgovarajuća. Naziv servisa koji sadrži riječ `production` ne određuje naš `APP_ENV`.
+
+### 2. Lokalni API — privatni allsecure.env
+
+U `C:\Users\djuro\.artboard-secrets\allsecure.env` upiši iste gornje netajne vrijednosti. U Railway **PostgreSQL** servisu kopiraj `DATABASE_PUBLIC_URL` u lokalne `DATABASE_URL` i `DIRECT_URL`. Ne koristi `.railway.internal` sa svog računara. Čuvaj konekcioni URL samo u privatnom fajlu; sadrži lozinku. `DIRECT_URL` mora biti direktna PostgreSQL veza, ne transaction pooler.
+
+Lokalni API zadržava razvojni `NODE_ENV`; `APP_ENV=staging` označava kojoj evidenciji pripadaju njegovi logovi. Oba API-ja moraju imati iste sandbox merchant/shared-secret postavke. Uskladi i postojeći `ADMIN_AUTH_SECRET` za potpise sesija/mail linkova, Resend sender i privatni R2 bucket: zajednička baza sama po sebi ne izjednačava te konfiguracije. `EMAIL_TEST_RECIPIENT` i dalje može preusmjeravati sve testne mailove.
+
+Lokalni API pokreni iz korijena projekta:
+
+```powershell
+node node_modules/dotenv-cli/cli.js --no-expand -e "C:/Users/djuro/.artboard-secrets/allsecure.env" -- npm run start:dev --workspace @artboard/api
+```
+
+### 3. Frontend adrese
+
+Lokalni `apps/web/.env.local`:
+
+```dotenv
+API_BASE_URL=http://localhost:4000
+INTERNAL_API_BASE_URL=http://localhost:4000
+NEXT_PUBLIC_API_BASE_URL=http://localhost:4000
+NEXT_PUBLIC_ALLSECURE_PUBLIC_INTEGRATION_KEY=<POSTOJECI_JAVNI_SANDBOX_KEY>
+```
+
+Vercel Environment Variables za postojeći testni deploy (i njegov odabrani deployment environment):
+
+```dotenv
+API_BASE_URL=https://artboardapi-production-1cb6.up.railway.app
+INTERNAL_API_BASE_URL=https://artboardapi-production-1cb6.up.railway.app
+NEXT_PUBLIC_API_BASE_URL=https://artboardapi-production-1cb6.up.railway.app
+NEXT_PUBLIC_ALLSECURE_PUBLIC_INTEGRATION_KEY=<ISTI_JAVNI_SANDBOX_KEY>
+```
+
+Nakon izmjena Variables i objave novog koda redeployuj Railway i Vercel; lokalno restartuj spoljne procese. Next javni key se ugrađuje pri buildu. Na frontend ne postavljaj API lozinku, API ključ ili shared secret.
+
+### 4. Migracija i provjera prije testne naplate
+
+Ove staging izmjene ne traže novu šemu. Ranije dodata migracija `20261202110000_allsecure_audit_log` mora biti prisutna i na zajedničkoj testnoj bazi **prije deploya API-ja sa audit middlewareom**. SQL je u `apps/api/prisma/migrations/20261202110000_allsecure_audit_log/migration.sql`: dodaje samo `AllSecureLog`, indekse i FK, bez izmjene postojećih kupovina. Prvo pregledaj status svih migracija; ne pokreći nekritički druge pending migracije. **Primijenjena 2. decembra 2026. uz posebno odobrenje korisnika**, poslije provjere da je jedina pending migracija. Završna read-only provjera potvrđuje sve objekte, SQL checksum i urednu Prisma evidenciju, bez preostalih/neuspjelih migracija. Nijesu izvršavani testni DEBIT, webhook, slanje maila ili upis probnih kupovina na zajedničkoj bazi.
+
+Kada su URL i tajne usklađeni:
+
+1. Read-only provjeri pristup zajedničkoj bazi, status migracija i postojanje `AllSecureLog`.
+2. Na javnom API-ju provjeri `GET /portfolio-commerce/checkout-catalog`: očekuje se `allsecureSandboxEnabled: true`.
+3. Nova kupovina napravljena lokalno mora biti vidljiva u istoj bazi koju koristi javni webhook. Ne kopiraj stare lokalne kupovine niti ponavljaj nejasnu staru naplatu.
+4. Pokreni novu sandbox kupovinu jednom; pregledaj povezane `AllSecureLog` redove: lokalni DEBIT i javni WEBHOOK imaju isti `purchaseId`, različite request `correlationId` vrijednosti i `environment=staging`.
+5. Samo provjeren potpis + ispravan iznos/valuta/transakcija mijenjaju status u `PAID`. Tada testiraj mail link i privatni PDF.
+6. Ponovi novu kupovinu sa Vercela. Povratak ostaje na Vercelu; lokalna kupovina se vraća na localhost. Cookie sa jedne adrese nije automatski dostupan na drugoj. Mail pristup na Vercelu izdaje svoj ograničeni cookie.
+
+Quick Tunnel i proxy na 4010 nijesu potrebni za ovaj zajednički tok: callback ide direktno javnom Railway API-ju. Promjena callback konfiguracije važi za nove DEBIT zahtjeve; ne prepisuje adresu već poslatu uz staru transakciju.
+
+### 5. Granice ove isporuke
+
+Lokalni kod je pripremljen za staging; Railway/Vercel Variables i deploy ne mijenjaju se iz ovog zadatka jer nema prijavljenog pristupa tim servisima. Javna veza iz privatnog fajla je provjerena, a audit migracija primijenjena na zajedničku testnu bazu uz posebno odobrenje. Aktivacija novog koda i sandbox postavki na javnom okruženju još nije potvrđena.
+
+Potvrđeno na izolovanoj bazi: **38/38 API testova**, uključujući produkcioni `NODE_ENV` sa `APP_ENV=staging`, potpisani webhook, mail, blokadu stvarne produkcije i validaciju povratnih adresa. Checkout browser test prolazi **13 provjera u dev režimu** i **14 kroz optimizovani Next build/start**, bez runtime grešaka; API/web TypeScript prolaze. Browser test koristi sintetičku Payment.js biblioteku i lokalni lažni API; ne šalje podatke banci, R2-u ili pravim mail primaocima. Prava sandbox transakcija nije izvršena ovim testovima.
+
+Komande za izolovani browser checkout test iz korijena repozitorijuma:
+
+```powershell
+node apps/web/test/allsecure-checkout.browser.cjs
+$env:ARTBOARD_CHECKOUT_BUILD='1'
+node apps/web/test/allsecure-checkout.browser.cjs
+Remove-Item Env:ARTBOARD_CHECKOUT_BUILD
+```
+
+API test zahtijeva poseban PostgreSQL `artboard_allsecure_test` na `127.0.0.1`, naveden kroz `ARTBOARD_ALLSECURE_TEST_DATABASE_URL`; test odbija druga imena baze i učitava samo sintetičke env vrijednosti. Nikada ga ne usmjeravati na zajedničku bazu.
 
 ## Zvanična uputstva
 

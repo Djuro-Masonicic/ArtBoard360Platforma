@@ -10,13 +10,16 @@ import type { Request } from "express";
 
 import { env } from "../../config/env";
 import { verifyAllSecureWebhookSignature } from "./allsecure-webhook-signature";
+import { AllSecureAuditService } from "./allsecure-audit.service";
 
 @Injectable()
 export class AllSecureWebhookGuard implements CanActivate {
-  canActivate(context: ExecutionContext): boolean {
+  constructor(private readonly audit: AllSecureAuditService) {}
+  async canActivate(context: ExecutionContext): Promise<boolean> {
     const sharedSecret = env.allsecureSharedSecret;
 
-    if (env.nodeEnv === "production" || !env.allsecureSandboxEnabled || !sharedSecret) {
+    if (env.appEnv === "production" || !env.allsecureSandboxEnabled || !sharedSecret) {
+      await this.audit.record({ direction: "INBOUND", operation: "WEBHOOK", stage: "REJECTED", errorCode: "SANDBOX_WEBHOOK_DISABLED", httpStatus: 503 });
       throw new ServiceUnavailableException(
         "AllSecure testni webhook nije konfigurisan.",
       );
@@ -37,6 +40,9 @@ export class AllSecureWebhookGuard implements CanActivate {
       typeof contentType !== "string" ||
       !Buffer.isBuffer(body)
     ) {
+      this.audit.markSignature(false);
+      await this.audit.record({ direction: "INBOUND", operation: "WEBHOOK", stage: "REJECTED", signatureVerified: false,
+        errorCode: "MISSING_WEBHOOK_SIGNATURE_HEADERS", httpStatus: 401, requestData: this.audit.payload(request.body) });
       throw new UnauthorizedException("Neispravan AllSecure webhook potpis.");
     }
 
@@ -49,11 +55,16 @@ export class AllSecureWebhookGuard implements CanActivate {
       signature,
       sharedSecret,
     });
+    this.audit.markSignature(valid);
 
     if (!valid) {
+      await this.audit.record({ direction: "INBOUND", operation: "WEBHOOK", stage: "REJECTED", signatureVerified: false,
+        errorCode: "INVALID_WEBHOOK_SIGNATURE", httpStatus: 401, requestData: this.audit.payload(request.body) });
       throw new UnauthorizedException("Neispravan AllSecure webhook potpis.");
     }
 
+    await this.audit.record({ direction: "INBOUND", operation: "WEBHOOK", stage: "SIGNATURE_VERIFIED", signatureVerified: true,
+      requestData: this.audit.payload(request.body) });
     return true;
   }
 }

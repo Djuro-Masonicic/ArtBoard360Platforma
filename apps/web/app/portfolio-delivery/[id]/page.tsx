@@ -1,7 +1,8 @@
 import { notFound } from "next/navigation";
+import type { Metadata } from "next";
 import { PortfolioEmailAccess } from "@/components/portfolio-email-access";
 
-export const metadata = {
+export const metadata: Metadata = {
   title: "Preuzimanje | ArtBoard",
   robots: { index: false, follow: false },
   referrer: "no-referrer",

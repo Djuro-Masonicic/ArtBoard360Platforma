@@ -2,14 +2,15 @@
 // No real credentials, purchases, gateway requests, database or storage access.
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), http = require('node:http');
-const { spawn } = require('node:child_process');
+const { spawn, spawnSync } = require('node:child_process');
 const { randomUUID } = require('node:crypto');
 const { chromium, expect } = require('@playwright/test');
 const root = path.resolve(__dirname, '../../..');
 const out = path.join(root, '.tmp/allsecure-browser'), dir = path.join(out, 'harness');
 const base = 'http://localhost:3135', checks = [], errors = [];
+const productionBuild = process.env.ARTBOARD_CHECKOUT_BUILD === '1';
 const id = randomUUID(), secret = 'e'.repeat(64);
-let browser, next, api, page, state, calls = 0, tokenizations = 0;
+let browser, next, api, page, state, calls = 0, tokenizations = 0, statusReads = 0, statusFailure = false;
 const write = (file, value) => { const p = path.join(dir, file); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, value); };
 const check = name => checks.push(name);
 const context = {
@@ -27,12 +28,16 @@ const context = {
     if (req.headers['x-portfolio-delivery'] !== secret) { res.writeHead(404); res.end('{}'); return; }
     if (req.method === 'POST' && req.url === `/payments/allsecure/purchases/${id}/debit`) {
       let body = ''; for await (const chunk of req) body += chunk;
-      assert.equal(JSON.parse(body).transactionToken, 'synthetic-payment-js-token');
+      const data = JSON.parse(body);
+      assert.equal(data.transactionToken, 'synthetic-payment-js-token');
+      assert.equal(data.returnOrigin, base);
       calls++; state.allsecureStarted = true;
       await new Promise(resolve => setTimeout(resolve, 150));
       res.end(JSON.stringify({ purchaseId: id, success: true, returnType: 'PENDING' })); return;
     }
     if (req.method === 'GET' && req.url === `/portfolio-commerce/purchases/${id}`) {
+      statusReads++;
+      if (statusFailure) { res.writeHead(503); res.end('{}'); return; }
       res.end(JSON.stringify({ id, ...state })); return;
     }
     res.writeHead(404); res.end('{}');
@@ -47,9 +52,17 @@ const context = {
   write('app/page.tsx', `import {PaymentWorkspace} from '@/components/payment-workspace';export default async function Page({searchParams}:{searchParams:Promise<Record<string,string>>}){const q=await searchParams;const c:any=${JSON.stringify(context)};if(q.product==='premium'){c.product='premium';c.variant='PREMIUM';c.purchase=null;c.amountCents=890;}if(q.started){c.purchase.allsecureStarted=true;}return <PaymentWorkspace context={c}/>}`);
   write('app/api/portfolio-commerce/purchases/[id]/allsecure-payment/route.ts', `export const runtime='nodejs';export {POST} from '@/app/api/portfolio-commerce/purchases/[id]/allsecure-payment/route';`);
   write('app/api/portfolio-commerce/[...operation]/route.ts', `export const runtime='nodejs';export {GET,POST} from '@/app/api/portfolio-commerce/[...operation]/route';`);
-  const env = { ...process.env, NODE_ENV: 'development', INTERNAL_API_BASE_URL: `http://127.0.0.1:${api.address().port}`,
+  const env = { ...process.env, NODE_ENV: productionBuild ? 'production' : 'development', INTERNAL_API_BASE_URL: `http://127.0.0.1:${api.address().port}`,
     NEXT_PUBLIC_ALLSECURE_PUBLIC_INTEGRATION_KEY: 'synthetic-public-key', NEXT_TELEMETRY_DISABLED: '1' };
-  next = spawn(process.execPath, [path.join(root, 'node_modules/next/dist/bin/next'), 'dev', '--webpack', '-p', '3135'], {
+  if (productionBuild) {
+    const build = spawnSync(process.execPath, [path.join(root, 'node_modules/next/dist/bin/next'), 'build', '--webpack'], {
+      cwd: dir, env, timeout: 180000,
+      stdio: ['ignore', fs.openSync(path.join(out, 'build.log'), 'w'), fs.openSync(path.join(out, 'build.err.log'), 'w')],
+    });
+    assert.equal(build.status, 0, 'Production harness build failed; see build logs');
+    check('Optimized Next production build succeeds and exposes sandbox via the test API catalog');
+  }
+  next = spawn(process.execPath, [path.join(root, 'node_modules/next/dist/bin/next'), ...(productionBuild ? ['start'] : ['dev', '--webpack']), '-p', '3135'], {
     cwd: dir, env, stdio: ['ignore', fs.openSync(path.join(out, 'next.log'), 'w'), fs.openSync(path.join(out, 'next.err.log'), 'w')],
   });
   for (let n = 0; n < 120; n++) {
@@ -109,15 +122,51 @@ const context = {
   await expect(page.getByRole('link', { name: 'Preuzmi PDF', exact: true })).toBeVisible({ timeout: 10000 });
   await page.screenshot({ path: path.join(out, 'sandbox-paid-desktop.png'), fullPage: true });
   check('Server status polling reveals download only after PAID');
+  await page.clock.install({ time: new Date('2026-12-02T12:00:00Z') });
+  await page.clock.pauseAt(new Date('2026-12-02T12:00:01Z'));
+  const paidReads = statusReads;
+  await page.clock.runFor(10_000);
+  assert.equal(statusReads, paidReads);
+  check('PAID stops automatic status requests');
+  state.status = 'PENDING';
+  await page.goto(base + '/?started=1');
+  await page.waitForFunction(() => Object.keys(document.querySelector('form') || {}).some(key => key.startsWith('__reactProps')));
+  await page.clock.runFor(2000);
+  await expect.poll(() => statusReads).toBeGreaterThan(paidReads);
+  await page.clock.fastForward(125_000);
+  await expect(page.locator('p[role="status"]')).toContainText('Automatska provjera je zaustavljena');
+  const stoppedReads = statusReads;
+  await page.clock.runFor(60_000);
+  assert.equal(statusReads, stoppedReads);
+  assert.equal(calls, 1);
+  await expect(page.getByRole('link', { name: 'Preuzmi PDF', exact: true })).toHaveCount(0);
+  check('PENDING stops within two minutes, stays unpaid and never sends another debit');
+  state.status = 'PAID';
+  await page.getByRole('button', { name: 'Provjeri status', exact: true }).click();
+  await expect(page.getByRole('link', { name: 'Preuzmi PDF', exact: true })).toBeVisible();
+  assert.equal(statusReads, stoppedReads + 1); assert.equal(calls, 1);
+  check('Manual status check still reveals a late verified payment after automatic polling stops');
+  state.status = 'PENDING'; statusFailure = true;
+  await page.goto(base + '/?started=1');
+  await page.waitForFunction(() => Object.keys(document.querySelector('form') || {}).some(key => key.startsWith('__reactProps')));
+  await page.clock.runFor(2000);
+  await expect(page.locator('p[role="status"]')).toContainText('Automatska provjera statusa trenutno nije dostupna');
+  const failedReads = statusReads;
+  await page.clock.runFor(125_000);
+  assert.equal(statusReads, failedReads); assert.equal(calls, 1);
+  statusFailure = false;
+  check('Status API failure stops automatic requests and leaves the payment unchanged');
   const operation = `/api/portfolio-commerce/purchases/${id}/allsecure-payment`;
   assert.equal((await browserContext.request.post(base + operation, { headers: { Origin: 'https://forged.invalid' }, data: { transactionToken: 'x' } })).status(), 403);
   assert.equal((await browserContext.request.post(base + operation, { headers: { Origin: base, 'Content-Type': 'text/plain' }, data: 'x' })).status(), 415);
   assert.equal((await browserContext.request.post(base + operation, { headers: { Origin: base }, data: { transactionToken: 'x'.repeat(9000) } })).status(), 413);
+  assert.equal((await browserContext.request.post(base + operation, { headers: { Origin: base }, data: { transactionToken: 'x', returnOrigin: 'https://forged.invalid' } })).status(), 400);
+  assert.equal((await browserContext.request.post(base + operation, { headers: { Origin: base, 'Content-Type': 'application/json' }, data: '{broken' })).status(), 400);
   const anonymous = await browser.newContext();
   assert.equal((await anonymous.request.post(base + operation, { headers: { Origin: base }, data: { transactionToken: 'x' } })).status(), 404);
   await anonymous.close();
   assert.equal(calls, 1);
-  check('Real Next route rejects cross-site requests, wrong content type, oversized body and missing cookie');
+  check('Real Next route derives return origin itself and rejects forged origins, malformed bodies, oversized body and missing cookie');
   await page.goto(base + '/?product=premium');
   await expect(page.getByRole('button', { name: 'AllSecure sandbox', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: /Simuliraj uspješnu uplatu/ })).toBeVisible();

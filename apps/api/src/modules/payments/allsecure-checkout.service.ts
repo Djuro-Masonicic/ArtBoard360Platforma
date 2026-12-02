@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   ServiceUnavailableException,
@@ -9,6 +10,7 @@ import { env } from "../../config/env";
 import { PrismaService } from "../../prisma/prisma.service";
 import { PortfolioCommerceService } from "../portfolio-projects/portfolio-commerce.service";
 import { AllSecureGatewayService } from "./allsecure-gateway.service";
+import { AllSecureAuditService } from "./allsecure-audit.service";
 
 @Injectable()
 export class AllSecureCheckoutService {
@@ -16,21 +18,27 @@ export class AllSecureCheckoutService {
     private readonly prisma: PrismaService,
     private readonly commerce: PortfolioCommerceService,
     private readonly gateway: AllSecureGatewayService,
+    private readonly audit: AllSecureAuditService,
   ) {}
 
   async start(
     purchaseId: string,
     deliverySecret: string,
     transactionToken: string,
+    returnOrigin?: string,
   ) {
+    return this.audit.run(async () => {
+      try { return await this.startAuthorized(purchaseId, deliverySecret, transactionToken, returnOrigin); }
+      catch (error) { await this.audit.failure("CHECKOUT", error); throw error; }
+    });
+  }
+
+  private async startAuthorized(purchaseId: string, deliverySecret: string, transactionToken: string, returnOrigin?: string) {
     this.gateway.assertConfigured();
 
     const callbackUrl = this.getCallbackUrl();
 
-    const returnUrl = new URL(
-      "/pretplata/placanje",
-      env.siteBaseUrl,
-    );
+    const returnUrl = this.getReturnUrl(returnOrigin);
 
     returnUrl.searchParams.set("proizvod", "portfolio");
     returnUrl.searchParams.set("narudzbina", purchaseId);
@@ -112,6 +120,7 @@ export class AllSecureCheckoutService {
       return row;
     });
 
+    await this.audit.bindPurchase(purchase.id);
     const amount =
       `${Math.floor(purchase.amountCents / 100)}.` +
       `${purchase.amountCents % 100}`.padStart(2, "0");
@@ -171,6 +180,22 @@ export class AllSecureCheckoutService {
       redirectUrl,
       // Deliberately no PAID flag: only the verified webhook settles the order.
     };
+  }
+
+  private getReturnUrl(returnOrigin?: string): URL {
+    try {
+      const base = new URL(env.siteBaseUrl);
+      const origin = returnOrigin ?? base.origin;
+      const url = new URL(origin);
+      const local = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+      const allowed = new Set([base.origin, ...env.webOrigins]);
+      if (url.origin !== origin || url.username || url.password || !allowed.has(origin) ||
+          (url.protocol !== "https:" && !(env.appEnv !== "production" && local && url.protocol === "http:")) ||
+          (env.appEnv === "production" && local)) throw Error("Invalid return origin");
+      return new URL("/pretplata/placanje", url);
+    } catch {
+      throw new BadRequestException("Povratna adresa plaćanja nije dozvoljena.");
+    }
   }
 
   private getCallbackUrl(): string {

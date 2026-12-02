@@ -14,12 +14,21 @@ import { createHash } from "node:crypto";
 import { creditPromotionPurchase } from "../promotions/promotion-purchase.service";
 import { Prisma } from "@prisma/client";
 import { PortfolioPurchaseMailService } from "../portfolio-projects/portfolio-purchase-mail.service";
+import { AllSecureAuditService } from "./allsecure-audit.service";
 
 @Injectable()
 export class AllSecureWebhookService {
-  constructor(private readonly prisma: PrismaService, private readonly purchaseMail: PortfolioPurchaseMailService) {}
+  constructor(private readonly prisma: PrismaService, private readonly purchaseMail: PortfolioPurchaseMailService,
+    private readonly audit: AllSecureAuditService) {}
 
   async handle(rawBody: Buffer) {
+    return this.audit.run(async () => {
+      try { return await this.process(rawBody); }
+      catch (error) { await this.audit.failure("WEBHOOK", error); throw error; }
+    });
+  }
+
+  private async process(rawBody: Buffer) {
     let value: unknown;
 
     try {
@@ -106,6 +115,8 @@ export class AllSecureWebhookService {
           id: purchase.id,
           status: purchase.status,
           newlyPaid: false,
+          duplicate: true,
+          statusBefore: purchase.status,
         };
       }
 
@@ -147,8 +158,17 @@ export class AllSecureWebhookService {
         id: purchase.id,
         status,
         newlyPaid: status === "PAID" && purchase.status !== "PAID",
+        duplicate: false,
+        statusBefore: purchase.status,
       };
     });
+    // Bind after commit: an audit insert with a purchase FK on another
+    // connection must not wait on the row lock held by settlement.
+    try { await this.audit.bindPurchase(result.id); }
+    catch { await this.audit.failure("WEBHOOK_AUDIT_ENRICHMENT", null); }
+    await this.audit.record({ direction: "INBOUND", operation: "WEBHOOK", stage: result.duplicate ? "DUPLICATE" : "APPLIED",
+      signatureVerified: true, gatewayTransactionId: this.audit.text(payload.uuid, 200),
+      statusBefore: result.statusBefore, statusAfter: result.status, responseData: { acknowledgement: "OK" } });
     if (result.newlyPaid) await this.purchaseMail.sendConfirmation(result.id);
     return { id: result.id, status: result.status };
   }

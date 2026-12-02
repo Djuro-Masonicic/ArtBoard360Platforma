@@ -15,7 +15,7 @@ export class PortfolioPaymentContextService {
     return { currency: "EUR", guestExportCents: portfolioPrices.guestExportCents, extraExportCents: portfolioPrices.extraExportCents,
       premiumAmountsCents: premiumMonthlyAmounts, generatorPackCents: 490, generatorPackSize: 10,
       checkoutAvailable: mockPaymentsEnabled(), mockPaymentsEnabled: mockPaymentsEnabled(), generatorAvailable: false,
-      allsecureSandboxEnabled: env.nodeEnv !== "production" && env.allsecureSandboxEnabled };
+      allsecureSandboxEnabled: env.appEnv !== "production" && env.allsecureSandboxEnabled };
   }
   private document(p: any) {
     return { id: p.id, title: p.title || `${p.artistName} Portfolio`, style: p.template === "INSTITUTIONAL_MINIMAL" ? getMinimalDesignLabel(p) : p.template === "ARTBOARD_EDITORIAL" ? "Editorial" : "Sales / Pro",

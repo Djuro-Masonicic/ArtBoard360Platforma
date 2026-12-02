@@ -90,11 +90,20 @@ function checkout(p) {
     await new Promise(resolve => setTimeout(resolve, 500));
   }
   browser = await chromium.launch({ channel: 'chrome', headless: true });
+  // Compile proxy routes before UI assertions; a cold Next dev compilation can
+  // take longer than Playwright's five-second assertion timeout on this machine.
+  assert.equal((await fetch(base + '/api/payment-catalog')).status, 200);
+  // A newly compiled proxy module can trigger a dev-only full Fast Refresh.
+  // Warm the mail entry routes before consuming a one-time URL fragment.
+  assert.equal((await fetch(base + '/portfolio-delivery/' + projectId)).status, 200);
+  assert.equal((await fetch(base + `/api/portfolio-commerce/purchases/${projectId}/email-access`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
+  })).status, 404);
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
   page = await context.newPage(); page.on('pageerror', e => errors.push(e.message));
   await page.goto(base);
   const pay = page.getByRole('button', { name: 'Plati · 4,90 €', exact: true });
-  await expect(pay).toBeEnabled();
+  await expect(pay).toBeEnabled({ timeout: 30_000 });
   await page.screenshot({ path: path.join(out, 'guest-pay-button.png') });
   assert.equal(purchases.size, 0); check('Opening Guest checkout creates no order or draft');
   await page.getByRole('button', { name: 'PDF preview', exact: true }).click();

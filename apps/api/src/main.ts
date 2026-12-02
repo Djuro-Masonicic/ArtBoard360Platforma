@@ -7,6 +7,7 @@ import { AppModule } from "./app.module";
 import { GlobalHttpExceptionFilter } from "./common/filters/http-exception.filter";
 import { RequestLoggingInterceptor } from "./common/interceptors/request-logging.interceptor";
 import { env } from "./config/env";
+import { AllSecureAuditMiddleware } from "./modules/payments/allsecure-audit.middleware";
 
 async function bootstrap() {
  const app = await NestFactory.create(AppModule, {
@@ -16,6 +17,11 @@ async function bootstrap() {
     credentials: true,
   },
 });
+
+  // Register before Nest's body parser/guards so malformed JSON and rejected
+  // signatures also leave an audit trail. Only AllSecure endpoints are covered.
+  const paymentAudit = app.get(AllSecureAuditMiddleware);
+  app.use("/payments/allsecure", paymentAudit.use.bind(paymentAudit));
 
   // Global validation keeps controllers lean and ensures DTOs are the single
   // place where request contracts are described.

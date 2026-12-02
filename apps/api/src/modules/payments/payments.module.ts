@@ -7,6 +7,8 @@ import { PortfolioProjectsModule } from "../portfolio-projects/portfolio-project
 import { AllSecureCheckoutService } from "./allsecure-checkout.service";
 import { AllSecureCheckoutController } from "./allsecure-checkout.controller";
 import { GuestProcessingGuard } from "../portfolio-projects/portfolio-commerce.controller";
+import { AllSecureAuditService } from "./allsecure-audit.service";
+import { AllSecureAuditMiddleware } from "./allsecure-audit.middleware";
 @Module({
   controllers: [AllSecureWebhookController, AllSecureCheckoutController],
   providers: [
@@ -14,6 +16,8 @@ import { GuestProcessingGuard } from "../portfolio-projects/portfolio-commerce.c
     AllSecureWebhookGuard,
     AllSecureWebhookService,
     AllSecureCheckoutService,
+    AllSecureAuditService,
+    AllSecureAuditMiddleware,
     GuestProcessingGuard
   ],
   exports: [AllSecureGatewayService],

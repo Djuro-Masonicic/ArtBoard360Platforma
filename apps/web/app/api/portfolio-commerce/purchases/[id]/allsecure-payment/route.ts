@@ -79,6 +79,17 @@ export async function POST(
     chunks.map((chunk) => Buffer.from(chunk)),
   ).toString("utf8");
 
+  let forwardedBody: string;
+  try {
+    const data: unknown = JSON.parse(body);
+    if (!data || typeof data !== "object" || Array.isArray(data) || "returnOrigin" in data) throw Error("Invalid body");
+    // Derived from the verified same-origin request, never a browser form value.
+    // The API independently checks this against its configured origin allowlist.
+    forwardedBody = JSON.stringify({ ...data, returnOrigin: new URL(request.url).origin });
+  } catch {
+    return Response.json({ message: "Neispravan zahtjev za plaćanje." }, { status: 400, headers: { "Cache-Control": "no-store" } });
+  }
+
   try {
     const response = await fetch(
       `${serverEnv.apiBaseUrl}/payments/allsecure/purchases/${id}/debit`,
@@ -88,7 +99,7 @@ export async function POST(
           "Content-Type": "application/json",
           "X-Portfolio-Delivery": secret,
         },
-        body,
+        body: forwardedBody,
         cache: "no-store",
         redirect: "error",
         signal: AbortSignal.timeout(30_000),

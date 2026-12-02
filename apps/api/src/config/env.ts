@@ -2,6 +2,7 @@
  * This file centralizes environment parsing so the rest of the codebase can
  * rely on strongly shaped values instead of reading process.env everywhere.
  */
+import { readAppEnvironment, sandboxAllowed } from "./app-environment";
 
 function requireEnv(name: string): string {
   const value = process.env[name];
@@ -93,10 +94,12 @@ export function readCollectionsEnabled(value: string | undefined): boolean {
   return value === undefined || value === "true";
 }
 
+const appEnvironment = readAppEnvironment(process.env.APP_ENV, process.env.NODE_ENV);
+
 export const env = {
+  appEnv: appEnvironment,
   mockPaymentsEnabled: readMockPaymentsEnabled(process.env.MOCK_PAYMENTS_ENABLED),
-  allsecureSandboxEnabled: process.env.ALLSECURE_SANDBOX_ENABLED === "true" &&
-  (process.env.NODE_ENV ?? "development") !== "production",
+  allsecureSandboxEnabled: sandboxAllowed(appEnvironment, process.env.ALLSECURE_SANDBOX_ENABLED === "true"),
 
   allsecureApiUsername : readOptionalEnv("ALLSECURE_API_USERNAME"),
   allsecureApiPassword : readOptionalEnv("ALLSECURE_API_PASSWORD"),

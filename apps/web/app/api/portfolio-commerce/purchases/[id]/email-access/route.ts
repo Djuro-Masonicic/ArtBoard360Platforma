@@ -29,11 +29,17 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   try { token = JSON.parse(Buffer.concat(chunks).toString("utf8")).token; }
   catch { return new Response(null, { status: 400, headers }); }
   if (typeof token !== "string" || !/^[a-f0-9]{64}$/.test(token)) return new Response(null, { status: 404, headers });
-  const response = await fetch(`${serverEnv.apiBaseUrl}/portfolio-commerce/purchases/${id}`, {
-    headers: { "X-Portfolio-Delivery": token }, cache: "no-store", signal: AbortSignal.timeout(15_000),
-  });
-  if (!response.ok) return Response.json({ message: "Link je istekao, opozvan ili nije ispravan." }, { status: 404, headers });
-  const purchase = await response.json();
+  let purchase: { status?: string };
+  try {
+    const response = await fetch(`${serverEnv.apiBaseUrl}/portfolio-commerce/purchases/${id}`, {
+      headers: { "X-Portfolio-Delivery": token }, cache: "no-store", signal: AbortSignal.timeout(15_000),
+    });
+    if (response.status >= 500) throw new Error("Delivery service unavailable");
+    if (!response.ok) return Response.json({ message: "Link je istekao, opozvan ili nije ispravan." }, { status: 404, headers });
+    purchase = await response.json();
+  } catch {
+    return Response.json({ message: "Pristup trenutno nije dostupan. Pokušaj ponovo iz maila." }, { status: 503, headers });
+  }
   if (purchase.status !== "PAID") return Response.json({ message: "Plaćanje nije potvrđeno." }, { status: 403, headers });
   (await cookies()).set(`portfolio_delivery_${id}`, token, {
     httpOnly: true, sameSite: "strict", secure: process.env.NODE_ENV === "production",
