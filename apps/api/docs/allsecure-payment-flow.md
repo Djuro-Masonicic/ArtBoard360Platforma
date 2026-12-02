@@ -1,4 +1,4 @@
-> Premium prva uplata i mjesečna obnova: [premium-recurring-payments.md](premium-recurring-payments.md). Migracija zajedničke testne baze je odobrena i primijenjena 2. decembra 2026; lokalni job je zakazan za 18:30. Cloud aktivacija i stvarni sandbox recurring test još čekaju završetak. Ranije bilješke o toku ispod treba čitati uz ovu dopunu.
+> Premium prva uplata i mjesečna obnova: [premium-recurring-payments.md](premium-recurring-payments.md). Migracija zajedničke testne baze je primijenjena 2. decembra 2026. Stvarni AllSecure sandbox INITIAL i RECURRING od po 8,90 EUR uspješno su potvrđeni potpisanim javnim webhookom, uz mail potvrde. Lokalni job ostaje zakazan za 18:30; cloud job nije aktiviran po odluci korisnika. Ranije bilješke o toku ispod treba čitati uz ovu dopunu.
 
 # AllSecure plaćanje u ArtBoard projektu
 

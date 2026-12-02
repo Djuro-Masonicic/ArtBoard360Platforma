@@ -1,6 +1,19 @@
 # Premium: prva uplata i mjesečna obnova
 
-Implementacija: 2. decembar 2026. **Migracija je odobrena i primijenjena na zajedničku Railway testnu bazu. Konzolni obračun je testiran izolovano; lokalni dnevni job je zakazan za 18:30. Stvarni AllSecure INITIAL/RECURRING test još nije izvršen.**
+Implementacija: 2. decembar 2026. **Migracija je primijenjena na zajedničku Railway testnu bazu. Stvarni AllSecure sandbox INITIAL i RECURRING prošli su, uključujući potpisani javni webhook i mail potvrde. Lokalni Windows job ostaje zakazan za 18:30; cloud job nije aktiviran, po odluci korisnika.**
+
+## Potvrđeni sandbox test, 2. decembar 2026.
+
+Testiran je samo izričito odobreni postojeći testni nalog. Njegovo prethodno mock stanje privatno je sačuvano u ignorisanom `.backups/recurring-20261202/` folderu prije izmjene.
+
+1. Stvarni Payment.js token dobijen je bez ispisa ili čuvanja tokena. `INITIAL`, `withRegister: true`, iznos 8,90 EUR: AllSecure je prihvatio zahtjev; javni Railway webhook je provjerio potpis i postavio pokušaj na `SUCCEEDED`, račun na `PAID`, a pretplatu na `ACTIVE`.
+2. Isključivo za ubrzani sandbox test, period tog naloga i pripadajućeg prvog računa pomjeren je na 2. novembar–2. decembar, sa dospijećem 2. decembra u 18:30. Stvarni `paidAt` i bankarske potvrde nijesu mijenjani. Ova namjerna simulacija proteklog mjeseca evidentirana je kao `PREMIUM_SANDBOX_TEST / USER_APPROVED_ACCELERATED_RENEWAL` u `AllSecureLog`; zato se datumi testnog perioda razlikuju od stvarnog vremena prve uplate.
+3. Postojeći Windows task `ArtBoard-Premium-Billing-Test-1830` ručno je pokrenut u 20:52. Pokrenuo je isti backend CLI koji koristi dnevni raspored, obradio jednu pretplatu i završio sa kodom 0.
+4. `RECURRING`, `withRegister: false`, 8,90 EUR: AllSecure je prihvatio obnovu koristeći potvrđenu serversku referencu prve transakcije, bez ponovnog unosa kartice. Potpisani javni webhook potvrdio je drugi `SUCCEEDED` pokušaj i drugi `PAID` račun. Pretplata je aktivna do **2. januara 2027. u 18:30 Europe/Podgorica**.
+5. Oba računa imaju `notificationSentKey=PAID`. Dodatna read-only provjera Resend API-ja potvrđuje `last_event=delivered` za obje poruke, povezane sa tačnim ID-jevima računa i odobrenom adresom. To nije dokaz da je korisnik otvorio poruku niti garancija da poruka nije završila u spam folderu.
+6. Isti Windows task ponovo je pokrenut nakon uspješne obnove: `processed: 0, reconciled: 0`, kod završetka 0. Ostala su tačno dva računa i dva uspješna pokušaja (INITIAL i RECURRING); ponavljanje nije poslalo treću naplatu.
+
+Privatni rezultat i ID-jevi nalaze se u `.data/premium-live-test/verification.json`; izvršavanje taska je zabilježeno u `.data/billing-test-job/`. Ovi fajlovi, backup i privatni env nijesu u gitu. Test ne potvrđuje live bankarski konektor niti stvarnu naplatu novca.
 
 ## Pravila
 
@@ -86,7 +99,7 @@ Podešavanja:
 5. Build: `npm run build --workspace @artboard/api`.
 6. Jedno pokretanje worker procesa: `npm run billing:renewals --workspace @artboard/api`. Proces se završi nakon obrade; nije drugi HTTP backend.
 7. Lokalni Windows task `ArtBoard-Premium-Billing-Test-1830` je instaliran. Sljedeće pokretanje nakon instalacije je 3. decembra 2026. u 18:30; današnji termin je prošao prije instalacije. Task zahtijeva uključen računar i dostupnu Windows sesiju. `StartWhenAvailable` omogućava naknadno pokretanje propuštenog termina; ne podiže računar iz sleep stanja.
-8. Ručno provjeriti testnu INITIAL uplatu i narednu RECURRING transakciju uz AllSecure testni konektor. Automatski testovi koriste sintetičke odgovore; podrška konkretnog trgovca za registraciju kartice, promjenu mjesečnog iznosa i recurring mora se potvrditi sandbox uplatom.
+8. INITIAL registracija i RECURRING obnova sa fiksnih 8,90 EUR potvrđene su stvarnim sandboxom, kako je opisano iznad. Promjena iznosa za naredni period i scenariji odbijanja imaju izolovane testove; nijesu dodatno slati banci u ovom testu od dvije transakcije.
 
 Stvarni `APP_ENV=production` ostaje blokiran postojećom sandbox zaštitom. Ovo ne uključuje live bankarsku naplatu.
 
@@ -118,13 +131,13 @@ Workflow `Premium billing (AllSecure sandbox)` koristi `cron: '30 18 * * *'` i `
 
 Za aktivaciju su potrebni repo Secrets: `BILLING_DATABASE_URL`, `BILLING_ALLSECURE_API_USERNAME`, `BILLING_ALLSECURE_API_PASSWORD`, `BILLING_ALLSECURE_API_KEY`, `BILLING_ALLSECURE_SHARED_SECRET`, `BILLING_RESEND_API_KEY`, `BILLING_RESEND_FROM_EMAIL`, `BILLING_EMAIL_TEST_RECIPIENT`, te repo varijabla `PREMIUM_BILLING_TEST_ENABLED=true`. Workflowu nijesu potrebni pravi R2 ključevi niti tajna autentifikacije javnog API-ja.
 
-Automatska provjera je odbila upload privatnih kredencijala u GitHub Secrets bez posebnog odobrenja za tu destinaciju. Ključevi nijesu poslati, a varijabla za aktivaciju nije uključena. Dok se to zasebno ne odobri, aktivan je samo lokalni task. Pri prelasku na cloud isključiti lokalni task da ostane jedan scheduler.
+Korisnik je izričito izabrao da job za sada ostane lokalno. Ključevi nijesu poslati u GitHub Secrets, a varijabla za aktivaciju nije uključena. Pri eventualnom kasnijem prelasku na cloud prvo odobriti prenos ključeva i isključiti lokalni task da ostane jedan scheduler.
 
 GitHub podržava [IANA vremensku zonu u rasporedu](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule), ali pokretanje može kasniti; za garantovan operativni nadzor kasnije koristiti VPS systemd timer sa `OnCalendar=*-*-* 18:30:00 Europe/Podgorica` i `Persistent=true`. Tačnost trenutka naplate ne oslanja se na pretpostavku da cloud job počinje baš u sekundu.
 
 ## Testovi i granice
 
-Provjera 2. decembra 2026: **28/28 Premium API testova**, ponovljeno sa terminom 18:30; **49/49 regresionih API testova**, **24/24 checkout browser provjera**, **6/6 browser provjera upravljanja pretplatom**. API i web TypeScript prolaze; API build i optimizovani Next checkout build prolaze. Stvarni INITIAL/RECURRING sandbox test još nije izvršen. Izolovani testovi ne šalju zahtjeve banci, mail servisu ili R2-u.
+Provjera 2. decembra 2026: **28/28 Premium API testova**, ponovljeno sa terminom 18:30; **49/49 regresionih API testova**, **24/24 checkout browser provjera**, **6/6 browser provjera upravljanja pretplatom**. API i web TypeScript prolaze; API build i optimizovani Next checkout build prolaze. Pored ovih izolovanih testova, posebno odobrene dvije stvarne AllSecure sandbox transakcije i javni webhook uspješno su provjereni kako je opisano iznad. Izolovani testovi ne šalju zahtjeve banci, mail servisu ili R2-u.
 
 - `test/premium-billing.api.test.cjs`: realni Nest, provjera sesije, potpis webhooka, PostgreSQL zaključavanje i tačne DB izmjene. Pokriva paralelne workere, HTTP pokušaje, ponovljene webhookove, timeout/status, retry/suspenziju, ručnu obnovu, kvote, cijene, DST, otkazivanje u toku i DI modula.
 - `test/allsecure-checkout.api.test.cjs`: regresija jednokratnih portfolio/CV/Generator plaćanja.
