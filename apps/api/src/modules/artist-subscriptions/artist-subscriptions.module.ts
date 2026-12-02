@@ -1,3 +1,4 @@
+import { PaymentsModule } from "../payments/payments.module";
 import { Module } from "@nestjs/common";
 
 import { AuthModule } from "../auth/auth.module";
@@ -7,7 +8,7 @@ import { SubscriptionOverviewService } from "./subscription-overview.service";
 import { PortfolioProjectsModule } from "../portfolio-projects/portfolio-projects.module";
 
 @Module({
-  imports: [AuthModule, PortfolioProjectsModule],
+  imports: [AuthModule, PortfolioProjectsModule, PaymentsModule],
   controllers: [ArtistSubscriptionsController],
   providers: [ArtistSubscriptionsService, SubscriptionOverviewService],
   exports: [SubscriptionOverviewService],

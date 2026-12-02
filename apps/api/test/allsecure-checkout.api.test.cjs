@@ -22,7 +22,7 @@ Object.assign(process.env, {
 });
 require('ts-node').register({ project: path.join(__dirname, '../tsconfig.json'), transpileOnly: true });
 require('reflect-metadata');
-const { Module, ValidationPipe } = require('@nestjs/common');
+const { Module, ValidationPipe, UnauthorizedException } = require('@nestjs/common');
 const { NestFactory } = require('@nestjs/core');
 const { PrismaService } = require('../src/prisma/prisma.service');
 const { PortfolioCommerceService, contentHash } = require('../src/modules/portfolio-projects/portfolio-commerce.service');
@@ -40,7 +40,14 @@ const { AllSecureAuditService } = require('../src/modules/payments/allsecure-aud
 const { AllSecureAuditMiddleware } = require('../src/modules/payments/allsecure-audit.middleware');
 const { ResendMailService } = require('../src/mail/resend-mail.service');
 const { PortfolioPurchaseMailService } = require('../src/modules/portfolio-projects/portfolio-purchase-mail.service');
+const { AuthService } = require('../src/modules/auth/auth.service');
+const { ArtistAuthGuard } = require('../src/modules/auth/artist-auth.guard');
+const { PromotionPurchaseService } = require('../src/modules/promotions/promotion-purchase.service');
+const { PromotionsController } = require('../src/modules/promotions/promotions.controller');
+const { PromotionsService } = require('../src/modules/promotions/promotions.service');
+const { PortfolioPaymentContextService } = require('../src/modules/portfolio-projects/portfolio-payment-context.service');
 const realFetch = global.fetch;
+const sessions = new Map();
 let app, base, prisma, commerce, checkout, webhook, calls, reply, onGateway, purchaseMail, actualCommerce, mails, mailFailure, audit;
 
 before(async () => {
@@ -51,6 +58,7 @@ before(async () => {
     CREATE TABLE IF NOT EXISTS "Artist" (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name text NOT NULL);
     CREATE TABLE IF NOT EXISTS "ArtistAccount" (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), "artistId" uuid NOT NULL REFERENCES "Artist"(id), email text NOT NULL);
     ALTER TABLE "ArtistAccount" ADD COLUMN IF NOT EXISTS name text NOT NULL DEFAULT 'Fixture Artist';
+    ALTER TABLE "ArtistAccount" ADD COLUMN IF NOT EXISTS "isActive" boolean NOT NULL DEFAULT true;
     CREATE TABLE IF NOT EXISTS "PortfolioPurchase" (
       id uuid PRIMARY KEY DEFAULT gen_random_uuid(), "artistAccountId" uuid, "portfolioId" uuid,
       product text NOT NULL, status text NOT NULL DEFAULT 'PENDING', "amountCents" integer NOT NULL,
@@ -70,6 +78,15 @@ before(async () => {
       "tokenHash" text NOT NULL UNIQUE, "expiresAt" timestamptz NOT NULL, "revokedAt" timestamptz,
       "maximumDownloads" integer NOT NULL DEFAULT 5, downloads integer NOT NULL DEFAULT 0,
       "createdAt" timestamptz NOT NULL DEFAULT now()
+    );
+    CREATE TABLE IF NOT EXISTS "PromotionCreditLedger" (
+      id uuid PRIMARY KEY DEFAULT gen_random_uuid(), "artistAccountId" uuid NOT NULL REFERENCES "ArtistAccount"(id),
+      "purchaseId" uuid NOT NULL UNIQUE REFERENCES "PortfolioPurchase"(id), credits integer NOT NULL DEFAULT 10,
+      "createdAt" timestamptz NOT NULL DEFAULT now()
+    );
+    CREATE TABLE IF NOT EXISTS "PromotionGeneration" (
+      id uuid PRIMARY KEY DEFAULT gen_random_uuid(), "artistAccountId" uuid NOT NULL REFERENCES "ArtistAccount"(id),
+      kind text NOT NULL, status text NOT NULL, "periodStart" timestamptz, "periodEnd" timestamptz
     );
   `);
   if (!(await client.query(`SELECT to_regclass('"AllSecureLog"') AS name`)).rows[0].name) {
@@ -101,10 +118,16 @@ before(async () => {
   checkout = new AllSecureCheckoutService(prisma, commerce, gateway, audit);
   webhook = new AllSecureWebhookService(prisma, purchaseMail, audit);
   class TestApp {}
-  Module({ controllers: [AllSecureCheckoutController, AllSecureWebhookController], providers: [
+  Module({ controllers: [AllSecureCheckoutController, AllSecureWebhookController, PromotionsController], providers: [
     { provide: AllSecureCheckoutService, useValue: checkout },
     { provide: AllSecureWebhookService, useValue: webhook }, AllSecureWebhookGuard, GuestProcessingGuard,
     { provide: AllSecureAuditService, useValue: audit }, AllSecureAuditMiddleware,
+    // Synthetic identity provider; the real ArtistAuthGuard and ownership queries run.
+    { provide: AuthService, useValue: { getAuthenticatedArtistUser(token) {
+      if (!sessions.has(token)) throw new UnauthorizedException(); return sessions.get(token);
+    } } }, ArtistAuthGuard,
+    { provide: PromotionsService, useValue: {} },
+    { provide: PromotionPurchaseService, useValue: new PromotionPurchaseService(prisma) },
   ] })(TestApp);
   app = await NestFactory.create(TestApp, { logger: false, rawBody: true });
   const auditMiddleware = app.get(AllSecureAuditMiddleware);
@@ -416,10 +439,14 @@ test('a definitive failure stays unpaid, and a late verified success can settle 
   assert.equal((await commerce.status(o.p.id, o.secret)).status, 'PAID');
 });
 test('revocation between the initial access check and reservation is rechecked under the lock', async () => {
-  const o = await order(), original = commerce.checkoutSnapshot;
-  commerce.checkoutSnapshot = async (...args) => {
+  const o = await order(), original = commerce.authorizeCheckout;
+  let first = true;
+  commerce.authorizeCheckout = async (...args) => {
     const result = await original(...args);
-    await prisma.portfolioDeliveryGrant.update({ where: { id: o.grant.id }, data: { revokedAt: new Date() } });
+    if (first) {
+      first = false;
+      await prisma.portfolioDeliveryGrant.update({ where: { id: o.grant.id }, data: { revokedAt: new Date() } });
+    }
     return result;
   };
   try {
@@ -427,7 +454,7 @@ test('revocation between the initial access check and reservation is rechecked u
     assert.equal(calls.length, 0);
     assert.equal(await prisma.portfolioPaymentEvent.count({ where: { purchaseId: o.p.id } }), 0);
     assert.equal((await prisma.portfolioPurchase.findUnique({ where: { id: o.p.id } })).provider, 'allsecure-pending');
-  } finally { commerce.checkoutSnapshot = original; }
+  } finally { commerce.authorizeCheckout = original; }
 });
 test('a database failure while recording the intent rolls back the reservation before any gateway call', async () => {
   const o = await order();
@@ -558,4 +585,139 @@ test('audit failure after settlement does not reverse PAID or retry a debit', as
   finally { prisma.allSecureLog.create = original; }
   assert.equal((await commerce.status(o.p.id, o.secret)).status, 'PAID');
   assert.equal(calls.length, 1); assert.equal(mails.length, 1);
+});
+
+
+async function generatorAccount() {
+  const artistId=randomUUID(),id=randomUUID(),token='fixture-'+randomUUID();
+  await prisma.$executeRaw`INSERT INTO "Artist" (id,name) VALUES (${artistId}::uuid,'Generator Artist')`;
+  await prisma.$executeRaw`INSERT INTO "ArtistAccount" (id,"artistId",email) VALUES (${id}::uuid,${artistId}::uuid,'generator@example.invalid')`;
+  sessions.set(token,{id,artistId}); return {id,artistId,token};
+}
+async function generatorRequest(a,method,path,body) {
+  const r=await fetch(base+path,{method,headers:{'Content-Type':'application/json',...(a?{Authorization:'Bearer '+a.token}:{})},...(body?{body:JSON.stringify(body)}:{})});
+  return {status:r.status,body:await r.json()};
+}
+async function generatorOrder(a,key=randomUUID()) {
+  const r=await generatorRequest(a,'POST','/artist/promotions/purchases',{operationKey:key}); assert.equal(r.status,201);
+  return {p:await prisma.portfolioPurchase.findUniqueOrThrow({where:{id:r.body.id}})};
+}
+async function generatorDebit(a,o,body={transactionToken:'synthetic-test-token'}) {
+  return generatorRequest(a,'POST','/payments/allsecure/generator/purchases/'+o.p.id+'/debit',body);
+}
+async function generatorLedger(o){return prisma.promotionCreditLedger.findMany({where:{purchaseId:o.p.id}});}
+
+test('Generator requires a session for intent, debit and status; rejected operations change nothing',async()=>{
+  const a=await generatorAccount(),o=await generatorOrder(a);
+  assert.equal((await generatorRequest(null,'POST','/artist/promotions/purchases',{operationKey:randomUUID()})).status,401);
+  assert.equal((await generatorDebit(null,o)).status,401);
+  assert.equal((await generatorRequest(null,'GET','/artist/promotions/purchases/'+o.p.id)).status,401);
+  assert.equal(calls.length,0);assert.equal((await generatorLedger(o)).length,0);
+  assert.equal((await prisma.portfolioPurchase.findUnique({where:{id:o.p.id}})).provider,null);
+});
+test('Generator creates one fixed-price intent under parallel requests and never accepts owner or price claims',async()=>{
+  const a=await generatorAccount(),key=randomUUID();
+  const results=await Promise.all([generatorOrder(a,key),generatorOrder(a,key)]);
+  assert.equal(results[0].p.id,results[1].p.id);
+  assert.equal(results[0].p.amountCents,490);assert.equal(results[0].p.currency,'EUR');assert.equal(results[0].p.snapshot.credits,10);
+  assert.equal(results[0].p.artistAccountId,a.id);assert.equal(results[0].p.buyerEmail,'generator@example.invalid');
+  for(const forged of [{artistAccountId:randomUUID()},{amountCents:1},{credits:1000}]) {
+    assert.equal((await generatorRequest(a,'POST','/artist/promotions/purchases',{operationKey:randomUUID(),...forged})).status,400);
+    assert.equal((await generatorDebit(a,results[0],{transactionToken:'token',...forged})).status,400);
+  }
+  assert.equal(calls.length,0);assert.equal(await prisma.portfolioPurchase.count({where:{artistAccountId:a.id}}),1);
+  assert.equal(await prisma.portfolioDeliveryGrant.count({where:{purchaseId:results[0].p.id}}),0);
+});
+test('Another artist UUID or a portfolio capability cannot access or pay a Generator purchase',async()=>{
+  const a=await generatorAccount(),b=await generatorAccount(),o=await generatorOrder(a);
+  assert.equal((await generatorDebit(b,o)).status,404);
+  assert.equal((await generatorRequest(b,'GET','/artist/promotions/purchases/'+o.p.id)).status,404);
+  const context=new PortfolioPaymentContextService(prisma,{});
+  await assert.rejects(context.generatorPurchase(b.id,o.p.id),e=>e.getStatus()===404);
+  assert.equal((await debit({...o,secret:'e'.repeat(64)})).status,404);
+  const portfolio=await order({artistAccountId:a.id});assert.equal((await generatorDebit(a,portfolio)).status,404);
+  assert.equal((await generatorLedger(o)).length,0);assert.equal(calls.length,0);
+});
+test('Inactive owners and malformed Generator prices/credits cannot start bank processing',async()=>{
+  const a=await generatorAccount(),o=await generatorOrder(a);
+  await prisma.$executeRaw`UPDATE "ArtistAccount" SET "isActive"=false WHERE id=${a.id}::uuid`;
+  assert.equal((await generatorDebit(a,o)).status,404);
+  await prisma.$executeRaw`UPDATE "ArtistAccount" SET "isActive"=true WHERE id=${a.id}::uuid`;
+  await prisma.portfolioPurchase.update({where:{id:o.p.id},data:{amountCents:1}});assert.equal((await generatorDebit(a,o)).status,409);
+  await prisma.portfolioPurchase.update({where:{id:o.p.id},data:{amountCents:490,snapshot:{credits:1000}}});assert.equal((await generatorDebit(a,o)).status,409);
+  assert.equal(calls.length,0);assert.equal(await prisma.portfolioPaymentEvent.count({where:{purchaseId:o.p.id}}),0);
+});
+test('Generator uses a SINGLE server-priced debit, authenticated return URL and audit owner; never recurring',async()=>{
+  const a=await generatorAccount(),o=await generatorOrder(a);
+  assert.equal((await generatorDebit(a,o,{transactionToken:'synthetic-test-token',returnOrigin:'https://art-board360-platforma-web.vercel.app'})).status,200);
+  const d=calls[0].data;assert.equal(d.amount,'4.90');assert.equal(d.transactionIndicator,'SINGLE');assert.equal(d.withRegister,false);
+  assert.equal(d.description,'ArtBoard Generator - 10 objava');assert.equal(new URL(d.successUrl).searchParams.get('proizvod'),'generator');
+  assert.equal(new URL(d.successUrl).searchParams.get('narudzbina'),o.p.id);assert.equal(new URL(d.successUrl).origin,'https://art-board360-platforma-web.vercel.app');
+  const log=await prisma.allSecureLog.findFirst({where:{purchaseId:o.p.id,stage:'REQUEST',operation:'DEBIT'}});
+  assert.equal(log.artistAccountId,a.id);assert.equal(log.artistId,a.artistId);assert.equal(log.product,'GENERATOR_PACK');assert.equal(log.amountCents,490);
+  const inbound=await prisma.allSecureLog.findFirst({where:{claimedPurchaseId:o.p.id,operation:'CHECKOUT',stage:'RECEIVED'}});
+  assert.equal(inbound.endpoint,'/payments/allsecure/generator/purchases/'+o.p.id+'/debit');
+  assert.equal(inbound.metadata.sessionCredentialPresent,true);
+  assert(!JSON.stringify(await prisma.allSecureLog.findMany({where:{purchaseId:o.p.id}})).includes(a.token));
+  assert.equal((await generatorLedger(o)).length,0);assert.equal(mails.length,0);
+  const status=await generatorRequest(a,'GET','/artist/promotions/purchases/'+o.p.id);assert.equal(status.body.status,'PENDING');assert.equal(status.body.allsecureStarted,true);
+  assert(!JSON.stringify(status.body).includes('generator@example.invalid'));
+});
+test('Concurrent Generator debit and repeated signed success grant exactly ten credits and send one receipt',async()=>{
+  const a=await generatorAccount(),o=await generatorOrder(a);
+  onGateway=()=>new Promise(r=>setTimeout(r,60));
+  const attempts=await Promise.all([generatorDebit(a,o),generatorDebit(a,o)]);assert.deepEqual(attempts.map(r=>r.status).sort(),[200,409]);assert.equal(calls.length,1);
+  const callbacks=await Promise.all([notify(payload(o)),notify(payload(o)),notify(payload(o))]);assert(callbacks.every(r=>r.status===200));
+  const ledger=await generatorLedger(o);assert.equal(ledger.length,1);assert.equal(ledger[0].credits,10);assert.equal(ledger[0].artistAccountId,a.id);
+  assert.equal(mails.length,1);assert(mails[0].body.text.includes('10 kupljenih kredita'));assert(mails[0].body.text.includes('nije fiskalni'));
+  assert(!mails[0].body.text.includes('access='));assert(mails[0].body.subject.startsWith('[TEST]'));assert.equal(mails[0].options.idempotencyKey,'generator-purchase-confirmation/'+o.p.id);
+  assert.equal(await prisma.portfolioDeliveryGrant.count({where:{purchaseId:o.p.id}}),0);
+  assert.equal((await generatorDebit(a,o)).status,409);
+});
+test('Generator failed, pending, forged and mismatched callbacks do not grant credits or email',async()=>{
+  const a=await generatorAccount(),o=await generatorOrder(a);await generatorDebit(a,o);
+  assert.equal((await notify(payload(o),true)).status,401);
+  assert.equal((await notify(payload(o,'OK',{amount:'0.01'}))).status,409);
+  assert.equal((await generatorLedger(o)).length,0);assert.equal(mails.length,0);
+  assert.equal((await notify(payload(o,'ERROR'))).status,200);
+  assert.equal((await generatorRequest(a,'GET','/artist/promotions/purchases/'+o.p.id)).body.status,'FAILED');
+  assert.equal((await generatorLedger(o)).length,0);assert.equal(mails.length,0);
+  await notify(payload(o));assert.equal((await generatorLedger(o))[0].credits,10);assert.equal(mails.length,1);
+  await notify(payload(o,'ERROR'));assert.equal((await generatorLedger(o)).length,1);
+  assert.equal((await generatorRequest(a,'GET','/artist/promotions/purchases/'+o.p.id)).body.status,'PAID');
+});
+test('Generator credit storage failure rolls back PAID and VERIFIED event; the same signed callback can retry',async()=>{
+  const a=await generatorAccount(),o=await generatorOrder(a);await generatorDebit(a,o);
+  await prisma.$executeRawUnsafe(`ALTER TABLE "PromotionCreditLedger" ADD CONSTRAINT "generator_test_failure" CHECK ("purchaseId" <> '${o.p.id}'::uuid)`);
+  try {
+    assert.equal((await notify(payload(o))).status,500);
+    assert.equal((await prisma.portfolioPurchase.findUnique({where:{id:o.p.id}})).status,'PENDING');
+    assert.equal(await prisma.portfolioPaymentEvent.count({where:{purchaseId:o.p.id,status:'VERIFIED'}}),0);assert.equal(mails.length,0);
+  } finally {await prisma.$executeRawUnsafe('ALTER TABLE "PromotionCreditLedger" DROP CONSTRAINT "generator_test_failure"');}
+  assert.equal((await notify(payload(o))).status,200);assert.equal((await generatorLedger(o))[0].credits,10);assert.equal(mails.length,1);
+});
+test('Generator mail transport failure preserves credits and duplicate callback cannot reapply purchase',async()=>{
+  const a=await generatorAccount(),o=await generatorOrder(a);await generatorDebit(a,o);mailFailure=true;
+  assert.equal((await notify(payload(o))).status,200);assert.equal((await generatorLedger(o))[0].credits,10);
+  mailFailure=false;await notify(payload(o));assert.equal((await generatorLedger(o)).length,1);assert.equal(mails.length,0);
+});
+
+test('Generator network uncertainty cannot submit another debit and never grants provisional credits',async()=>{
+  const a=await generatorAccount(),o=await generatorOrder(a);reply=Error('Synthetic timeout');
+  assert.equal((await generatorDebit(a,o)).status,503);
+  assert.equal((await generatorDebit(a,o)).status,409);assert.equal(calls.length,1);
+  assert.equal((await generatorLedger(o)).length,0);assert.equal(mails.length,0);
+  assert.equal((await generatorRequest(a,'GET','/artist/promotions/purchases/'+o.p.id)).body.status,'PENDING');
+});
+test('Generator paid credits are visible to existing Free/Premium quota calculation and survive subscription expiry',async()=>{
+  const {promotionUsage}=require('../src/modules/promotions/promotion.access');
+  const a=await generatorAccount(),o=await generatorOrder(a);await generatorDebit(a,o);await notify(payload(o));
+  let usage=await promotionUsage(prisma,a.id,null);assert.equal(usage.limit,1);assert.equal(usage.purchased,10);assert.equal(usage.remaining,11);
+  await prisma.$executeRaw`INSERT INTO "PromotionGeneration" ("artistAccountId",kind,status) VALUES (${a.id}::uuid,'FREE','READY')`;
+  usage=await promotionUsage(prisma,a.id,null);assert.equal(usage.used,1);assert.equal(usage.purchased,10);assert.equal(usage.remaining,10);
+  await prisma.$executeRaw`INSERT INTO "PromotionGeneration" ("artistAccountId",kind,status) VALUES (${a.id}::uuid,'PAID','READY')`;
+  usage=await promotionUsage(prisma,a.id,null);assert.equal(usage.purchased,9);assert.equal(usage.remaining,9);
+  const now=new Date(),subscription={plan:'PLATINUM',status:'ACTIVE',currentPeriodStart:new Date(now.getTime()-60000),currentPeriodEnd:new Date(now.getTime()+86400000)};
+  usage=await promotionUsage(prisma,a.id,subscription,now);assert.equal(usage.plan,'PREMIUM');assert.equal(usage.limit,10);assert.equal(usage.purchased,9);assert.equal(usage.remaining,19);
+  usage=await promotionUsage(prisma,a.id,{...subscription,currentPeriodEnd:new Date(0)},now);assert.equal(usage.plan,'FREE');assert.equal(usage.purchased,9);assert.equal(usage.remaining,9);
 });

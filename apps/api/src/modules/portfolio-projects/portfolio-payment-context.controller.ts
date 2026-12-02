@@ -16,6 +16,8 @@ export class PortfolioPaymentContextController {
   publicContext(@Query() query: ContextQuery) { return this.context.publicContext(query.product); }
   @Get("checkout-context") @UseGuards(ArtistAuthGuard) @Header("Cache-Control", "no-store")
   owner(@Req() request: ArtistRequest, @Query() query: ContextQuery) { return this.context.owner(request.artistUser!.id, query.product, query.portfolioId); }
+  @Get("generator-purchases/:id/checkout-context") @UseGuards(ArtistAuthGuard) @Header("Cache-Control", "no-store")
+  generatorPurchase(@Param("id", ParseUUIDPipe) id: string, @Req() req: ArtistRequest) { return this.context.generatorPurchase(req.artistUser!.id, id); }
   @Get("purchases/:id/checkout-context") @Header("Cache-Control", "no-store")
   purchase(@Param("id", ParseUUIDPipe) id: string, @Req() req: Request) { return this.context.purchase(id, req.headers["x-portfolio-delivery"] as string ?? ""); }
 }

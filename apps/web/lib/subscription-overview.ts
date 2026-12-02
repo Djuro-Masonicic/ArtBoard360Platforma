@@ -1,4 +1,4 @@
-export type SubscriptionState = "ACTIVE" | "CANCELED_PENDING_EXPIRY" | "PAYMENT_FAILED" | "EXPIRED" | "FREE";
+export type SubscriptionState = "ACTIVE" | "CANCELED_PENDING_EXPIRY" | "PAYMENT_FAILED" | "EXPIRED" | "FREE" | "SUSPENDED";
 export interface SubscriptionOverview {
   state: SubscriptionState;
   effectivePlan: "PREMIUM" | "FREE";
@@ -10,6 +10,8 @@ export interface SubscriptionOverview {
     lastPremiumStart: string | null; lastPremiumEnd: string | null;
     monthlyAmountCents: number | null; pendingAmountCents: number | null; pendingAmountEffectiveAt: string | null;
     paymentMethod: { brand: string; last4: string } | null;
+    attempts?: number; maxAttempts?: number; suspendedAt?: string | null; graceUntil?: string | null; nextBillingDate?: string | null; unresolvedAttemptId?: string | null;
+    invoices?: { id: string; periodStart: string; periodEnd: string; amountCents: number; status: string; paidAt: string | null; automaticAttempts: number }[];
     lastFailedAt: string | null; failedAmountCents: number | null; nextRetryAt: string | null;
   };
   usage: {

@@ -1,0 +1,148 @@
+# Premium: prva uplata i mjesečna obnova
+
+Implementacija: 2. decembar 2026. **Migracija je odobrena i primijenjena na zajedničku Railway testnu bazu. Konzolni obračun je testiran izolovano; lokalni dnevni job je zakazan za 18:30. Stvarni AllSecure INITIAL/RECURRING test još nije izvršen.**
+
+## Pravila
+
+- Premium: 890 centi ili cijeli euro od 10 do 30 EUR. Iznos se validira na serveru i zamrzava u računu prije pozivanja banke.
+- Prva uplata: Payment.js token, izričita saglasnost, `INITIAL`, `withRegister: true`.
+- Obnova: `RECURRING`, `withRegister: false`, `referenceUuid` potvrđene početne transakcije. ArtBoard ne čuva PAN, CVV, Payment.js token ni AllSecure lozinke u tabelama.
+- Naplata dospijeva na mjesečni datum u **18:30 Europe/Podgorica**, nezavisno od sata prve kupovine. Dan 31 privremeno se svodi na posljednji dan kraćeg mjeseca; prvobitni dan ostaje sačuvan.
+- Jedan automatski pokušaj po lokalnom kalendarskom danu, najviše tri ukupno po računu. Prvi pokušaj je uključen u broj tri.
+- Samo pouzdano potvrđena greška `2006` (nedovoljno sredstava) dozvoljava ponavljanje sljedećeg dana. Nepoznate greške, istekla/izgubljena kartica ili zahtjev za novom autentifikacijom traže ručnu uplatu. Tekst greške se ne koristi za donošenje ove odluke.
+- Timeout, prekid veze, neispravan odgovor ili Status API `8001` nijesu dokaz neuspjeha. Prethodni pokušaj ostaje nerazriješen; nema novog DEBIT poziva. Potreban je potvrđen konačan rezultat ili ručna operativna provjera.
+- Kratak grace period traje najviše do 18:30 trećeg dana nakon dospijeća. Čuva se preostala stara kvota; ne otvara se nova kvota prije potvrđene uplate. Nakon treće odbijene naplate, trajnog odbijanja ili isteka grace perioda pristup je suspendovan, uz očuvane podatke.
+- Ručna obnova novom karticom koristi novi `INITIAL`, uz novu saglasnost. Nakon potvrde počinje pun novi mjesečni period. Ne može se pokrenuti dok prethodna transakcija ima nejasan ishod.
+- Otkazivanje zaustavlja buduće pokušaje, bez skraćivanja već plaćenog pristupa. Već poslati pokušaj može završiti; potvrda ne poništava otkazivanje.
+- Promjena iznosa važi od narednog računa. Već pripremljen račun zadržava cijenu. Otkazano članstvo može se ponovo uključiti bez naplate samo dok postoji aktivan plaćeni period.
+- Postojeći mock periodi se ne pretvaraju automatski u bankarske pretplate. Njihov istek i postojeće kvote ostaju po prethodnim pravilima.
+
+## Gdje se šta nalazi
+
+| Fajl | Namjena |
+| --- | --- |
+| `src/modules/payments/premium-billing.service.ts` | Priprema računa, vlasništvo, saglasnost, zaključavanje, INITIAL/RECURRING, provjera statusa, potvrda, retry i mail |
+| `src/modules/payments/billing-calendar.ts` | Lokalni datum, 18:30, DST, mjesečni datum i kratki mjeseci |
+| `src/modules/payments/premium-billing.controller.ts` | Autentifikovane Premium rute i strogi DTO |
+| `src/modules/payments/allsecure-gateway.service.ts` | Potpisani DEBIT i GET Status API; mrežni timeout i redigovani logovi |
+| `src/modules/payments/allsecure-webhook.service.ts` | Usmjeravanje provjerenog webhooka na jednokratnu ili Premium naplatu |
+| `src/modules/payments/allsecure-audit.service.ts` | AllSecureLog sa stvarnim umjetnikom, proizvodom PREMIUM, iznosom, računom i pokušajem; bez kartičnih tajni |
+| `src/modules/payments/payments.module.ts` | DI povezivanje API servisa |
+| `src/modules/artist-subscriptions/subscription-access.ts` | Pristup, suspenzija i kvota koja se ne resetuje u grace periodu |
+| `src/modules/artist-subscriptions/artist-subscriptions.service.ts` | Postojeće cancel/reactivate operacije delegiraju bankarske pretplate novom servisu |
+| `src/modules/portfolio-projects/mock-payments.service.ts` | Mock koristi isti lock; ne može prepisati pripremljenu bankarsku naplatu |
+| `src/modules/artist-subscriptions/subscription-overview.service.ts` | Iznos, naredni datum, pokušaji, suspenzija i posljednjih 20 računa vlasnika |
+| `src/modules/portfolio-projects/portfolio-payment-context.service.ts` | Objavljivanje feature zastavice i konteksta prve/zaostale Premium uplate |
+| `src/mail/resend-mail.service.ts` | Potvrda ili neuspjeh Premium uplate, uz postojeći test-recipient režim |
+| `scripts/billing-renewals.ts` | Jednokratna konzolna komanda iz istog backend projekta, bez pokretanja HTTP servera |
+| `../../scripts/run-billing-test-job.cjs` | Lokalni sandbox runner; čita postojeći privatni env, čuva privatne rezultate i podržava read-only `--check` |
+| `../../scripts/install-billing-test-task.ps1` | Windows Task Scheduler, dnevno 18:30; zahtijeva dostupnu korisničku sesiju i uključen računar |
+| `../../.github/workflows/premium-billing-test.yml` | Pripremljen cloud raspored 18:30 Europe/Podgorica; ne radi bez posebnih Secrets i varijable za uključivanje |
+| `prisma/schema.prisma` | Proširenje ArtistSubscription; SubscriptionInvoice i SubscriptionPaymentAttempt |
+| `prisma/migrations/20261202120000_premium_recurring/migration.sql` | Tačan SQL za zasebno odobrenje |
+| `../web/components/payment-workspace.tsx` | Saglasnost, Payment.js, jedna priprema računa, povratak i ograničena provjera statusa |
+| `../web/components/payment-purchase-loader.tsx` | Ponovno učitavanje istog pokušaja nakon autentifikacije kartice |
+| `../web/app/pretplata/placanje/page.tsx` | Premium URL sa narudzbina=attemptId |
+| `../web/app/api/artist/subscription/billing/[...path]/route.ts` | BFF: HttpOnly sesija, ograničeno tijelo, provjera porijekla izmjena |
+| `../web/lib/allsecure-payment-proxy.ts` | Zajednički bankarski proxy; returnOrigin izvodi server |
+| `../web/components/artist-subscription-panel.tsx` | Prikaz pokušaja, obnove, promjene iznosa i istorije |
+| `../web/lib/payment-context.ts`, `../web/lib/subscription-overview.ts` | Frontend tipovi odgovora |
+| `.env.example`, `src/config/env.ts`, `package.json` | Zastavice i komande |
+
+## API tok
+
+1. `POST /artist-subscriptions/billing/intents`: `{ amountCents, operationKey, consent: true }`. Vlasnik je iz sesije. Kreira račun i pokušaj `CREATED`; isti operationKey ne duplira račun.
+2. `POST /payments/allsecure/premium/attempts/:id/debit`: `{ transactionToken, returnOrigin? }`. BFF izvodi returnOrigin. Server zaključava vlasnika, upisuje `SUBMITTED`, zatim šalje INITIAL van DB transakcije.
+3. 3DS povratak: `/pretplata/placanje?proizvod=premium&narudzbina=:attemptId`. Povratak browsera sam po sebi ne aktivira Premium.
+4. `GET /artist-subscriptions/billing/attempts/:id[/checkout-context]`: privatni status. Nerazriješena transakcija provjerava se potpisanim Status API-jem, najviše jednom na 30 sekundi po pokušaju. Browser automatski provjerava najviše dva minuta; zatim ostaje ručno dugme.
+5. Potpisani webhook `POST /payments/allsecure/webhook` ili provjereni Status API zaključava vlasnika i potvrđuje iznos, valutu, tip i identitet transakcije. Tek nakon toga period postaje plaćen. Ponovljena potvrda ne produžava period niti resetuje kvotu.
+6. `POST /artist-subscriptions/billing/amount`: `{ amountCents }`. Čuva se iznos za naredni račun.
+7. Postojeći `/artist-subscriptions/cancel` i `/reactivate` rade i za sopstveni AllSecure raspored. ArtBoard upravlja rasporedom; ne kreira se paralelni AllSecure scheduler.
+
+## Tabele i zaštita od duple naplate
+
+`ArtistSubscription` ostaje veza sa nalogom. Nova polja su monthlyAmountCents, pendingAmountCents, renewalAnchorDay, nextBillingDate, registeredTransactionId, recurringConsentAt/version, graceUntil i suspendedAt. Registered reference ostaje samo na serveru.
+
+`SubscriptionInvoice`: jedan mjesečni račun, iznos/valuta, period, dospijeće, broj automatskih pokušaja, naredni datum i stanje. `PAID` je potvrđeno plaćanje; `OPEN` čeka pokušaj; `ACTION_REQUIRED` i `EXHAUSTED` traže korisnika.
+
+`SubscriptionPaymentAttempt`: jedan bankarski merchantTransactionId, vrsta INITIAL/RECURRING, operationKey, lokalni datum pokušaja, gateway UUID, status i kod greške. Ne čuva token kartice.
+
+Zajednički PostgreSQL advisory lock po vlasniku koriste naplata, otkazivanje i kvote. SQL dodatno ograničava broj pokušaja na 0–3, jedan automatski pokušaj po računu/danu i jedan nerazriješen pokušaj po računu. Mrežni pozivi ne drže DB transakciju otvorenom. Nerazriješen pokušaj poslije pada procesa ide na provjeru statusa, nikada na ponovno slanje istog DEBIT-a.
+
+Mail se šalje nakon DB potvrde. Račun čuva notificationKey, notificationClaimedAt i notificationSentKey; ponovno slanje koristi isti Resend idempotency key. Neuspjeh maila ne vraća uplatu i ne pokreće novu naplatu. Worker ponovo pokušava nedostavljene poruke. Resend idempotency nije zamjena za trajnu evidenciju; dug prekid sa nepoznatim ishodom maila može zahtijevati operativni pregled.
+
+## Migracija i aktivacija
+
+Korisnik je 2. decembra odobrio tačan SQL migracije `20261202120000_premium_recurring`. Primijenjena je samo ta migracija, nakon provjere da nema drugih pending/failed migracija. Checksum primijenjenog SQL-a je `deb80959b75df31187682d874718fa7a544a98f9c3331ef43b2e23dd282fea66`. Sve prethodne vrijednosti tri postojeće pretplate ostale su nepromijenjene; njihove privatne kopije su u ignorisanom `.backups/recurring-20261202/` folderu. Nema brisanja ili automatskog pretvaranja mock članstava u bankarske pretplate.
+
+Post-migration provjera potvrđuje da postoje `SubscriptionInvoice`, `SubscriptionPaymentAttempt` i nova opciona polja. Read-only provjera lokalnog runnera potvrđuje termin 18:30 i uspješan pristup zajedničkoj testnoj bazi, bez naplate i slanja maila.
+
+Podešavanja:
+
+1. Migracija je već primijenjena. Pri narednom deployu provjeriti migration status; ne ponavljati SQL ručno.
+2. API: `APP_ENV=staging`, postojeći AllSecure sandbox kredencijali i `ALLSECURE_SANDBOX_ENABLED=true`. Premium se uključuje istim eksplicitnim sandbox switchom kada `PREMIUM_RECURRING_ENABLED` nije postavljen; `PREMIUM_RECURRING_ENABLED=false` ga izričito isključuje. API/local: `BILLING_WORKER_ENABLED=false`.
+3. Samo namjenski worker: ista testna baza i AllSecure/Resend konfiguracija, `BILLING_WORKER_ENABLED=true`. Privatne kredencijale postaviti direktno u Variables; ne slati ih kroz chat i ne upisivati u git.
+4. Vercel nema novu tajnu ni novu Premium zastavicu. Koristi API katalog i postojeći javni Payment.js integration key.
+5. Build: `npm run build --workspace @artboard/api`.
+6. Jedno pokretanje worker procesa: `npm run billing:renewals --workspace @artboard/api`. Proces se završi nakon obrade; nije drugi HTTP backend.
+7. Lokalni Windows task `ArtBoard-Premium-Billing-Test-1830` je instaliran. Sljedeće pokretanje nakon instalacije je 3. decembra 2026. u 18:30; današnji termin je prošao prije instalacije. Task zahtijeva uključen računar i dostupnu Windows sesiju. `StartWhenAvailable` omogućava naknadno pokretanje propuštenog termina; ne podiže računar iz sleep stanja.
+8. Ručno provjeriti testnu INITIAL uplatu i narednu RECURRING transakciju uz AllSecure testni konektor. Automatski testovi koriste sintetičke odgovore; podrška konkretnog trgovca za registraciju kartice, promjenu mjesečnog iznosa i recurring mora se potvrditi sandbox uplatom.
+
+Stvarni `APP_ENV=production` ostaje blokiran postojećom sandbox zaštitom. Ovo ne uključuje live bankarsku naplatu.
+
+### Lokalni job i kontrola
+
+```powershell
+# Poslije izmjena backend koda prvo osvježiti dist.
+npm run build --workspace @artboard/api
+
+# Read-only provjera. Ne šalje DEBIT niti mail.
+node scripts/run-billing-test-job.cjs --check
+
+# Stvarno pokretanje sandbox obrade dospjelih bankarskih pretplata.
+node scripts/run-billing-test-job.cjs
+
+# Pregled rasporeda i rezultata; privatni dnevnik nije u gitu.
+Get-ScheduledTaskInfo -TaskName ArtBoard-Premium-Billing-Test-1830
+Get-Content .data/billing-test-job/last-run.json
+
+# Isključivanje lokalnog schedulera prije prelaska na cloud/VPS.
+Disable-ScheduledTask -TaskName ArtBoard-Premium-Billing-Test-1830
+```
+
+Runner koristi `C:\Users\<korisnik>\.artboard-secrets\allsecure.env`, ili eksplicitni `--env-file`. Ne prepisuje privatni env i ne prenosi njegove vrijednosti drugom hosting servisu. CLI podržava i `BILLING_CHECK_ONLY=true` za operativnu provjeru.
+
+### Cloud konfiguracija je pripremljena, nije aktivirana
+
+Workflow `Premium billing (AllSecure sandbox)` koristi `cron: '30 18 * * *'` i `timezone: Europe/Podgorica`. Pokreće istu backend konzolnu komandu, bez HTTP servera. `workflow_dispatch` po defaultu radi read-only provjeru. `concurrency` ne prekida već poslatu obradu, a SQL zaštite sprečavaju duple naplate.
+
+Za aktivaciju su potrebni repo Secrets: `BILLING_DATABASE_URL`, `BILLING_ALLSECURE_API_USERNAME`, `BILLING_ALLSECURE_API_PASSWORD`, `BILLING_ALLSECURE_API_KEY`, `BILLING_ALLSECURE_SHARED_SECRET`, `BILLING_RESEND_API_KEY`, `BILLING_RESEND_FROM_EMAIL`, `BILLING_EMAIL_TEST_RECIPIENT`, te repo varijabla `PREMIUM_BILLING_TEST_ENABLED=true`. Workflowu nijesu potrebni pravi R2 ključevi niti tajna autentifikacije javnog API-ja.
+
+Automatska provjera je odbila upload privatnih kredencijala u GitHub Secrets bez posebnog odobrenja za tu destinaciju. Ključevi nijesu poslati, a varijabla za aktivaciju nije uključena. Dok se to zasebno ne odobri, aktivan je samo lokalni task. Pri prelasku na cloud isključiti lokalni task da ostane jedan scheduler.
+
+GitHub podržava [IANA vremensku zonu u rasporedu](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule), ali pokretanje može kasniti; za garantovan operativni nadzor kasnije koristiti VPS systemd timer sa `OnCalendar=*-*-* 18:30:00 Europe/Podgorica` i `Persistent=true`. Tačnost trenutka naplate ne oslanja se na pretpostavku da cloud job počinje baš u sekundu.
+
+## Testovi i granice
+
+Provjera 2. decembra 2026: **28/28 Premium API testova**, ponovljeno sa terminom 18:30; **49/49 regresionih API testova**, **24/24 checkout browser provjera**, **6/6 browser provjera upravljanja pretplatom**. API i web TypeScript prolaze; API build i optimizovani Next checkout build prolaze. Stvarni INITIAL/RECURRING sandbox test još nije izvršen. Izolovani testovi ne šalju zahtjeve banci, mail servisu ili R2-u.
+
+- `test/premium-billing.api.test.cjs`: realni Nest, provjera sesije, potpis webhooka, PostgreSQL zaključavanje i tačne DB izmjene. Pokriva paralelne workere, HTTP pokušaje, ponovljene webhookove, timeout/status, retry/suspenziju, ručnu obnovu, kvote, cijene, DST, otkazivanje u toku i DI modula.
+- `test/allsecure-checkout.api.test.cjs`: regresija jednokratnih portfolio/CV/Generator plaćanja.
+- `../web/test/allsecure-checkout.browser.cjs`: stvarni Next BFF, sintetički Payment.js, povratak/reload, saglasnost, status i responsive prikaz. Screenshotovi i rezultati su u `.tmp/allsecure-browser/`.
+- `../web/test/premium-subscription.browser.cjs`: promjena narednog iznosa, otkazivanje, nastavak bez ponovne naplate, istorija, suspenzija i nerazriješena transakcija. Screenshotovi i rezultati su u `.tmp/premium-subscription-browser/`.
+
+Test sa 105 dospjelih pretplata provjerava da worker obrađuje i narednu stranicu nakon prvih 100 zapisa. Paralelni webhookovi ne dupliraju ni uplatu ni mail: rezervacija maila ponovo provjerava već dostavljeni ključ u samom atomskom upisu.
+
+Za ponavljanje koristiti **isključivo** namjensku lokalnu PostgreSQL bazu `artboard_recurring_test` na `127.0.0.1`, nikada Railway URL. Postaviti ARTBOARD_BILLING_TEST_DATABASE_URL privatno u terminalu, zatim iz korijena projekta:
+
+```powershell
+node apps/api/test/setup-premium-billing-db.cjs
+node --test apps/api/test/premium-billing.api.test.cjs
+$env:ARTBOARD_CHECKOUT_BUILD = '1'
+node apps/web/test/allsecure-checkout.browser.cjs
+node apps/web/test/premium-subscription.browser.cjs
+```
+
+Setup gradi prethodnu šemu iz lokalnog schema fajla i primjenjuje tačan SQL nove migracije u praznoj testnoj bazi. Ne briše i ne resetuje postojeće tabele. Testovi koriste izmišljene naloge, lažni bankarski transport i lažni mail.
+
+Preostale operativne granice: ručna provjera nerazriješenih bankarskih transakcija; refund/chargeback obrada i automatsko upravljanje isteklom registrovanom karticom nijesu dio ove podfaze. Worker koristi paginaciju po 100 zapisa i obrađuje naredne stranice u istom pokretanju; bankarske pozive šalje redom. Prije većeg obima treba dodati monitoring trajanja i upozorenja za nerazriješene transakcije. Za aktivnu karticu se ne prikazuje izmišljeni brand/last4. Promjena kartice trenutno ide kroz eksplicitnu obnovu suspendovanog članstva.

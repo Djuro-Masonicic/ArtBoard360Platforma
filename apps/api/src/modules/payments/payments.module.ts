@@ -1,3 +1,6 @@
+import { BillingClock, PremiumBillingService } from "./premium-billing.service";
+import { PremiumBillingController } from "./premium-billing.controller";
+import { MailModule } from "../../mail/mail.module";
 import { Module } from "@nestjs/common";
 import { AllSecureGatewayService } from "./allsecure-gateway.service";
 import { AllSecureWebhookGuard } from "./allsecure-webhook.guard";
@@ -9,9 +12,11 @@ import { AllSecureCheckoutController } from "./allsecure-checkout.controller";
 import { GuestProcessingGuard } from "../portfolio-projects/portfolio-commerce.controller";
 import { AllSecureAuditService } from "./allsecure-audit.service";
 import { AllSecureAuditMiddleware } from "./allsecure-audit.middleware";
+import { AuthModule } from "../auth/auth.module";
 @Module({
-  controllers: [AllSecureWebhookController, AllSecureCheckoutController],
+  controllers: [PremiumBillingController, AllSecureWebhookController, AllSecureCheckoutController],
   providers: [
+    BillingClock, PremiumBillingService,
     AllSecureGatewayService,
     AllSecureWebhookGuard,
     AllSecureWebhookService,
@@ -20,7 +25,7 @@ import { AllSecureAuditMiddleware } from "./allsecure-audit.middleware";
     AllSecureAuditMiddleware,
     GuestProcessingGuard
   ],
-  exports: [AllSecureGatewayService],
-  imports: [PortfolioProjectsModule]
+  exports: [AllSecureGatewayService, PremiumBillingService],
+  imports: [PortfolioProjectsModule, AuthModule, MailModule]
 })
 export class PaymentsModule {}

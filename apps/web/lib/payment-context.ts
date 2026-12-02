@@ -2,13 +2,13 @@ export type PaymentContext = {
   product: "premium" | "portfolio" | "generator";
   variant: "PREMIUM" | "PORTFOLIO_FREE" | "PORTFOLIO_GUEST" | "PORTFOLIO_PREMIUM" | "GENERATOR_FREE" | "GENERATOR_PREMIUM";
   amountCents: number; checkoutAvailable: boolean; status: string;
-  catalog: { currency: string; guestExportCents: number; extraExportCents: number; premiumAmountsCents: number[]; generatorPackCents: number; generatorPackSize: number; generatorAvailable: boolean; checkoutAvailable: boolean; mockPaymentsEnabled?: boolean; allsecureSandboxEnabled?: boolean };
+  catalog: { currency: string; guestExportCents: number; extraExportCents: number; premiumAmountsCents: number[]; generatorPackCents: number; generatorPackSize: number; generatorAvailable: boolean; checkoutAvailable: boolean; mockPaymentsEnabled?: boolean; allsecureSandboxEnabled?: boolean; premiumRecurringEnabled?: boolean };
   account: { name: string; email: string } | null;
   quota: { plan: "FREE" | "PREMIUM"; used: number; limit: number; remaining: number; reserved: number; periodEnd: string | null } | null;
   portfolio: { id: string | null; title: string; style: string; format: string; language: string; pageCount: number } | null;
   purchase: { id: string; status: string; allsecureStarted?: boolean } | null;
   paymentMethod: { brand: string; last4: string } | null;
-  buyerEmail?: string;
+  buyerEmail?: string; amountLocked?: boolean; billingRecovery?: boolean;
 };
 export const formatPaymentAmount = (cents: number) => new Intl.NumberFormat("sr-Latn-ME", { minimumFractionDigits: cents % 100 ? 2 : 0, maximumFractionDigits: 2 }).format(cents / 100) + " €";
 export function amountToPercent(amount: number) { return amount === 8.9 ? 0 : 20 + (amount - 10) * 4; }

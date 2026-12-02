@@ -2,15 +2,19 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  NotFoundException,
   ServiceUnavailableException,
 } from "@nestjs/common";
 import { createHash } from "node:crypto";
+import type { Prisma } from "@prisma/client";
 
 import { env } from "../../config/env";
 import { PrismaService } from "../../prisma/prisma.service";
 import { PortfolioCommerceService } from "../portfolio-projects/portfolio-commerce.service";
 import { AllSecureGatewayService } from "./allsecure-gateway.service";
 import { AllSecureAuditService } from "./allsecure-audit.service";
+
+type CheckoutAccess = { deliverySecret: string } | { owner: string };
 
 @Injectable()
 export class AllSecureCheckoutService {
@@ -28,26 +32,39 @@ export class AllSecureCheckoutService {
     returnOrigin?: string,
   ) {
     return this.audit.run(async () => {
-      try { return await this.startAuthorized(purchaseId, deliverySecret, transactionToken, returnOrigin); }
+      try { return await this.startAuthorized(purchaseId, { deliverySecret }, transactionToken, returnOrigin); }
       catch (error) { await this.audit.failure("CHECKOUT", error); throw error; }
     });
   }
 
-  private async startAuthorized(purchaseId: string, deliverySecret: string, transactionToken: string, returnOrigin?: string) {
+  async startGenerator(purchaseId: string, owner: string, transactionToken: string, returnOrigin?: string) {
+    return this.audit.run(async () => {
+      try { return await this.startAuthorized(purchaseId, { owner }, transactionToken, returnOrigin); }
+      catch (error) { await this.audit.failure("CHECKOUT", error); throw error; }
+    });
+  }
+
+  private async authorize(purchaseId: string, access: CheckoutAccess, reader: Prisma.TransactionClient = this.prisma) {
+    if ("deliverySecret" in access) return this.commerce.authorizeCheckout(purchaseId, access.deliverySecret, reader);
+    const purchase = await reader.portfolioPurchase.findFirst({ where: {
+      id: purchaseId, artistAccountId: access.owner, product: "GENERATOR_PACK", artistAccount: { isActive: true },
+    } });
+    if (!purchase) throw new NotFoundException("Narudžbina nije pronađena.");
+    return purchase;
+  }
+
+  private async startAuthorized(purchaseId: string, access: CheckoutAccess, transactionToken: string, returnOrigin?: string) {
     this.gateway.assertConfigured();
 
     const callbackUrl = this.getCallbackUrl();
 
     const returnUrl = this.getReturnUrl(returnOrigin);
 
-    returnUrl.searchParams.set("proizvod", "portfolio");
+    returnUrl.searchParams.set("proizvod", "owner" in access ? "generator" : "portfolio");
     returnUrl.searchParams.set("narudzbina", purchaseId);
 
-    // Provjera pristupa postojećom tajnom narudžbine.
-    await this.commerce.checkoutSnapshot(
-      purchaseId,
-      deliverySecret,
-    );
+    // Portfolio uses its delivery capability; Generator uses the verified owner.
+    await this.authorize(purchaseId, access);
 
     const purchase = await this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`
@@ -57,11 +74,13 @@ export class AllSecureCheckoutService {
         FOR UPDATE
       `;
 
-      const row = await this.commerce.authorizeCheckout(purchaseId, deliverySecret, tx);
+      const row = await this.authorize(purchaseId, access, tx);
+      const generator = "owner" in access;
 
       if (
         row.status !== "PENDING" ||
-        !["PORTFOLIO", "CV"].includes(row.product) ||
+        !(generator ? row.product === "GENERATOR_PACK" : ["PORTFOLIO", "CV"].includes(row.product)) ||
+        (generator && (row.amountCents !== 490 || (row.snapshot as Record<string, unknown>)?.credits !== 10)) ||
         ![null, "allsecure-pending"].includes(row.provider) ||
         row.providerPaymentRef !== null ||
         row.currency !== "EUR" ||
@@ -137,7 +156,9 @@ export class AllSecureCheckoutService {
       transactionIndicator: "SINGLE",
       withRegister: false,
       description:
-        purchase.product === "CV"
+        purchase.product === "GENERATOR_PACK"
+          ? "ArtBoard Generator - 10 objava"
+          : purchase.product === "CV"
           ? "ArtBoard CV"
           : "ArtBoard portfolio",
       ...(purchase.buyerEmail

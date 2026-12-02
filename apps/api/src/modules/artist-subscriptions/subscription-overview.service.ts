@@ -2,7 +2,7 @@ import { Injectable, NotFoundException } from "@nestjs/common";
 import { PrismaService } from "../../prisma/prisma.service";
 import { PortfolioCommerceService } from "../portfolio-projects/portfolio-commerce.service";
 import { portfolioPrices, premiumMonthlyAmounts } from "../portfolio-projects/portfolio-prices";
-import { canManageLocalSubscription, hasPremiumAccess, subscriptionState, subscriptionQuotaWindow } from "./subscription-access";
+import { isManagedRecurring, canManageLocalSubscription, hasPremiumAccess, subscriptionState, subscriptionQuotaWindow } from "./subscription-access";
 import { qrEntitlement } from "../qr-cards/qr-card.access";
 import { promotionUsage } from "../promotions/promotion.access";
 @Injectable()
@@ -14,6 +14,12 @@ export class SubscriptionOverviewService {
     const account = await tx.artistAccount.findUnique({ where: { id: owner }, include: { subscription: true } });
     if (!account?.isActive) throw new NotFoundException("Nalog nije pronađen.");
     const s = account.subscription, state = subscriptionState(s, now), premium = hasPremiumAccess(s, now), quota = await this.commerce.entitlement(owner, tx, now);
+    const bank = isManagedRecurring(s);
+    const invoices = s ? await tx.subscriptionInvoice.findMany({ where: { subscriptionId: s.id }, orderBy: { createdAt: "desc" }, take: 20,
+      select: { id: true, periodStart: true, periodEnd: true, amountCents: true, currency: true, status: true, automaticAttempts: true, nextAttemptDate: true, paidAt: true,
+        attempts: { orderBy: { createdAt: "desc" }, take: 1, select: { id: true, status: true, settledAt: true, submittedAt: true } } } }) : [];
+    const unpaid = invoices.find(i => ["OPEN", "ACTION_REQUIRED", "EXHAUSTED"].includes(i.status));
+    const failed = unpaid?.attempts.find(a => a.status === "FAILED");
     const local = canManageLocalSubscription(s);
     const window = subscriptionQuotaWindow(s, now);
     const qr = await qrEntitlement(tx, owner, s);
@@ -23,18 +29,23 @@ export class SubscriptionOverviewService {
       state, effectivePlan: premium ? "PREMIUM" : "FREE", revision: s?.updatedAt.toISOString() ?? null,
       account: { createdAt: account.createdAt, email: account.email },
       billing: { subscriptionId: s?.id ?? null, provider: s?.provider ?? null, cancelAtPeriodEnd: s?.cancelAtPeriodEnd ?? false,
-        activatedAt: null, periodStart: window?.start ?? s?.currentPeriodStart ?? null, periodEnd: window?.end ?? s?.currentPeriodEnd ?? null,
-        accessUntil: premium ? s?.currentPeriodEnd : null, lastPremiumStart: state === "EXPIRED" && s?.plan === "PLATINUM" ? s.currentPeriodStart : null,
+        activatedAt: s?.currentPeriodStart ?? null, periodStart: window?.start ?? s?.currentPeriodStart ?? null, periodEnd: window?.end ?? s?.currentPeriodEnd ?? null,
+        accessUntil: premium ? (s?.graceUntil && s.graceUntil > now ? s.graceUntil : s?.currentPeriodEnd) : null, lastPremiumStart: state === "EXPIRED" && s?.plan === "PLATINUM" ? s.currentPeriodStart : null,
         lastPremiumEnd: state === "EXPIRED" ? s?.currentPeriodEnd ?? null : null,
-        monthlyAmountCents: null, pendingAmountCents: null, pendingAmountEffectiveAt: null,
-        paymentMethod: null, lastFailedAt: null, failedAmountCents: null, nextRetryAt: null },
+        monthlyAmountCents: s?.monthlyAmountCents ?? null, pendingAmountCents: s?.pendingAmountCents ?? null, pendingAmountEffectiveAt: s?.pendingAmountCents ? s.nextBillingDate : null,
+        paymentMethod: null, lastFailedAt: failed?.settledAt ?? null, failedAmountCents: failed ? unpaid?.amountCents ?? null : null,
+        nextRetryAt: unpaid?.nextAttemptDate ?? null, attempts: unpaid?.automaticAttempts ?? 0, maxAttempts: 3,
+        suspendedAt: s?.suspendedAt ?? null, graceUntil: s?.graceUntil ?? null, nextBillingDate: s?.nextBillingDate ?? null,
+        unresolvedAttemptId: unpaid?.attempts.find(a => ["SUBMITTED", "PENDING", "UNKNOWN"].includes(a.status))?.id ?? null,
+        invoices: invoices.map(({ attempts, ...i }) => i) },
       usage: { portfolio: { known: true, limit: quota.limit, used: quota.used, reserved: quota.reserved, remaining: quota.remaining, periodEnd: quota.periodEnd },
         instagram, qr: { known: true, available: qr.available } },
-      capabilities: { canCancel: premium && state !== "CANCELED_PENDING_EXPIRY" && local,
-        canReactivate: premium && state === "CANCELED_PENDING_EXPIRY" && local,
-        canChangeAmount: false, canUpdatePaymentMethod: false, providerConnected: false, generatorConnected: Boolean(generatorReady) },
+      capabilities: { canCancel: bank ? !s?.cancelAtPeriodEnd : premium && state !== "CANCELED_PENDING_EXPIRY" && local,
+        canReactivate: premium && state === "CANCELED_PENDING_EXPIRY" && (local || bank && s?.status === "ACTIVE"),
+        canChangeAmount: bank && premium && s?.status === "ACTIVE", canUpdatePaymentMethod: bank && state === "SUSPENDED", providerConnected: bank, generatorConnected: Boolean(generatorReady) },
       prices: { premiumMinimumCents: premiumMonthlyAmounts[0], extraExportCents: portfolioPrices.extraExportCents, instagramPackCents: 490, currency: "EUR" },
-      limitations: ["Promjena iznosa i kartice biće dostupna kada se aktivira kartično plaćanje.", "Podaci o iznosu članstva i načinu plaćanja trenutno nijesu dostupni.", ...(!generatorReady?["Instagram potrošnja trenutno nije dostupna."]:[])],
+      limitations: bank ? ["Kartica je registrovana kod AllSecure; broj kartice i CVV se ne cuvaju u ArtBoardu.", ...(!generatorReady ? ["Instagram potrosnja trenutno nije dostupna."] : [])]
+        : ["Promjena iznosa i kartice dostupna je za AllSecure pretplate.", ...(!generatorReady ? ["Instagram potrosnja trenutno nije dostupna."] : [])],
     };
     }, { isolationLevel: "RepeatableRead" });
   }

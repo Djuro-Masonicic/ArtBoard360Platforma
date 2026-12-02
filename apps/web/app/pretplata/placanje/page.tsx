@@ -22,8 +22,8 @@ export default async function Page({
   const valid = (value: unknown) =>
     typeof value === "string" && /^[a-f0-9-]{36}$/i.test(value);
   if (purchase) {
-    if (!valid(purchase) || product !== "portfolio") notFound();
-    return <PaymentPurchaseLoader id={purchase as string} />;
+    if (!valid(purchase)) notFound();
+    return <PaymentPurchaseLoader id={purchase as string} product={product as "premium" | "portfolio" | "generator"} />;
   }
   if (id && !valid(id)) notFound();
   try {

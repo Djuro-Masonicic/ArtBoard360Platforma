@@ -20,6 +20,23 @@ export class PortfolioPurchaseMailService {
         throw new Error("Invalid mail site origin");
       }
 
+      const generator = await this.prisma.portfolioPurchase.findFirst({ where: {
+        id: purchaseId, product: "GENERATOR_PACK", status: "PAID", paidAt: { not: null },
+        artistAccount: { isActive: true }, promotionCredits: { isNot: null },
+      } });
+      if (generator) {
+        if (!generator.buyerEmail) return;
+        const url = new URL("/pretplata/placanje", base);
+        url.searchParams.set("proizvod", "generator");
+        url.searchParams.set("narudzbina", purchaseId);
+        await this.mail.sendGeneratorPurchaseConfirmation({
+          purchaseId, email: generator.buyerEmail, amountCents: generator.amountCents,
+          currency: generator.currency, paidAt: generator.paidAt!, orderUrl: url.toString(),
+          testPayment: generator.provider === "mock" || (generator.provider === "allsecure" && env.allsecureSandboxEnabled),
+        });
+        return;
+      }
+
       const delivery = await this.prisma.$transaction(async tx => {
         // Serialize issuing a mail grant with administrator revocation.
         await tx.$queryRaw`SELECT id FROM "PortfolioPurchase" WHERE id = ${purchaseId}::uuid FOR UPDATE`;

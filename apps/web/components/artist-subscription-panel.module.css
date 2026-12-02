@@ -80,3 +80,12 @@
 @media (max-width: 1279px) { .frame { padding-top: 75px; } }
 @media (max-width: 800px) { .grid { grid-template-columns: minmax(0,1fr); gap: 18px; } .actions { position: static; } .details { grid-template-columns: minmax(0,1fr); } }
 @media (prefers-reduced-motion: reduce) { .gradient, .gradientFrame, .premiumFrame { animation: none; } }
+
+/* Billing additions reuse the existing panel rhythm. */
+.actionStack label { display: flex; flex-direction: column; gap: 10px; font: inherit; }
+.actionStack select { min-height: 44px; width: 100%; border: 1px solid #e3e6ee; border-radius: 14px; padding: 0 14px; font: inherit; background: #f7f7f9; color: #111318; }
+.history { margin-top: clamp(18px,2.4vw,28px); }
+.history h2 { margin: 0 0 20px; font-size: 22px; }
+.historyList { display: flex; flex-direction: column; gap: 12px; }
+.historyRow { display: flex; flex-wrap: wrap; gap: 8px 20px; justify-content: space-between; border-top: 1px solid #ececf1; padding-top: 12px; font-size: 14px; }
+.historyRow span:last-child { color: #6b7080; }

@@ -71,6 +71,14 @@ export class ResendMailService {
   private readonly fallbackAdminEmail = "djuromasonicic12345@gmail.com";
   private readonly client = env.resendApiKey ? new Resend(env.resendApiKey) : null;
 
+  async sendSubscriptionBillingNotice(data: { email: string; invoiceId: string; amountCents: number; paid: boolean; suspended: boolean; attempts: number; nextRetryDate: string | null; idempotencyKey: string }) {
+    const url = new URL("/pretplata", env.siteBaseUrl).toString();
+    const price = (data.amountCents / 100).toFixed(2) + " EUR";
+    const message = data.paid ? `Premium uplata ${price} je potvrdjena.` : data.suspended ? "Premium je suspendovan. Mozes ga obnoviti novom uplatom." : `Premium uplata nije uspjela. Pokusaj ${data.attempts} od 3.${data.nextRetryDate ? ` Sljedeci pokusaj: ${data.nextRetryDate} u 18:30.` : " Potrebna je rucna provjera ili nova kartica."}`;
+    return this.sendWithLogging({ mailType: "Premium billing notice", recipients: [data.email], subject: data.paid ? "ArtBoard - Premium uplata potvrdjena" : "ArtBoard - Premium naplata", sensitive: true,
+      text: `${message}\nRacun: ${data.invoiceId}\nPretplata: ${url}`, html: `<p>${escapeHtml(message)}</p><p>Racun: ${data.invoiceId}</p><p><a href="${escapeHtml(url)}">Upravljaj pretplatom</a></p>`, idempotencyKey: data.idempotencyKey });
+  }
+
   private assertConfigured() {
     if (!this.client || !env.resendFromEmail) {
       throw new InternalServerErrorException(
@@ -92,6 +100,21 @@ export class ResendMailService {
         this.fallbackAdminEmail,
       ]),
     );
+  }
+
+  async sendGeneratorPurchaseConfirmation(data: {
+    purchaseId: string; email: string; amountCents: number; currency: string;
+    paidAt: Date; orderUrl: string; testPayment: boolean;
+  }) {
+    const amount = new Intl.NumberFormat("sr-Latn-ME", { style: "currency", currency: data.currency }).format(data.amountCents / 100);
+    const date = new Intl.DateTimeFormat("sr-Latn-ME", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Podgorica" }).format(data.paidAt);
+    const notice = data.testPayment ? "Ovo je potvrda testne uplate. Stvarni novac nije naplaćen." : "Plaćanje je uspješno potvrđeno.";
+    const text = `${notice}\n\nGenerator — dopuna 10 objava\nIznos: ${amount}\nNarudžbina: ${data.purchaseId}\nPotvrđeno: ${date}\n\nNa tvoj nalog dodato je 10 kupljenih kredita, bez roka isteka. Prvo se koristi uključena kvota, zatim kupljeni krediti.\nPregled kupovine (potrebna je prijava na tvoj nalog):\n${data.orderUrl}\n\nOva poruka je potvrda kupovine, nije fiskalni račun.\nPodrška: info@artstudio360.me`;
+    const html = `<div style="font-family:Arial,sans-serif;line-height:1.6;color:#111318;max-width:560px;margin:auto;padding:28px"><h1>ArtBoard — potvrda dopune</h1><p>${escapeHtml(notice)}</p><p><strong>Generator — 10 objava</strong> · ${escapeHtml(amount)}</p><p>Narudžbina: ${escapeHtml(data.purchaseId)}<br>Potvrđeno: ${escapeHtml(date)}</p><p>Na tvoj nalog dodato je 10 kupljenih kredita, bez roka isteka. Prvo se koristi uključena kvota, zatim kupljeni krediti.</p><p><a href="${escapeHtml(data.orderUrl)}">Pregled kupovine</a> — potrebna je prijava na tvoj nalog.</p><p>Ova poruka je potvrda kupovine, nije fiskalni račun.</p><p>Podrška: info@artstudio360.me</p></div>`;
+    const response = await this.sendWithLogging({ mailType: "generator purchase confirmation", recipients: [data.email],
+      subject: `${data.testPayment ? "[TEST] " : ""}ArtBoard — potvrda dopune Generatora`, text, html,
+      idempotencyKey: `generator-purchase-confirmation/${data.purchaseId}`, sensitive: true });
+    if (!response.data?.id) throw new InternalServerErrorException("Mail was not accepted.");
   }
 
   async sendPortfolioPurchaseConfirmation(data: {

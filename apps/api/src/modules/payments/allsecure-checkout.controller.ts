@@ -7,12 +7,14 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
+  Req,
   UseGuards,
 } from "@nestjs/common";
 import { IsOptional, IsString, Matches, MaxLength } from "class-validator";
 
 import { GuestProcessingGuard } from "../portfolio-projects/portfolio-commerce.controller";
 import { AllSecureCheckoutService } from "./allsecure-checkout.service";
+import { ArtistAuthGuard, type ArtistRequest } from "../auth/artist-auth.guard";
 
 class AllSecureCheckoutDto {
   @IsString()
@@ -47,5 +49,17 @@ export class AllSecureCheckoutController {
       dto.transactionToken,
       dto.returnOrigin,
     );
+  }
+
+  @Post("generator/purchases/:id/debit")
+  @HttpCode(200)
+  @Header("Cache-Control", "no-store")
+  @UseGuards(ArtistAuthGuard, GuestProcessingGuard)
+  startGenerator(
+    @Param("id", ParseUUIDPipe) purchaseId: string,
+    @Req() request: ArtistRequest,
+    @Body() dto: AllSecureCheckoutDto,
+  ) {
+    return this.checkout.startGenerator(purchaseId, request.artistUser!.id, dto.transactionToken, dto.returnOrigin);
   }
 }

@@ -14,6 +14,7 @@ async function proxy(
     (path === "draft" && method === "PUT") ||
     (path === "generations" && method === "POST") ||
     (path === "purchases" && method === "POST") ||
+    (new RegExp(`^purchases/${uuid}$`, "i").test(path) && method === "GET") ||
     (new RegExp(
       `^generations/${uuid}(/download/(bundle|thumbnail|[0-9]|10))?$`,
       "i",

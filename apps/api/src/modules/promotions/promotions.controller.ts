@@ -19,6 +19,7 @@ export class PromotionsController{
   @Put('draft') @Header('Cache-Control','private, no-store') save(@Req()r:ArtistRequest,@Body()d:SavePromotionDto){return this.service.save(r.artistUser!.id,d);}
   @Post('generations') @Header('Cache-Control','private, no-store') generate(@Req()r:ArtistRequest,@Body()d:GeneratePromotionDto){return this.service.generate(r.artistUser!.id,d);}
   @Post('purchases') @Header('Cache-Control','private, no-store') purchase(@Req()r:ArtistRequest,@Body()d:PromotionPurchaseDto){return this.purchases.intent(r.artistUser!.id,d.operationKey);}
+  @Get('purchases/:id') @Header('Cache-Control','private, no-store') purchaseStatus(@Req()r:ArtistRequest,@Param('id',new ParseUUIDPipe({version:'4'}))id:string){return this.purchases.status(r.artistUser!.id,id);}
   @Get('generations/:id') @Header('Cache-Control','private, no-store') version(@Req()r:ArtistRequest,@Param('id',new ParseUUIDPipe({version:'4'}))id:string){return this.service.version(r.artistUser!.id,id);}
   @Get('generations/:id/download/:format') async download(@Req()r:ArtistRequest,@Param('id',new ParseUUIDPipe({version:'4'}))id:string,@Param('format')format:string,@Res()res:Response){
     if(!/^(bundle|thumbnail|[0-9]|10)$/.test(format))throw new BadRequestException();

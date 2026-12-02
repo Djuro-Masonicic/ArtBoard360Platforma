@@ -367,6 +367,17 @@ model ArtistSubscription {
 
   @@index([plan, status])
   @@index([requestedPlan, requestedAt])
+  monthlyAmountCents Int?
+  pendingAmountCents Int?
+  renewalAnchorDay Int?
+  nextBillingDate DateTime? @db.Date
+  registeredTransactionId String?
+  recurringConsentAt DateTime? @db.Timestamptz(3)
+  recurringConsentVersion String?
+  graceUntil DateTime? @db.Timestamptz(3)
+  suspendedAt DateTime? @db.Timestamptz(3)
+  invoices SubscriptionInvoice[]
+
 }
 
 model ArtistAccountSetupToken {
@@ -973,4 +984,47 @@ model PortfolioCollection {
   @@unique([id, portfolioId])
   @@unique([portfolioId, sourceCollectionId])
   @@index([portfolioId, orderIndex])
+}
+
+
+// Immutable price/period per invoice. Card data and Payment.js tokens are never stored.
+model SubscriptionInvoice {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  subscriptionId String @db.Uuid
+  periodStart DateTime @db.Timestamptz(3)
+  periodEnd DateTime @db.Timestamptz(3)
+  dueDate DateTime @db.Date
+  amountCents Int
+  currency String @default("EUR")
+  status String @default("OPEN")
+  automaticAttempts Int @default(0)
+  nextAttemptDate DateTime? @db.Date
+  paidAt DateTime? @db.Timestamptz(3)
+  notificationKey String?
+  notificationClaimedAt DateTime? @db.Timestamptz(3)
+  notificationSentKey String?
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  subscription ArtistSubscription @relation(fields: [subscriptionId], references: [id], onDelete: Restrict)
+  attempts SubscriptionPaymentAttempt[]
+  @@unique([subscriptionId, periodStart])
+  @@index([status, nextAttemptDate])
+}
+
+model SubscriptionPaymentAttempt {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  invoiceId String @db.Uuid
+  operationKey String @unique @db.Uuid
+  kind String
+  status String @default("CREATED")
+  gatewayTransactionId String? @unique
+  attemptDate DateTime @db.Date
+  submittedAt DateTime? @db.Timestamptz(3)
+  settledAt DateTime? @db.Timestamptz(3)
+  errorCode Int?
+  nextStatusCheckAt DateTime? @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  invoice SubscriptionInvoice @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  @@index([status, createdAt])
 }

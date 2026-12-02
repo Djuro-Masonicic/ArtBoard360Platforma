@@ -75,6 +75,27 @@ export class AllSecureGatewayService {
     }
   }
 
+  async status(merchantId: string): Promise<Record<string, unknown>> {
+    if (!/^[a-f0-9-]{36}$/i.test(merchantId)) throw new Error("Invalid merchant transaction id");
+    return this.audit.run(async () => {
+      const c = this.getConfig();
+      const requestUri = `/api/v3/status/${encodeURIComponent(c.apiKey)}/getByMerchantTransactionId/${merchantId}`;
+      const contentType = "application/json; charset=utf-8", date = new Date().toUTCString();
+      const endpoint = "/api/v3/status/[REDACTED]/getByMerchantTransactionId/" + merchantId;
+      await this.audit.record({ direction: "OUTBOUND", operation: "STATUS", stage: "REQUEST", method: "GET", endpoint });
+      try {
+        const r = await fetch(new URL(requestUri, c.origin), { method: "GET", redirect: "error", signal: AbortSignal.timeout(20000), headers: {
+          "Content-Type": contentType, Date: date, Authorization: `Basic ${Buffer.from(`${c.username}:${c.password}`).toString("base64")}`,
+          "X-Signature": createAllSecureSignature({ method: "GET", requestUri, body: "", contentType, date, sharedSecret: c.sharedSecret }),
+        } });
+        const data: unknown = await r.json();
+        await this.audit.record({ direction: "OUTBOUND", operation: "STATUS", stage: "RESPONSE", method: "GET", endpoint, httpStatus: r.status, responseData: this.audit.payload(data) });
+        if (!r.ok || !data || typeof data !== "object" || Array.isArray(data)) throw Error("Invalid status response");
+        return data as Record<string, unknown>;
+      } catch { throw new ServiceUnavailableException("Status transakcije jos nije pouzdano potvrdjen. Nova naplata nije poslata."); }
+    });
+  }
+
   private buildDebitRequest(payload: Record<string, unknown>) {
     const config = this.getConfig();
 

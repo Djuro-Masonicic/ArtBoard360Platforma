@@ -8,6 +8,8 @@
     "build": "tsc -p tsconfig.build.json",
     "start": "npm run start:prod",
     "start:prod": "node dist/src/main.js",
+    "billing:renewals": "node dist/scripts/billing-renewals.js",
+    "billing:renewals:dev": "tsx scripts/billing-renewals.ts",
     "start:railway": "node dist/src/main.js",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "dotenv -e ../../.env -- prisma migrate dev --name init",

@@ -1,0 +1,63 @@
+name: Premium billing (AllSecure sandbox)
+
+on:
+  schedule:
+    - cron: '30 18 * * *'
+      timezone: Europe/Podgorica
+  workflow_dispatch:
+    inputs:
+      check_only:
+        description: 'Read-only readiness check (no bank debit or mail)'
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: premium-billing-shared-test
+  cancel-in-progress: false
+
+jobs:
+  renew:
+    if: vars.PREMIUM_BILLING_TEST_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run prisma:generate --workspace @artboard/api
+      - run: npm run build --workspace @artboard/api
+      - name: Run approved shared-test billing
+        env:
+          NODE_ENV: production
+          APP_ENV: staging
+          ALLSECURE_SANDBOX_ENABLED: 'true'
+          PREMIUM_RECURRING_ENABLED: 'true'
+          BILLING_WORKER_ENABLED: 'true'
+          BILLING_CHECK_ONLY: ${{ github.event_name == 'workflow_dispatch' && inputs.check_only && 'true' || 'false' }}
+          DATABASE_URL: ${{ secrets.BILLING_DATABASE_URL }}
+          DIRECT_URL: ${{ secrets.BILLING_DATABASE_URL }}
+          ALLSECURE_API_USERNAME: ${{ secrets.BILLING_ALLSECURE_API_USERNAME }}
+          ALLSECURE_API_PASSWORD: ${{ secrets.BILLING_ALLSECURE_API_PASSWORD }}
+          ALLSECURE_API_KEY: ${{ secrets.BILLING_ALLSECURE_API_KEY }}
+          ALLSECURE_SHARED_SECRET: ${{ secrets.BILLING_ALLSECURE_SHARED_SECRET }}
+          ALLSECURE_API_ORIGIN: https://asxgw.paymentsandbox.cloud
+          ALLSECURE_CALLBACK_URL: https://artboardapi-production-1cb6.up.railway.app/payments/allsecure/webhook
+          SITE_BASE_URL: https://art-board360-platforma-web.vercel.app
+          WEB_ORIGIN: https://art-board360-platforma-web.vercel.app
+          RESEND_API_KEY: ${{ secrets.BILLING_RESEND_API_KEY }}
+          RESEND_FROM_EMAIL: ${{ secrets.BILLING_RESEND_FROM_EMAIL }}
+          EMAIL_TEST_RECIPIENT: ${{ secrets.BILLING_EMAIL_TEST_RECIPIENT }}
+          # The narrow CLI does not access R2 or serve authentication endpoints.
+          R2_ACCOUNT_ID: unused-billing-worker
+          R2_ACCESS_KEY_ID: unused-billing-worker
+          R2_SECRET_ACCESS_KEY: unused-billing-worker
+          R2_BUCKET_NAME: unused-billing-worker
+          R2_PUBLIC_URL: https://unused.invalid
+          ADMIN_AUTH_SECRET: unused-billing-worker-no-http-server
+        run: npm run billing:renewals --workspace @artboard/api

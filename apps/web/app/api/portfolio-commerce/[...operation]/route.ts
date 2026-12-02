@@ -46,6 +46,16 @@ export async function POST(request: Request, { params }: { params: Promise<{ ope
 }
 export async function GET(request: Request, { params }: { params: Promise<{ operation: string[] }> }) {
   const operation = (await params).operation.join("/");
+  if (/^generator-purchases\/[a-f0-9-]{36}\/checkout-context$/i.test(operation)) {
+    const token = await getArtistSessionToken();
+    if (!token) return Response.json({ message: "Potrebna je prijava." }, { status: 401 });
+    try {
+      const response = await fetch(`${serverEnv.apiBaseUrl}/portfolio-commerce/${operation}`, {
+        headers: { Authorization: `Bearer ${token}` }, cache: "no-store", redirect: "error", signal: AbortSignal.timeout(10000),
+      });
+      return new Response(await response.arrayBuffer(), { status: response.status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
+    } catch { return Response.json({ message: "Narudžbina trenutno nije dostupna." }, { status: 503 }); }
+  }
   const match = /^purchases\/([a-f0-9-]{36})(\/(?:pdf|checkout-context))?$/i.exec(operation);
   if (!match) return new Response(null, { status: 404 });
   const token = (await cookies()).get(`portfolio_delivery_${match[1]}`)?.value;

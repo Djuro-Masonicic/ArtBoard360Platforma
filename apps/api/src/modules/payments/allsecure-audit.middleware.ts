@@ -8,7 +8,7 @@ export class AllSecureAuditMiddleware implements NestMiddleware {
   constructor(private readonly audit: AllSecureAuditService) {}
   use(request: Request, response: Response, next: NextFunction) {
     const started = Date.now(), path = request.originalUrl.split("?")[0]!;
-    const matched = /^\/payments\/allsecure\/purchases\/([^/]+)\/debit$/.exec(path);
+    const matched = /^\/payments\/allsecure\/(?:(?:generator\/)?purchases|premium\/attempts)\/([^/]+)\/debit$/.exec(path);
     const endpoint = matched && isAuditUuid(matched[1]) ? path : path === "/payments/allsecure/webhook" ? path : "/payments/allsecure/[INVALID_PATH]";
     const operation = path === "/payments/allsecure/webhook" ? "WEBHOOK" : "CHECKOUT";
     const body = request.body && typeof request.body === "object" ? request.body : {};
@@ -22,6 +22,7 @@ export class AllSecureAuditMiddleware implements NestMiddleware {
               ...this.audit.deploymentMetadata() as Record<string, string>,
               signaturePresent: typeof request.headers["x-signature"] === "string",
               deliveryCredentialPresent: typeof request.headers["x-portfolio-delivery"] === "string",
+              sessionCredentialPresent: typeof request.headers.authorization === "string",
               transactionTokenPresent: typeof body.transactionToken === "string",
               contentType: this.audit.text(request.headers["content-type"] ?? "", 100),
               requestDate: this.audit.text(String(request.headers["x-date"] ?? request.headers.date ?? ""), 100),

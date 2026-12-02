@@ -2,6 +2,7 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  Optional,
   NotFoundException,
 } from "@nestjs/common";
 
@@ -14,12 +15,13 @@ import { createHash } from "node:crypto";
 import { creditPromotionPurchase } from "../promotions/promotion-purchase.service";
 import { Prisma } from "@prisma/client";
 import { PortfolioPurchaseMailService } from "../portfolio-projects/portfolio-purchase-mail.service";
+import { PremiumBillingService } from "./premium-billing.service";
 import { AllSecureAuditService } from "./allsecure-audit.service";
 
 @Injectable()
 export class AllSecureWebhookService {
   constructor(private readonly prisma: PrismaService, private readonly purchaseMail: PortfolioPurchaseMailService,
-    private readonly audit: AllSecureAuditService) {}
+    private readonly audit: AllSecureAuditService, @Optional() private readonly billing?: PremiumBillingService) {}
 
   async handle(rawBody: Buffer) {
     return this.audit.run(async () => {
@@ -58,6 +60,10 @@ export class AllSecureWebhookService {
       throw new BadRequestException(
         "Obavještenje o tokenu nije potvrda naplate.",
       );
+    }
+
+    if (this.billing && await this.billing.ownsMerchant(payload.merchantTransactionId)) {
+      return this.billing.settle(payload, value, "WEBHOOK");
     }
 
     const deduplicationKey = createHash("sha256")

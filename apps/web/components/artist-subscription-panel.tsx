@@ -22,6 +22,7 @@ function Usage({ title, text, total, used }: { title: string; text: string; tota
 export function ArtistSubscriptionPanel({ initialOverview }: { initialOverview: SubscriptionOverview }) {
   const [overview, setOverview] = useState(initialOverview);
   const [confirming, setConfirming] = useState(false), [pending, setPending] = useState(false);
+  const [editingAmount, setEditingAmount] = useState(false), [newAmount, setNewAmount] = useState(initialOverview.billing.pendingAmountCents ?? initialOverview.billing.monthlyAmountCents ?? 890);
   const [error, setError] = useState(""), [notice, setNotice] = useState("");
   const inflight = useRef(false), cancelButton = useRef<HTMLButtonElement>(null), confirmationTitle = useRef<HTMLHeadingElement>(null);
   const router = useRouter();
@@ -41,7 +42,7 @@ export function ArtistSubscriptionPanel({ initialOverview }: { initialOverview: 
   useEffect(() => { if (confirming) confirmationTitle.current?.focus(); }, [confirming]);
 
   const { state, billing: b, usage, capabilities: caps, prices } = overview;
-  const premium = overview.effectivePlan === "PREMIUM", canceled = state === "CANCELED_PENDING_EXPIRY", failed = state === "PAYMENT_FAILED", expired = state === "EXPIRED";
+  const premium = overview.effectivePlan === "PREMIUM", canceled = state === "CANCELED_PENDING_EXPIRY", failed = state === "PAYMENT_FAILED" || state === "SUSPENDED", expired = state === "EXPIRED";
   const amount = b.monthlyAmountCents === null ? "Nije evidentirano" : money(b.monthlyAmountCents);
   const method = b.paymentMethod ? b.paymentMethod.brand + " •••• " + b.paymentMethod.last4 : "Nije evidentirano";
   const range = (start: string | null, end: string | null) => start && end ? date(start, true) + " – " + date(end) : date(start || end);
@@ -66,9 +67,20 @@ export function ArtistSubscriptionPanel({ initialOverview }: { initialOverview: 
     try {
       const updated = await updateSubscriptionRenewal(action);
       setOverview(updated); setConfirming(false);
-      setNotice(action === "cancel" ? "Obnavljanje je otkazano. Premium ostaje aktivan do " + date(updated.billing.accessUntil) : "Obnavljanje je ponovo uključeno. Tekući period nije ponovo naplaćen.");
+      setNotice(action === "cancel" ? "Obnavljanje je otkazano." + (updated.billing.accessUntil ? " Premium ostaje aktivan do " + date(updated.billing.accessUntil) : " Sačuvani sadržaji ostaju dostupni.") : "Obnavljanje je ponovo uključeno. Tekući period nije ponovo naplaćen.");
       router.refresh();
     } catch (e) { setError(e instanceof Error ? e.message : "Izmjena nije uspjela. Pokušaj ponovo."); }
+    finally { inflight.current = false; setPending(false); }
+  }
+
+  async function saveAmount() {
+    if (inflight.current) return;
+    inflight.current = true; setPending(true); setError("");
+    try {
+      const r = await fetch("/api/artist/subscription/billing/amount", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ amountCents: newAmount }) });
+      const data = await r.json(); if (!r.ok) throw Error(data.message || "Izmjena nije uspjela.");
+      setNotice("Novi mjesečni iznos važi od " + date(data.effectiveDate) + ". Tekući period ostaje isti."); setEditingAmount(false); router.refresh();
+    } catch (e) { setError(e instanceof Error ? e.message : "Izmjena nije uspjela."); }
     finally { inflight.current = false; setPending(false); }
   }
 
@@ -100,19 +112,25 @@ export function ArtistSubscriptionPanel({ initialOverview }: { initialOverview: 
       <aside className={styles.card + " " + styles.actions} aria-label="Upravljanje članstvom" data-ab="sub-actions" aria-busy={pending}>
         <span className={styles.eyebrow + (failed ? " " + styles.red : "")}>{failed ? "Naplata" : canceled ? "Članstvo je otkazano" : premium ? "Članstvo" : "Premium članstvo"}</span>
         <h2>{failed ? "Naplata nije uspjela." : canceled ? "Premium je aktivan do " + date(b.accessUntil) : premium ? (caps.providerConnected ? "Sljedeće obnavljanje: " + date(b.periodEnd) : "Tekući Premium period: do " + date(b.accessUntil)) : expired ? "Premium je istekao " + date(b.lastPremiumEnd) : "Koristiš Free plan."}</h2>
-        <p>{failed ? (b.failedAmountCents !== null ? "Nismo uspjeli naplatiti " + money(b.failedAmountCents) + " za sljedeći period. " : "Naplata za sljedeći period nije potvrđena. ") + (b.nextRetryAt ? "Sljedeći pokušaj je " + date(b.nextRetryAt) + ". " : "Novi pokušaj naplate nije najavljen. ") + "Premium pristup važi do " + date(b.accessUntil) + "."
+        <p>{failed ? (b.failedAmountCents !== null ? "Nismo uspjeli naplatiti " + money(b.failedAmountCents) + " za sljedeći period. " : "Naplata za sljedeći period nije potvrđena. ") + (b.nextRetryAt ? "Sljedeći pokušaj je " + date(b.nextRetryAt) + ". " : "Novi pokušaj naplate nije najavljen. ") + (b.accessUntil ? "Premium pristup važi do " + date(b.accessUntil) + "." : "Za nastavak Premium pristupa potrebna je potvrđena uplata.")
           : canceled ? "Nakon toga nalog prelazi na Free. Preuzete objave, PDF-ovi i kartice ostaju dostupni. Ako se predomisliš, članstvo nastavljaš bez nove prijave."
           : premium ? "Iznos članstva biraš od 8,90 do 30 € mjesečno, a Premium pristup je isti za svaki iznos. Novi iznos važi od sljedećeg obračunskog perioda."
           : expired ? "Nalog sada koristi Free plan, a preuzete verzije ostaju dostupne. Premium od " + money(prices.premiumMinimumCents) + " mjesečno uključuje 10 Instagram objava, 5 Portfolio Builder exporta i QR vizit kartu."
           : "Premium od " + money(prices.premiumMinimumCents) + " mjesečno uključuje 10 Instagram objava i 5 Portfolio Builder exporta mjesečno, QR vizit kartu i neograničeno uređivanje profila."}</p>
         <div className={styles.actionStack}>
-          {canceled ? <button className={styles.primary} disabled={pending || !caps.canReactivate} onClick={() => void mutate("reactivate")}>{pending ? "Obrađujemo…" : "Obnovi članstvo"}</button>
-            : premium ? <button className={styles.primary} disabled aria-describedby="subscription-limitations">{failed ? "Ažuriraj karticu" : "Promijeni iznos"}</button>
+          {b.unresolvedAttemptId ? <Link className={styles.primary} href={`/pretplata/placanje?proizvod=premium&narudzbina=${b.unresolvedAttemptId}`}>Provjeri naplatu u toku</Link>
+            : failed ? <Link className={styles.primary} href="/pretplata/placanje?proizvod=premium">Obnovi Premium novom uplatom</Link>
+            : canceled ? <button className={styles.primary} disabled={pending || !caps.canReactivate} onClick={() => void mutate("reactivate")}>{pending ? "Obrada…" : "Obnovi članstvo"}</button>
+            : premium ? <button className={styles.primary} disabled={!caps.canChangeAmount || pending} onClick={() => setEditingAmount(v => !v)}>Promijeni iznos</button>
             : <Link className={styles.gradientAction} href="/placanje?proizvod=premium">{expired ? "Obnovi Premium" : "Aktiviraj Premium"}</Link>}
-          {premium && !canceled && !confirming ? <button ref={cancelButton} className={styles.cancel} disabled={!caps.canCancel} onClick={() => { setError(""); setConfirming(true); }}>Otkaži članstvo</button> : null}
+          {editingAmount && <div className={styles.actionStack}><label>Mjesečni iznos od narednog perioda<select aria-label="Novi mjesečni iznos" value={newAmount} onChange={e => setNewAmount(Number(e.target.value))}>{[890, ...Array.from({ length: 21 }, (_, i) => (i + 10) * 100)].map(c => <option key={c} value={c}>{money(c)}</option>)}</select></label><button className={styles.outline} disabled={pending} onClick={() => void saveAmount()}>Sačuvaj iznos</button></div>}
+          {b.pendingAmountCents != null && <p className={styles.note}>Od {date(b.pendingAmountEffectiveAt)}: {money(b.pendingAmountCents)} mjesečno.</p>}
+          {failed && <p className={styles.note}>Automatski pokušaji: {b.attempts ?? 0} od {b.maxAttempts ?? 3}. {state === "SUSPENDED" ? "Premium pristup je suspendovan. Sačuvani podaci ostaju dostupni." : "Nova mjesečna kvota čeka potvrdu uplate."}</p>}
+
+          {((premium && !canceled) || caps.canCancel) && !confirming ? <button ref={cancelButton} className={styles.cancel} disabled={!caps.canCancel} onClick={() => { setError(""); setConfirming(true); }}>Otkaži članstvo</button> : null}
           {confirming ? <section className={styles.confirmation} aria-labelledby="cancel-confirmation-title">
             <h3 ref={confirmationTitle} tabIndex={-1} id="cancel-confirmation-title">Otkazati Premium članstvo?</h3>
-            <p>Premium ostaje aktivan do {date(b.accessUntil)} Nakon toga nalog prelazi na Free, a preuzete objave, PDF-ovi i kartice ostaju dostupni.</p>
+            <p>{b.accessUntil ? `Premium ostaje aktivan do ${date(b.accessUntil)}. Nakon toga nalog prelazi na Free.` : "Buduća automatska naplata biće isključena."} Preuzete objave, PDF-ovi i kartice ostaju dostupni. {b.unresolvedAttemptId ? "Već poslata naplata može završiti; njena potvrda neće ponovo uključiti obnovu." : ""}</p>
             <div><button className={styles.confirmButton} disabled={pending} onClick={() => void mutate("cancel")}>{pending ? "Obrađujemo…" : "Potvrdi otkazivanje"}</button><button className={styles.dismiss} disabled={pending} onClick={() => { setConfirming(false); setError(""); requestAnimationFrame(() => cancelButton.current?.focus()); }}>Odustani</button></div>
           </section> : null}
         </div>
@@ -120,6 +138,7 @@ export function ArtistSubscriptionPanel({ initialOverview }: { initialOverview: 
         {overview.limitations.length > 0 ? <p id="subscription-limitations" className={styles.note}>{overview.limitations.join(" ")}</p> : null}
       </aside>
     </div>
+    {b.invoices?.length ? <section className={styles.card + " " + styles.history} aria-label="Istorija Premium naplate"><h2>Istorija Premium naplate</h2><div className={styles.historyList}>{b.invoices.map(i => <div className={styles.historyRow} key={i.id}><span>{date(i.periodStart)} - {date(i.periodEnd)}</span><strong>{money(i.amountCents)}</strong><span>{({ PAID: "Plaćeno", OPEN: "Čeka naplatu", ACTION_REQUIRED: "Potrebna nova uplata", EXHAUSTED: "Tri neuspjela pokušaja", CANCELED: "Otkazano" } as Record<string,string>)[i.status] ?? i.status}</span></div>)}</div></section> : null}
     <section className={styles.plans} aria-label="Planovi"><span className={styles.eyebrow}>Planovi</span><div className={styles.planGrid}>
       {[false, true].map(isPremium => <div key={String(isPremium)} className={isPremium ? styles.premiumFrame : styles.freeFrame}>
         <article className={styles.comparison}><div className={styles.comparisonHeading}><h2>{isPremium ? "Premium" : "Free"}</h2><strong>{isPremium ? "od " + money(prices.premiumMinimumCents) + " mjesečno" : "0 €"}</strong></div>

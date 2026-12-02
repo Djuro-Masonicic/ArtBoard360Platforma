@@ -1,10 +1,32 @@
+> Premium prva uplata i mjesečna obnova: [premium-recurring-payments.md](premium-recurring-payments.md). Migracija zajedničke testne baze je odobrena i primijenjena 2. decembra 2026; lokalni job je zakazan za 18:30. Cloud aktivacija i stvarni sandbox recurring test još čekaju završetak. Ranije bilješke o toku ispod treba čitati uz ovu dopunu.
+
 # AllSecure plaćanje u ArtBoard projektu
 
 Stanje implementacije: 2. decembar 2026.
 
 Ovaj vodič objašnjava kako su povezani stranica plaćanja, Payment.js, Next.js posrednik, NestJS backend, baza, AllSecure webhook i isporuka PDF-a. Na kraju su koraci za prvi test i postupak traženja greške.
 
-Trenutno je povezan **sandbox tok za postojeće portfolio i CV narudžbine**. Prva transakcija preko stvarnog AllSecure sandbox trgovca još nije potvrđena. Premium naplata preko banke, mjesečna obnova i bankarska dopuna Generatora još nijesu povezane. Njihov postojeći mock tok ostaje dostupan prema postojećim postavkama.
+Povezan je **sandbox tok za portfolio, zaseban CV i dopunu Generatora (10 objava za 4,90 €)**. Premium prva bankarska uplata i mjesečna obnova sada su implementirane; migracija je primijenjena, a postojeći eksplicitni sandbox switch omogućava i Premium osim ako je `PREMIUM_RECURRING_ENABLED=false`. Postojeći mock ostaje dostupan. QR vizit karta koristi postojeće Free/Premium pravo: nema zasebnog jednokratnog proizvoda niti novouvedene cijene.
+
+### Dopuna Generatora — dodato 2. decembra 2026.
+
+Korisnik iz Generatora otvara `/pretplata/placanje?proizvod=generator`. Ako je uključen mock, bira **AllSecure sandbox** za test karticom. Priprema kupovine počinje tek nakon tokenizacije i korisnikovog klika za plaćanje.
+
+1. `PaymentWorkspace.paySandbox()` poziva `POST /api/artist/promotions/purchases`, uz `operationKey`. Next.js uzima autentifikacioni token iz HttpOnly sesije; browser ne određuje vlasnika ili cijenu.
+2. `PromotionPurchaseService.intent()` zaključava nalog, provjerava aktivnog vlasnika i upisuje `PortfolioPurchase`: `GENERATOR_PACK`, `PENDING`, `490 EUR centi`, snapshot sa `credits: 10` i ključem pokušaja. Ponovljeni ili paralelni zahtjev istog naloga i ključa dobija istu kupovinu. Nema upisa `PortfolioProject` ni Guest delivery granta.
+3. `POST /api/artist/promotions/purchases/:id/allsecure-payment` koristi zajednički [allsecure-payment-proxy.ts](../../web/lib/allsecure-payment-proxy.ts). Posrednik provjerava origin, veličinu i oblik zahtjeva, dodaje sesiju i sam izvodi povratni origin.
+4. API prima `POST /payments/allsecure/generator/purchases/:id/debit`. `ArtistAuthGuard` provjerava sesiju; `AllSecureCheckoutService` provjerava vlasništvo, proizvod, iznos, valutu i broj kredita, pa ponavlja provjeru pod zaključavanjem kupovine. Rezerviše jedan pokušaj i poziva postojeći `AllSecureGatewayService.debit()` sa `transactionIndicator: SINGLE`, `withRegister: false`. Ovo ne registruje karticu za pretplatu.
+5. Povratak je na `/pretplata/placanje?proizvod=generator&narudzbina=<id>`. Refresh koristi `GET /api/portfolio-commerce/generator-purchases/:id/checkout-context`; status koristi `GET /api/artist/promotions/purchases/:id`. Obje rute zahtijevaju sesiju i pripadnost nalogu; UUID nije pravo pristupa.
+6. Postojeći potpisani webhook `/payments/allsecure/webhook` provjerava iznos, valutu, tip i identitet transakcije. U jednoj DB transakciji upisuje `VERIFIED`, postavlja `PAID` i preko `creditPromotionPurchase()` dodaje **jedan** `PromotionCreditLedger` zapis sa 10 kredita. Jedinstveni `purchaseId` i zaključavanje sprečavaju dupliranje. Greška upisa kredita vraća cijelu transakciju; nema stanja PAID bez kredita.
+7. Tek poslije prvog uspješnog commita šalje se potvrda kupovine mailom. `PortfolioPurchaseMailService` provjerava postojanje kredita, a `ResendMailService.sendGeneratorPurchaseConfirmation()` šalje cijenu, ID i link kupovine koji zahtijeva prijavu. Nema PDF linka niti javne tajne pristupa nalogu. Potvrda nije fiskalni račun.
+
+Kupljeni krediti nemaju rok isteka; Generator prvo troši uključenu Free/Premium kvotu, pa kupljene kredite. Prethodna logika potrošnje nije promijenjena. Svi novi DEBIT i webhook događaji koriste postojeći `AllSecureLog` sa proizvodom i identitetom vlasnika; kartični tokeni, tajne i potpuna kartična polja se ne čuvaju.
+
+**Nema nove migracije, novih kredencijala ili promjene R2 konfiguracije za dopunu.** Koristi iste postojeće AllSecure sandbox postavke. Poslije deploya API-ja i weba treba ručno provjeriti jednu dopunu od početka do povratka iz stvarnog sandboxa. Automatizovani testovi koriste zamjenski gateway/mail i izolovani PostgreSQL, bez naplate.
+
+Postojeća ograničenja: ako webhook ne stigne, kupovina ostaje `PENDING`, krediti se ne dodaju; automatska provjera traje najviše dva minuta pa ostaje ručna provjera statusa. Ako mail servis zakaže poslije potvrde, uplata i krediti ostaju važeći; nema trajnog outboxa/automatskog ponavljanja maila. Recurring Premium i automatsko usaglašavanje transakcija nijesu dio ovog koraka.
+
+Provjera ovog koraka: **49/49 API testova** sa stvarnim transakcijama izolovanog PostgreSQL-a, **19/19 checkout browser provjera** kroz optimizovani Next build/start i **15/15 portfolio navigacionih provjera**. API build i API/web TypeScript prolaze. Provjereni su vlasništvo, fiksna cijena, paralelna naplata, dupli webhook, povratak/refresh, greška upisa kredita, neizvjestan mrežni rezultat, potvrda mailom i prikaz kupljenih kredita u Free/Premium kvoti. Stvarna banka, inbox i zajednička Railway baza nijesu korišćeni u tim testovima.
 
 ## Tri različita načina testiranja
 
@@ -209,7 +231,7 @@ GET /api/portfolio-commerce/purchases/:id/checkout-context
 
 Next.js dodaje tajnu iz kolačića. Backend provjerava grant i vraća podatke kupovine, iznos, opis dokumenta i, ako postoji, nalog i kvotu vlasnika.
 
-Sandbox izbor se prikazuje samo kada frontend nije produkcioni build, API katalog ima `allsecureSandboxEnabled=true`, a proizvod je `portfolio`. CV se u ovom prikazu vodi kroz portfolio putanju; backend kupovinu razlikuje preko `product=CV`.
+Sandbox izbor zavisi od API kataloga (`allsecureSandboxEnabled=true` i `APP_ENV` različit od `production`), čak i kada Next koristi optimizovani produkcioni build za staging. Prikazuje se za `portfolio` i prijavljenog vlasnika u `generator` toku. CV se u ovom prikazu vodi kroz portfolio putanju; backend kupovinu razlikuje preko `product=CV`.
 
 Ako su mock i sandbox dostupni, početni izbor je mock. Za bankarski sandbox test moraš izričito kliknuti `AllSecure sandbox`.
 
@@ -405,7 +427,7 @@ Hash kombinacije identifikatora, vrste, rezultata, iznosa i valute služi kao kl
 
 Controller vraća HTTP 200 i tekst `OK` tek nakon uspješne obrade. Ako potpis, podaci ili upis nijesu ispravni, ne vraća lažni `OK`.
 
-Webhook servis već ima granu za `GENERATOR_PACK` i postojeći idempotentni upis kredita. **Novi checkout servis ipak ne prihvata Generator kupovinu**, pa ta grana sama ne znači da je bankarska kupovina Generatora završena.
+Webhook servis obrađuje i `GENERATOR_PACK` kroz postojeći idempotentni upis kredita. Dopuna koristi zasebnu autentifikovanu checkout rutu, opisanu na početku dokumenta. Portfolio ruta sa delivery tajnom ne prihvata Generator kupovine.
 
 ## Status u browseru i isporuka PDF-a
 
@@ -646,11 +668,11 @@ Browser test se pokreće komandom `node apps/web/test/allsecure-checkout.browser
 | Oblast | Preostali posao |
 | --- | --- |
 | Prvi sandbox rezultat | Potvrditi konektor i stvarnu uplatu kroz merchant nalog, webhook i privatni PDF |
-| Status API | Serverska provjera procesora kada webhook nedostaje ili je rezultat neizvjestan |
-| Ponovni pokušaji | Model i pravila novih pokušaja nakon potvrđenog neuspjeha; ne oslobađati neizvjesne naplate automatski |
-| Generator | Autorizovan bankarski checkout za `GENERATOR_PACK`; postojeća kupovina kredita nema isti Guest delivery grant tok |
-| Premium prva uplata | Serverska evidencija izabranog dozvoljenog iznosa, kupovina i aktivacija nakon potvrde |
-| Premium obnova | Dogovoreni card-on-file/recurring tok, saglasnost, čuvanje odgovarajuće reference i mjesečna obrada |
+| Status API | Povezan za Premium; za jednokratne kupovine preostaje serversko usaglašavanje kada webhook nedostaje |
+| Ponovni pokušaji | Premium retry/suspenzija implementirani; ne oslobađati neizvjesne naplate automatski |
+| Generator | Checkout, vlasništvo, kreditiranje i mail povezani; preostaje ručni test sa stvarnim AllSecure sandbox trgovcem poslije deploya |
+| Premium prva uplata | Implementirana i testirana izolovano; preostaju odobrena migracija i stvarni sandbox test |
+| Premium obnova | Implementirana konzolna komanda; preostaju aktivacija jednog schedulera i test sa stvarnim sandbox konektorom |
 | Promjena iznosa i otkazivanje | Usklađivanje bankarske i naše pretplatničke evidencije |
 | Refund i chargeback | Posebna obrada; trenutni DEBIT webhook ih ne obrađuje |
 | Dodatni gateway odgovori | Bezbjedna podrška za `HTML` ako je zatraži konkretni konektor |

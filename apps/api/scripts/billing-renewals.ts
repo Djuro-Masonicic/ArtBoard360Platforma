@@ -1,0 +1,35 @@
+import "reflect-metadata";
+import { NestFactory } from "@nestjs/core";
+import { AllSecureGatewayService } from "../src/modules/payments/allsecure-gateway.service";
+import { AllSecureAuditService } from "../src/modules/payments/allsecure-audit.service";
+import { BillingClock } from "../src/modules/payments/premium-billing.service";
+import { MailModule } from "../src/mail/mail.module";
+import { PrismaModule } from "../src/prisma/prisma.module";
+import { Module } from "@nestjs/common";
+import { PremiumBillingService } from "../src/modules/payments/premium-billing.service";
+import { env } from "../src/config/env";
+import { PrismaService } from "../src/prisma/prisma.service";
+import { BILLING_TIME, BILLING_ZONE, dateLabel, localDate } from "../src/modules/payments/billing-calendar";
+
+@Module({ imports: [PrismaModule, MailModule], providers: [PremiumBillingService, BillingClock, AllSecureGatewayService, AllSecureAuditService] })
+class BillingCommandModule {}
+
+async function main() {
+  // Opt-in. Local development must never run this against the shared test DB by accident.
+  if (!env.billingWorkerEnabled || !env.premiumRecurringEnabled || env.appEnv === "production") {
+    throw new Error("Billing worker disabled. Set BILLING_WORKER_ENABLED=true only on the designated sandbox worker.");
+  }
+  const app = await NestFactory.createApplicationContext(BillingCommandModule, { logger: ["error", "warn"] });
+  try {
+    if (process.env.BILLING_CHECK_ONLY === "true") {
+      const prisma = app.get(PrismaService);
+      console.info("Premium billing readiness:", { zone: BILLING_ZONE, time: BILLING_TIME,
+        date: localDate(new Date()),
+        due: await prisma.artistSubscription.count({ where: { provider: "allsecure", cancelAtPeriodEnd: false, suspendedAt: null, nextBillingDate: { lte: dateLabel(localDate(new Date())) } } }),
+        unresolved: await prisma.subscriptionPaymentAttempt.count({ where: { status: { in: ["SUBMITTED", "PENDING", "UNKNOWN"] } } }),
+      });
+    } else console.info("Premium billing result:", await app.get(PremiumBillingService).runDue());
+  }
+  finally { await app.close(); }
+}
+main().catch(() => { console.error("Premium billing command failed; inspect redacted AllSecureLog records."); process.exitCode = 1; });

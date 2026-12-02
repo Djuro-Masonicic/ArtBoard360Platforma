@@ -3,6 +3,7 @@ export type AllSecureResponse = {
   returnType?: string;
   uuid?: string;
   redirectUrl?: string;
+  errorCodes?: number[];
 };
 
 
@@ -49,5 +50,14 @@ export function parseAllSecureResponse(
     returnType: data.returnType,
     uuid: data.uuid,
     redirectUrl: data.redirectUrl,
+    errorCodes: gatewayErrorCodes(data),
   };
+}
+
+export function gatewayErrorCodes(value: unknown): number[] {
+  if (!value || typeof value !== "object") return [];
+  const data = value as Record<string, unknown>;
+  const errors = Array.isArray(data.errors) ? data.errors : [];
+  return [data.errorCode, ...errors.slice(0, 10).map(e => e && typeof e === "object" ? (e as Record<string, unknown>).code : null)]
+    .filter(v => typeof v === "number" || typeof v === "string" && /^\d{1,6}$/.test(v)).map(Number).filter(Number.isSafeInteger);
 }

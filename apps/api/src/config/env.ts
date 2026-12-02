@@ -101,6 +101,10 @@ export const env = {
   mockPaymentsEnabled: readMockPaymentsEnabled(process.env.MOCK_PAYMENTS_ENABLED),
   allsecureSandboxEnabled: sandboxAllowed(appEnvironment, process.env.ALLSECURE_SANDBOX_ENABLED === "true"),
 
+  // Approved sandbox rollout: the existing explicit sandbox switch also enables
+  // Premium. An explicit false remains the kill switch; live production is blocked.
+  premiumRecurringEnabled: sandboxAllowed(appEnvironment, process.env.ALLSECURE_SANDBOX_ENABLED === "true") && process.env.PREMIUM_RECURRING_ENABLED !== "false",
+  billingWorkerEnabled: process.env.BILLING_WORKER_ENABLED === "true",
   allsecureApiUsername : readOptionalEnv("ALLSECURE_API_USERNAME"),
   allsecureApiPassword : readOptionalEnv("ALLSECURE_API_PASSWORD"),
   allsecureApiKey: readOptionalEnv("ALLSECURE_API_KEY"),

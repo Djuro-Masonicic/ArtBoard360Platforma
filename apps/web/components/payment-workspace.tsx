@@ -180,7 +180,7 @@ export function PaymentWorkspace({ context }: { context: PaymentContext }) {
     } | null>(null),
     router = useRouter();
   const [amount, setAmount] = useState(
-    c.product === "premium" ? c.catalog.premiumAmountsCents[0]! : c.amountCents,
+    c.product === "premium" && !c.purchase && !c.amountLocked ? c.catalog.premiumAmountsCents[0]! : c.amountCents,
   );
   const [email, setEmail] = useState(c.buyerEmail ?? ""),
     [consent, setConsent] = useState(false),
@@ -209,9 +209,10 @@ export function PaymentWorkspace({ context }: { context: PaymentContext }) {
     paid = mockStatus === "PAID" || c.status === "PAID";
   // The API's APP_ENV/flag is authoritative, including a production Next build
   // serving the explicitly configured public staging environment.
-  const sandboxAvailable = Boolean(c.catalog.allsecureSandboxEnabled) && c.product === "portfolio";
+  const sandboxAvailable = Boolean(c.catalog.allsecureSandboxEnabled) &&
+    (isPremium && Boolean(c.account) && Boolean(c.catalog.premiumRecurringEnabled) || c.product === "portfolio" || (generator && Boolean(c.account) && c.catalog.generatorAvailable));
   const [paymentMode, setPaymentMode] = useState<"mock" | "sandbox">(
-    c.purchase?.allsecureStarted || !mock ? "sandbox" : "mock",
+    c.purchase?.allsecureStarted || isPremium && c.catalog.premiumRecurringEnabled || !mock ? "sandbox" : "mock",
   );
   const [bankAttempted, setBankAttempted] = useState(Boolean(c.purchase?.allsecureStarted));
   const [bankMessage, setBankMessage] = useState("");
@@ -221,7 +222,8 @@ export function PaymentWorkspace({ context }: { context: PaymentContext }) {
 
   async function refreshBankStatus(id: string, signal?: AbortSignal) {
     const timeout = AbortSignal.timeout(10_000);
-    const response = await fetch(`/api/portfolio-commerce/purchases/${id}`, {
+    const statusPath = isPremium ? `/api/artist/subscription/billing/attempts/${id}` : generator ? `/api/artist/promotions/purchases/${id}` : `/api/portfolio-commerce/purchases/${id}`;
+    const response = await fetch(statusPath, {
       cache: "no-store", signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
     });
     const data = await response.json();
@@ -266,6 +268,7 @@ export function PaymentWorkspace({ context }: { context: PaymentContext }) {
 
   async function paySandbox(transactionToken: string) {
     if (!sandboxAvailable || bankLock.current || bankStarted || busy || paid) return;
+    if (isPremium && !consent) throw Error("Prihvati saglasnost za mjesečnu naplatu.");
     if (guest && (!consent || !email.trim())) throw Error("Provjeri e-mail i prihvati uslove korišćenja.");
     bankLock.current = true;
     setBusy(true);
@@ -274,22 +277,27 @@ export function PaymentWorkspace({ context }: { context: PaymentContext }) {
     let id = c.purchase?.id;
     try {
       if (!id) {
-        if (!c.portfolio?.id || hasAllowance) throw Error("Pripremi narudžbinu u Portfolio Builderu. Raspoloživi izvoz se koristi bez plaćanja.");
+        if (!isPremium && !generator && (!c.portfolio?.id || hasAllowance)) throw Error("Pripremi narudžbinu u Portfolio Builderu. Raspoloživi izvoz se koristi bez plaćanja.");
         attempt.current ??= { operationKey: crypto.randomUUID(), deliverySecret: newDeliverySecret() };
-        const prepared = await fetch(`/api/portfolio-commerce/projects/${c.portfolio.id}/purchase`, {
+        const prepared = await fetch(isPremium ? "/api/artist/subscription/billing/intents" : generator ? "/api/artist/promotions/purchases" : `/api/portfolio-commerce/projects/${c.portfolio!.id}/purchase`, {
           method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(attempt.current), cache: "no-store",
+          body: JSON.stringify(isPremium ? { amountCents: amount, operationKey: attempt.current.operationKey, consent } : generator ? { operationKey: attempt.current.operationKey } : attempt.current), cache: "no-store", signal: AbortSignal.timeout(35000),
         });
         const purchase = await prepared.json();
         if (!prepared.ok) throw Error(Array.isArray(purchase.message) ? purchase.message.join(" ") : purchase.message || "Priprema narudžbine nije uspjela.");
         id = purchase.id as string;
-        setContext(old => ({ ...old, amountCents: purchase.amountCents,
-          purchase: { id: id!, status: "PENDING" } }));
+        setContext(old => ({ ...old, amountCents: purchase.amountCents ?? amount,
+          purchase: { id: id!, status: purchase.status, allsecureStarted: Boolean(purchase.allsecureStarted) } }));
         // Keep a return address in the URL, but never put the delivery secret there.
-        window.history.replaceState(null, "", `/pretplata/placanje?proizvod=portfolio&narudzbina=${id}`);
+        window.history.replaceState(null, "", `/pretplata/placanje?proizvod=${c.product}&narudzbina=${id}`);
+        if (purchase.status !== "PENDING" || purchase.allsecureStarted) {
+          await refreshBankStatus(id!);
+          return;
+        }
       }
       setBankAttempted(true);
-      const response = await fetch(`/api/portfolio-commerce/purchases/${id}/allsecure-payment`, {
+      const debitPath = isPremium ? `/api/artist/subscription/billing/attempts/${id}/allsecure-payment` : generator ? `/api/artist/promotions/purchases/${id}/allsecure-payment` : `/api/portfolio-commerce/purchases/${id}/allsecure-payment`;
+      const response = await fetch(debitPath, {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ transactionToken }), cache: "no-store", signal: AbortSignal.timeout(35_000),
       });
@@ -431,7 +439,7 @@ export function PaymentWorkspace({ context }: { context: PaymentContext }) {
                     <AmountSlider
                       cents={amount}
                       allowed={c.catalog.premiumAmountsCents}
-                      onChange={setAmount}
+                      onChange={value => { if (!c.purchase && !c.amountLocked && !busy) setAmount(value); }}
                     />
                     <div className={styles.benefits}>
                       <h3 data-ab-type="eyebrow">Premium uključuje</h3>
@@ -564,7 +572,7 @@ export function PaymentWorkspace({ context }: { context: PaymentContext }) {
               }}
             >
               <h2>Detalji plaćanja</h2>
-              {sandboxAvailable && !bankStarted && !paid && (
+              {sandboxAvailable && !(isPremium && c.purchase) && !bankStarted && !paid && (
                 <div className={styles.mockActions} role="group" aria-label="Način testiranja plaćanja">
                   {mock && <button type="button" aria-pressed={paymentMode === "mock"} disabled={busy}
                     onClick={() => { setPaymentMode("mock"); setError(""); }}>Mock simulacija</button>}
@@ -574,7 +582,7 @@ export function PaymentWorkspace({ context }: { context: PaymentContext }) {
               )}
               {sandbox ? (
                 <div className={styles.mockBanner}><strong>AllSecure sandbox · bez stvarne naplate</strong>
-                  <span>Koristi samo testnu karticu koju je odobrio AllSecure. PDF se otključava nakon provjerene serverske potvrde.</span></div>
+                  <span>Koristi samo testnu karticu koju je odobrio AllSecure. {isPremium ? "Premium se aktivira nakon provjerene serverske potvrde." : generator ? "Krediti se dodaju nakon provjerene serverske potvrde." : "PDF se otključava nakon provjerene serverske potvrde."}</span></div>
               ) : mock && (
                 <div className={styles.mockBanner}>
                   <strong>Testno plaćanje</strong>
@@ -641,7 +649,7 @@ export function PaymentWorkspace({ context }: { context: PaymentContext }) {
                 <Row
                   label={sandbox ? "Testna naplata" : mock ? "Testni period" : "Naplata"}
                   value={
-                    sandbox ? "AllSecure sandbox · jednokratno" : mock
+                    sandbox ? isPremium ? "AllSecure sandbox · mjesečno" : "AllSecure sandbox · jednokratno" : mock
                       ? isPremium
                         ? "Jedan mjesec · bez automatske obnove"
                         : "Jednokratno · bez naplate"
@@ -708,6 +716,7 @@ export function PaymentWorkspace({ context }: { context: PaymentContext }) {
                 </section>
               ) : null}
               {!mock && !sandbox && <CardFields method={c.paymentMethod} />}
+              {isPremium && sandbox && !paid && !bankStarted && <label className={styles.consent}><input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} /><span>Saglasan/na sam sa mjesečnom naplatom {money(amount)} do otkazivanja. Obnova je na datum dospijeća u 08:00 (Crna Gora). Ako nema dovoljno sredstava, najviše tri pokušaja na različite dane. Prihvatam <Link href="/uslovi-koriscenja">Uslove korišćenja</Link>.</span></label>}
               {guest ? (
                 <label className={styles.consent}>
                   <input
@@ -728,7 +737,7 @@ export function PaymentWorkspace({ context }: { context: PaymentContext }) {
               ) : null}
               {sandboxAvailable && sandbox && !paid && !bankStarted && (
                 <AllSecureCardFields onToken={paySandbox} amountLabel={money(amount)}
-                  disabled={busy || (guest && !consent) || (!c.purchase && (!c.portfolio?.id || hasAllowance))} />
+                  disabled={busy || !c.checkoutAvailable || ((guest || isPremium) && !consent) || (!isPremium && !generator && !c.purchase && (!c.portfolio?.id || hasAllowance))} />
               )}
               {!sandbox && <button
                 className={styles.submit}
@@ -771,8 +780,8 @@ export function PaymentWorkspace({ context }: { context: PaymentContext }) {
               </p>
               <p className={styles.notice} role="status">
                 {sandbox
-                  ? paid ? "Plaćanje je potvrđeno na serveru. PDF je dostupan za preuzimanje."
-                    : c.purchase?.status === "FAILED" ? "Plaćanje nije uspjelo. PDF nije otključan."
+                  ? paid ? isPremium ? "Premium uplata je potvrđena na serveru. Članstvo je aktivirano." : generator ? "Plaćanje je potvrđeno na serveru. Dodato je 10 objava na tvoj nalog." : "Plaćanje je potvrđeno na serveru. PDF je dostupan za preuzimanje."
+                    : c.purchase?.status === "FAILED" ? isPremium ? "Uplata nije uspjela. Premium nije aktiviran ovom uplatom." : generator ? "Plaćanje nije uspjelo. Krediti nijesu dodati." : "Plaćanje nije uspjelo. PDF nije otključan."
                     : bankMessage || (bankStarted ? "Čekamo serversku potvrdu. Ne pokreći novu uplatu." : "Izabran je AllSecure sandbox. Ništa se stvarno ne naplaćuje.")
                   : mockMessage ||
                   (mock && c.checkoutAvailable
@@ -780,7 +789,7 @@ export function PaymentWorkspace({ context }: { context: PaymentContext }) {
                     : c.status === "PAID"
                       ? "Plaćanje je potvrđeno na serveru."
                       : c.status === "FAILED"
-                        ? "Plaćanje nije uspjelo. PDF nije otključan."
+                        ? generator ? "Plaćanje nije uspjelo. Krediti nijesu dodati." : "Plaćanje nije uspjelo. PDF nije otključan."
                         : c.status === "ALREADY_PREMIUM"
                           ? "Premium je već aktivan. Promjena mjesečnog iznosa čeka povezivanje naplate; ovim izborom ne mijenjaš postojeću pretplatu."
                           : c.product === "generator"
@@ -791,12 +800,12 @@ export function PaymentWorkspace({ context }: { context: PaymentContext }) {
                 disabled={busy} onClick={() => { setError(""); void refreshBankStatus(c.purchase!.id).catch(e => setError(e.message)); }}>
                 Provjeri status
               </button>}
-              {mock && !c.account && !guest && (
+              {(mock || sandboxAvailable) && !c.account && !guest && (
                 <Link className={styles.upgrade} href="/artist/login">
                   Prijavi se za testnu kupovinu
                 </Link>
               )}
-              {mock && paid && (generator || isPremium) && (
+              {paid && (generator || isPremium) && (
                 <Link
                   className={styles.upgrade}
                   href={
@@ -810,7 +819,8 @@ export function PaymentWorkspace({ context }: { context: PaymentContext }) {
                     : "Pregledaj testno Premium članstvo"}
                 </Link>
               )}
-              {c.purchase?.status === "PAID" ? (
+              {isPremium && c.purchase?.status === "FAILED" && <a className={styles.upgrade} href="/pretplata/placanje?proizvod=premium">Pokušaj ponovo drugom testnom karticom</a>}
+              {c.product === "portfolio" && c.purchase?.status === "PAID" ? (
                 <a
                   className={styles.download}
                   href={`/api/portfolio-commerce/purchases/${c.purchase.id}/pdf`}

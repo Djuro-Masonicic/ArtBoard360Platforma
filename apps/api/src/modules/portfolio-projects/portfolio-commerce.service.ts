@@ -9,6 +9,7 @@ import { generatePortfolioPdf } from "./portfolio-pdf.generator";
 import { portfolioPrices } from "./portfolio-prices";
 import { subscriptionQuotaWindow } from "../artist-subscriptions/subscription-access";
 import { mockPaymentsEnabled } from '../../config/mock-payments';
+import { oneTimePaymentsEnabled } from '../../config/payment-availability';
 import { PortfolioPurchaseMailService } from "./portfolio-purchase-mail.service";
 
 export const contentHash = (value: unknown) => {
@@ -64,11 +65,11 @@ export class PortfolioCommerceService implements OnModuleInit, OnModuleDestroy {
     if (window) {
       const period = await reader.portfolioQuotaPeriod.findUnique({ where: { artistAccountId_periodStart_periodEnd: { artistAccountId: owner, periodStart: window.start, periodEnd: window.end } } });
       const used = period?.committed ?? 0, reserved = period?.reserved ?? 0;
-      return { plan: "PREMIUM" as const, limit: 5, used, reserved, remaining: Math.max(0, 5 - used - reserved), periodEnd: window.end.toISOString(), extraExportCents: 490, checkoutAvailable: mockPaymentsEnabled() };
+      return { plan: "PREMIUM" as const, limit: 5, used, reserved, remaining: Math.max(0, 5 - used - reserved), periodEnd: window.end.toISOString(), extraExportCents: 490, checkoutAvailable: oneTimePaymentsEnabled() };
     }
     const used = await reader.portfolioExportUsage.count({ where: { artistAccountId: owner, kind: "FREE", status: "COMMITTED" } });
     const reserved = await reader.portfolioExportUsage.count({ where: { artistAccountId: owner, kind: "FREE", status: "RESERVED" } });
-    return { plan: "FREE" as const, limit: 1, used, reserved, remaining: Math.max(0, 1 - used - reserved), periodEnd: null, extraExportCents: 490, checkoutAvailable: mockPaymentsEnabled() };
+    return { plan: "FREE" as const, limit: 1, used, reserved, remaining: Math.max(0, 1 - used - reserved), periodEnd: null, extraExportCents: 490, checkoutAvailable: oneTimePaymentsEnabled() };
   }
   async reserve(owner: string, projectId: string, operationKey: string, hash: string) {
     if (!uuid.test(operationKey)) throw new BadRequestException("Nedostaje ispravan identifikator izvoza.");
@@ -143,7 +144,7 @@ export class PortfolioCommerceService implements OnModuleInit, OnModuleDestroy {
     });
   }
   private purchaseStatus(purchase: { id: string; status: string; amountCents: number; currency: string; product: string; provider?: string | null }) {
-    return { id: purchase.id, status: purchase.status, amountCents: purchase.amountCents, currency: purchase.currency, product: purchase.product, allsecureStarted: purchase.provider === "allsecure", checkoutAvailable: mockPaymentsEnabled(), message: mockPaymentsEnabled() ? "Sadržaj narudžbine je sačuvan. Dostupno je testno plaćanje bez banke i stvarne naplate." : "Sadržaj narudžbine je sačuvan. AllSecure plaćanje još nije dostupno; ništa nije naplaćeno." };
+    return { id: purchase.id, status: purchase.status, amountCents: purchase.amountCents, currency: purchase.currency, product: purchase.product, allsecureStarted: purchase.provider === "allsecure", checkoutAvailable: oneTimePaymentsEnabled(), message: oneTimePaymentsEnabled() ? "Sadržaj narudžbine je sačuvan. Dostupno je testno plaćanje; stvarni novac se ne naplaćuje." : "Sadržaj narudžbine je sačuvan. Plaćanje trenutno nije dostupno; ništa nije naplaćeno." };
   }
   private async grant(tx: Prisma.TransactionClient, id: string, token: string, paid = false) {
     if (!uuid.test(id) || !/^[a-f0-9]{64}$/.test(token)) throw new NotFoundException("Narudžbina nije pronađena.");

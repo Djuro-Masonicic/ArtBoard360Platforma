@@ -9,7 +9,10 @@ const root = path.resolve(__dirname, '../../..');
 const out = path.join(root, '.tmp/allsecure-browser'), dir = path.join(out, 'harness');
 const base = 'http://localhost:3135', checks = [], errors = [];
 const productionBuild = process.env.ARTBOARD_CHECKOUT_BUILD === '1';
-const id = randomUUID(), secret = 'e'.repeat(64);
+const id = randomUUID(), generatorId = randomUUID(), secret = 'e'.repeat(64);
+const premiumId = randomUUID();
+let premiumState = { status: 'PENDING', allsecureStarted: false }, premiumCalls = 0, premiumIntents = 0, premiumAmount = 890;
+let generatorState = { status: 'PENDING', allsecureStarted: false }, generatorCalls = 0, generatorIntents = 0;
 let browser, next, api, page, state, calls = 0, tokenizations = 0, statusReads = 0, statusFailure = false;
 const write = (file, value) => { const p = path.join(dir, file); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, value); };
 const check = name => checks.push(name);
@@ -25,6 +28,48 @@ const context = {
   state = { status: 'PENDING', allsecureStarted: false };
   api = http.createServer(async (req, res) => {
     res.setHeader('Content-Type', 'application/json');
+    if (req.url.includes('/artist-subscriptions/') || req.url.includes('/allsecure/premium/')) {
+      if (req.headers.authorization !== 'Bearer synthetic-artist-session') { res.writeHead(401);res.end('{}');return; }
+      if(req.method==='POST' && req.url==='/artist-subscriptions/billing/intents') {
+        let raw='';for await(const part of req)raw+=part;const data=JSON.parse(raw);
+        assert.equal(data.consent,true);assert.match(data.operationKey,/^[a-f0-9-]{36}$/i);assert([890,1000].includes(data.amountCents));
+        assert.deepEqual(Object.keys(data).sort(),['amountCents','consent','operationKey']);premiumAmount=data.amountCents;premiumIntents++;
+        res.end(JSON.stringify({id:premiumId,...premiumState}));return;
+      }
+      if(req.method==='POST' && req.url===`/payments/allsecure/premium/attempts/${premiumId}/debit`) {
+        let raw='';for await(const part of req)raw+=part;const data=JSON.parse(raw);
+        assert.equal(data.transactionToken,'synthetic-payment-js-token');assert.equal(data.returnOrigin,base);
+        premiumCalls++;premiumState.allsecureStarted=true;res.end(JSON.stringify({success:true,returnType:'PENDING'}));return;
+      }
+      if(req.method==='GET' && req.url===`/artist-subscriptions/billing/attempts/${premiumId}`) {res.end(JSON.stringify({id:premiumId,...premiumState}));return;}
+      if(req.method==='GET' && req.url===`/artist-subscriptions/billing/attempts/${premiumId}/checkout-context`) {
+        res.end(JSON.stringify({...context,product:'premium',variant:'PREMIUM',amountCents:premiumAmount,account:{name:'Test Artist',email:'artist@example.invalid'},quota:null,portfolio:null,status:premiumState.status,purchase:{id:premiumId,...premiumState},catalog:{...context.catalog,premiumRecurringEnabled:true}}));return;
+      }
+      res.writeHead(404);res.end('{}');return;
+    }
+    const generator = req.url.includes('/generator-purchases/') || req.url.includes('/artist/promotions') || req.url.includes('/allsecure/generator/');
+    if (generator) {
+      if (req.headers.authorization !== 'Bearer synthetic-artist-session') { res.writeHead(401); res.end('{}'); return; }
+      if (req.method === 'POST' && req.url === '/artist/promotions/purchases') {
+        let body=''; for await(const chunk of req)body+=chunk;
+        const data=JSON.parse(body);assert.deepEqual(Object.keys(data),['operationKey']);assert.match(data.operationKey,/^[a-f0-9-]{36}$/i);
+        generatorIntents++;res.end(JSON.stringify({id:generatorId,amountCents:490,currency:'EUR',...generatorState}));return;
+      }
+      if (req.method === 'POST' && req.url === '/payments/allsecure/generator/purchases/'+generatorId+'/debit') {
+        let body='';for await(const chunk of req)body+=chunk;const data=JSON.parse(body);
+        assert.equal(data.transactionToken,'synthetic-payment-js-token');assert.equal(data.returnOrigin,base);
+        generatorCalls++;generatorState.allsecureStarted=true;res.end(JSON.stringify({purchaseId:generatorId,success:true,returnType:'PENDING'}));return;
+      }
+      if (req.method === 'GET' && req.url === '/artist/promotions/purchases/'+generatorId) {
+        res.end(JSON.stringify({id:generatorId,...generatorState}));return;
+      }
+      if (req.method === 'GET' && req.url === '/portfolio-commerce/generator-purchases/'+generatorId+'/checkout-context') {
+        res.end(JSON.stringify({...context,product:'generator',variant:'GENERATOR_FREE',account:{name:'Test Artist',email:'artist@example.invalid'},
+          quota:{plan:'FREE',limit:1,used:1,reserved:0,remaining:0},portfolio:null,status:generatorState.status,
+          catalog:{...context.catalog,mockPaymentsEnabled:false},purchase:{id:generatorId,...generatorState}}));return;
+      }
+      res.writeHead(404);res.end('{}');return;
+    }
     if (req.headers['x-portfolio-delivery'] !== secret) { res.writeHead(404); res.end('{}'); return; }
     if (req.method === 'POST' && req.url === `/payments/allsecure/purchases/${id}/debit`) {
       let body = ''; for await (const chunk of req) body += chunk;
@@ -49,7 +94,11 @@ const context = {
     baseUrl: path.join(root, 'apps/web'), paths: { '@/*': ['*'] } }, include: ['next-env.d.ts', 'app/**/*.tsx', 'app/**/*.ts', '.next/types/**/*.ts'] }));
   write('next.config.js', `const path=require('path');module.exports={devIndicators:false,experimental:{externalDir:true},webpack(c){c.resolve.alias['@']=${JSON.stringify(path.join(root, 'apps/web'))};return c}}`);
   write('app/layout.tsx', `export default function Layout({children}:{children:React.ReactNode}){return <html lang="sr"><head><style>{'*{box-sizing:border-box}main{padding:32px 20px}@media(min-width:640px){main{padding:40px 32px}}@media(min-width:1024px){main{padding:48px 40px}}'}</style></head><body style={{margin:0,fontFamily:'Arial,sans-serif'}}><main>{children}</main></body></html>}`);
-  write('app/page.tsx', `import {PaymentWorkspace} from '@/components/payment-workspace';export default async function Page({searchParams}:{searchParams:Promise<Record<string,string>>}){const q=await searchParams;const c:any=${JSON.stringify(context)};if(q.product==='premium'){c.product='premium';c.variant='PREMIUM';c.purchase=null;c.amountCents=890;}if(q.started){c.purchase.allsecureStarted=true;}return <PaymentWorkspace context={c}/>}`);
+  write('app/page.tsx', `import {PaymentWorkspace} from '@/components/payment-workspace';import {PaymentPurchaseLoader} from '@/components/payment-purchase-loader';export default async function Page({searchParams}:{searchParams:Promise<Record<string,string>>}){const q=await searchParams;const c:any=${JSON.stringify(context)};const product=q.product||q.proizvod;if(product==='generator'){if(q.narudzbina)return <PaymentPurchaseLoader id={q.narudzbina} product="generator"/>;c.product='generator';c.variant='GENERATOR_FREE';c.purchase=null;c.portfolio=null;c.account={name:'Test Artist',email:'artist@example.invalid'};c.quota={plan:'FREE',limit:1,used:1,remaining:0,reserved:0};c.catalog.mockPaymentsEnabled=false;}if(product==='premium'){c.product='premium';c.variant='PREMIUM';c.purchase=null;c.amountCents=890;if(q.recurring||q.narudzbina){c.account={name:'Test Artist',email:'artist@example.invalid'};c.catalog.premiumRecurringEnabled=true;}if(q.narudzbina)return <PaymentPurchaseLoader id={q.narudzbina} product="premium"/>;}if(q.started){c.purchase.allsecureStarted=true;}return <PaymentWorkspace context={c}/> }`);
+  write('app/api/artist/subscription/billing/[...path]/route.ts', `export const runtime='nodejs';export {GET,POST} from '@/app/api/artist/subscription/billing/[...path]/route';`);
+  write('app/api/artist/promotions/purchases/[id]/allsecure-payment/route.ts', `export const runtime='nodejs';export {POST} from '@/app/api/artist/promotions/purchases/[id]/allsecure-payment/route';`);
+  write('app/pretplata/placanje/page.tsx', `export {default} from '../../page';`);
+  write('app/api/artist/promotions/[[...path]]/route.ts', `export const runtime='nodejs';export {GET,POST,PUT} from '@/app/api/artist/promotions/[[...path]]/route';`);
   write('app/api/portfolio-commerce/purchases/[id]/allsecure-payment/route.ts', `export const runtime='nodejs';export {POST} from '@/app/api/portfolio-commerce/purchases/[id]/allsecure-payment/route';`);
   write('app/api/portfolio-commerce/[...operation]/route.ts', `export const runtime='nodejs';export {GET,POST} from '@/app/api/portfolio-commerce/[...operation]/route';`);
   const env = { ...process.env, NODE_ENV: productionBuild ? 'production' : 'development', INTERNAL_API_BASE_URL: `http://127.0.0.1:${api.address().port}`,
@@ -167,10 +216,83 @@ const context = {
   await anonymous.close();
   assert.equal(calls, 1);
   check('Real Next route derives return origin itself and rejects forged origins, malformed bodies, oversized body and missing cookie');
+  await page.clock.resume();
+  await browserContext.addCookies([{name:'artboard_artist_session',value:'synthetic-artist-session',domain:'localhost',path:'/',httpOnly:true,sameSite:'Lax'}]);
+  await page.goto(base+'/?product=generator');
+  const generatorPay=page.getByRole('button',{name:'Plati testnom karticom '+String.fromCharCode(183)+' 4,90 '+String.fromCharCode(8364)});
+  await expect(generatorPay).toBeVisible();
+  await page.getByPlaceholder('Ime i prezime',{exact:true}).fill('Test Artist');
+  await page.getByPlaceholder('MM',{exact:true}).fill('12');
+  await page.getByPlaceholder('GGGG',{exact:true}).fill(String(new Date().getFullYear()+2));
+  await expect(generatorPay).toBeEnabled();
+  await generatorPay.dblclick();
+  await expect.poll(()=>generatorCalls).toBe(1);assert.equal(generatorIntents,1);
+  assert.equal(calls,1);assert(!(await page.evaluate(()=>document.cookie)).includes('synthetic-artist-session'));
+  await expect(page.getByRole('link',{name:'Preuzmi PDF',exact:true})).toHaveCount(0);
+  assert((await page.url()).includes('proizvod=generator&narudzbina='+generatorId));
+  check('Generator bank flow works without mock: one authenticated intent, one debit, no PDF access');
+  await page.reload();
+  await expect(page.getByRole('button',{name:'Provjeri status',exact:true})).toBeVisible();
+  await expect(page.getByRole('button',{name:/Plati testnom karticom/})).toHaveCount(0);
+  assert.equal(generatorIntents,1);assert.equal(generatorCalls,1);
+  check('Generator return and refresh load the same owned order without another purchase/debit');
+  generatorState.status='PAID';
+  await page.getByRole('button',{name:'Provjeri status',exact:true}).click();
+  await expect(page.locator('p[role="status"]')).toContainText('Dodato je 10 objava');
+  await expect(page.getByRole('link',{name:'Otvori Generator i provjeri kredite',exact:true})).toBeVisible();
+  await expect(page.getByRole('link',{name:'Preuzmi PDF',exact:true})).toHaveCount(0);
+  await page.screenshot({path:path.join(out,'generator-paid-desktop.png'),fullPage:true});
+  await page.setViewportSize({width:390,height:844});
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
+  await page.screenshot({path:path.join(out,'generator-paid-mobile.png'),fullPage:true});
+  await page.setViewportSize({width:1440,height:1000});
+  check('Server-confirmed Generator success shows credits/account action with responsive layout');
+  generatorState.status='FAILED';await page.reload();
+  await expect(page.locator('p[role="status"]')).toContainText('Krediti');
+  await expect(page.getByRole('link',{name:'Otvori Generator i provjeri kredite',exact:true})).toHaveCount(0);
+  check('Generator failed payment does not claim granted credits');
+  const generatorOperation='/api/artist/promotions/purchases/'+generatorId+'/allsecure-payment';
+  assert.equal((await browserContext.request.post(base+generatorOperation,{headers:{Origin:'https://forged.invalid'},data:{transactionToken:'x'}})).status(),403);
+  assert.equal((await browserContext.request.post(base+generatorOperation,{headers:{Origin:base},data:{transactionToken:'x',returnOrigin:'https://forged.invalid'}})).status(),400);
+  const guestContext=await browser.newContext();
+  assert.equal((await guestContext.request.post(base+generatorOperation,{headers:{Origin:base},data:{transactionToken:'x'}})).status(),401);
+  assert.equal((await guestContext.request.get(base+'/api/portfolio-commerce/generator-purchases/'+generatorId+'/checkout-context')).status(),401);
+  assert.equal((await guestContext.request.get(base+'/api/artist/promotions/purchases/'+generatorId)).status(),401);
+  await guestContext.close();assert.equal(generatorCalls,1);
+  check('Generator Next routes protect session-only status, context and debit and reject forged return origin');
   await page.goto(base + '/?product=premium');
   await expect(page.getByRole('button', { name: 'AllSecure sandbox', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: /Simuliraj uspješnu uplatu/ })).toBeVisible();
   check('Premium remains on its existing explicit mock flow');
+  await page.goto(base+'/?product=premium&recurring=1');
+  const premiumPay=page.getByRole('button',{name:/Plati testnom karticom/});
+  await expect(premiumPay).toBeVisible();await expect(premiumPay).toBeDisabled();
+  await expect(page.getByRole('checkbox')).toHaveCount(1);await page.getByRole('checkbox').check();
+  await page.getByPlaceholder('Ime i prezime',{exact:true}).fill('Test Subscriber');await page.getByPlaceholder('MM',{exact:true}).fill('12');await page.getByPlaceholder('GGGG',{exact:true}).fill(String(new Date().getFullYear()+2));
+  await expect(premiumPay).toBeEnabled();await premiumPay.dblclick();
+  await expect.poll(()=>premiumCalls).toBe(1);assert.equal(premiumIntents,1);
+  await expect(page.getByRole('button',{name:'Provjeri status',exact:true})).toBeVisible();
+  await expect(page.getByRole('link',{name:'Preuzmi PDF',exact:true})).toHaveCount(0);
+  check('Premium requires recurring consent and sends one owned price-frozen intent and INITIAL debit through real BFF');
+  await page.reload();await expect(page.getByRole('button',{name:'Provjeri status',exact:true})).toBeVisible();
+  await expect(page.getByRole('button',{name:/Plati testnom karticom/})).toHaveCount(0);assert.equal(premiumCalls,1);assert.equal(premiumIntents,1);
+  check('Premium redirect/refresh restores the same attempt and never submits another debit');
+  premiumState.status='PAID';await page.getByRole('button',{name:'Provjeri status',exact:true}).click();
+  await expect(page.locator('p[role="status"]')).toContainText('Premium uplata');
+  await expect(page.getByRole('link',{name:/Pregledaj testno Premium/})).toBeVisible();
+  await page.screenshot({path:path.join(out,'premium-paid-desktop.png'),fullPage:true});
+  await page.setViewportSize({width:390,height:844});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
+  await page.screenshot({path:path.join(out,'premium-paid-mobile.png'),fullPage:true});await page.setViewportSize({width:1440,height:1000});
+  check('Server-confirmed Premium activation has responsive success UI and membership action');
+  premiumState.status='FAILED';await page.reload();await expect(page.locator('p[role="status"]')).toContainText('Premium nije aktiviran');
+  await expect(page.getByRole('link',{name:/ponovo drugom testnom karticom/})).toHaveCount(1);
+  check('Definitive Premium failure offers a new explicit card payment without claiming activation');
+  const premiumOperation=`/api/artist/subscription/billing/attempts/${premiumId}/allsecure-payment`;
+  assert.equal((await browserContext.request.post(base+premiumOperation,{headers:{Origin:'https://forged.invalid'},data:{transactionToken:'x'}})).status(),403);
+  assert.equal((await browserContext.request.post(base+premiumOperation,{headers:{Origin:base},data:{transactionToken:'x',returnOrigin:'https://forged.invalid'}})).status(),400);
+  const anonPremium=await browser.newContext();assert.equal((await anonPremium.request.post(base+premiumOperation,{headers:{Origin:base},data:{transactionToken:'x'}})).status(),401);
+  assert.equal((await anonPremium.request.get(base+`/api/artist/subscription/billing/attempts/${premiumId}`)).status(),401);await anonPremium.close();
+  assert.equal(premiumCalls,1);check('Premium Next routes reject missing session, forged origin and browser-supplied return URL');
   assert.deepEqual(errors, []);
   check('No browser runtime errors');
   fs.writeFileSync(path.join(out, 'results.json'), JSON.stringify({ checks, errors }, null, 2));

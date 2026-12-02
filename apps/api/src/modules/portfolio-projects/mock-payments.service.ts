@@ -1,3 +1,4 @@
+import { env } from "../../config/env";
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -42,11 +43,12 @@ export class MockPaymentsService {
     this.requireEnabled();
     if (!premiumMonthlyAmounts.includes(amountCents)) throw new BadRequestException('Izaberi ponuđeni mjesečni iznos.');
     return this.prisma.$transaction(async tx => {
+      await this.commerce.lockForFinalization(tx, owner);
       await tx.$queryRaw`SELECT id FROM "ArtistAccount" WHERE id=${owner}::uuid FOR UPDATE`;
       const account = await tx.artistAccount.findUnique({ where: { id: owner } });
       if (!account?.isActive) throw new NotFoundException();
-      await this.commerce.lockForFinalization(tx, owner);
       const current = await tx.artistSubscription.findUnique({ where: { artistAccountId: owner } });
+      if (env.premiumRecurringEnabled && current && await tx.subscriptionPaymentAttempt.count({ where: { invoice: { subscriptionId: current.id }, status: { in: ["CREATED", "SUBMITTED", "PENDING", "UNKNOWN"] } } })) throw new ConflictException('Bankarska naplata je pripremljena ili u toku. Mock ne moze zamijeniti njen rezultat.');
       // A retry cannot extend or replace an existing subscription period.
       if (hasPremiumAccess(current) || current?.providerSubscriptionId === `mock-${operationKey}`) return { status: hasPremiumAccess(current) ? 'PAID' : 'EXPIRED', mock: true, outcome, message: 'Testni zahtjev je već obrađen; period članstva nije produžen.' };
       if (current?.provider && !['mock','demo-card'].includes(current.provider)) throw new ConflictException('Postojeću evidenciju drugog procesora nije moguće zamijeniti testnom uplatom.');
