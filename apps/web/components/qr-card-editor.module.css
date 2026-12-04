@@ -981,17 +981,6 @@
   background: #edf8f0;
   color: #146139;
 }
-.spinner {
-  display: inline-block;
-  height: 15px;
-  width: 15px;
-  border: 2px solid currentColor;
-  border-right-color: transparent;
-  border-radius: 50%;
-  animation: spin 0.9s linear infinite;
-  vertical-align: middle;
-  flex: 0 0 15px;
-}
 @keyframes line {
   to {
     background-position: 200% 0;
@@ -1000,11 +989,6 @@
 @keyframes flow {
   to {
     background-position: 100% 50%;
-  }
-}
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
   }
 }
 @media (max-width: 1220px) and (min-width: 901px) {

@@ -1,4 +1,6 @@
 "use client";
+import { UiLoader, UiLoaderMark } from "./ui-loader";
+import { UiLoadingOverlay } from "./ui-loading-overlay";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -13,6 +15,14 @@ import {
 import styles from "./payment-workspace.module.css";
 
 import { AllSecureCardFields } from "./allsecure-card-fields";
+
+type BankPhase = "idle" | "tokenizing" | "preparing" | "submitting" | "redirecting";
+const progressCopy: Record<Exclude<BankPhase, "idle">, [string, string]> = {
+  tokenizing: ["Pripremamo plaćanje", "Bezbjedno provjeravamo kartične podatke. Sačekaj trenutak."],
+  preparing: ["Pripremamo narudžbinu", "Čuvamo podatke potrebne da se plaćanje završi."],
+  submitting: ["Pokrećemo plaćanje", "Povezujemo se sa platnim sistemom. Nemoj ponovo kliknuti Plati."],
+  redirecting: ["Potvrdi plaćanje kod banke", "Preusmjeravamo te na bankarsku potvrdu. Nakon potvrde vraćaš se ovdje."],
+};
 
 const benefits = [
   "Neograničeno uređivanje profila i radova",
@@ -216,9 +226,17 @@ export function PaymentWorkspace({ context }: { context: PaymentContext }) {
   );
   const [bankAttempted, setBankAttempted] = useState(Boolean(c.purchase?.allsecureStarted));
   const [bankMessage, setBankMessage] = useState("");
+  const [bankPhase, setBankPhase] = useState<BankPhase>("idle");
+  const [checkingStatus, setCheckingStatus] = useState(false);
   const bankLock = useRef(false);
   const bankStarted = bankAttempted || Boolean(c.purchase?.allsecureStarted);
   const sandbox = (sandboxAvailable && paymentMode === "sandbox") || bankStarted;
+  const bankTerminal = ["PAID", "FAILED", "CANCELED"].includes(c.purchase?.status ?? "");
+  const progress = bankPhase !== "idle" && !bankTerminal ? progressCopy[bankPhase] : null;
+  const verificationTitle = paid ? "Plaćanje je uspješno"
+    : c.purchase?.status === "FAILED" ? "Plaćanje nije uspjelo"
+    : c.purchase?.status === "CANCELED" ? "Plaćanje je otkazano"
+    : bankMessage ? "Potvrda plaćanja još nije dostupna" : "Provjeravamo uplatu";
 
   async function refreshBankStatus(id: string, signal?: AbortSignal) {
     const timeout = AbortSignal.timeout(10_000);
@@ -275,8 +293,10 @@ export function PaymentWorkspace({ context }: { context: PaymentContext }) {
     setError("");
     setBankMessage("");
     let id = c.purchase?.id;
+    let redirecting = false;
     try {
       if (!id) {
+        setBankPhase("preparing");
         if (!isPremium && !generator && (!c.portfolio?.id || hasAllowance)) throw Error("Pripremi narudžbinu u Portfolio Builderu. Raspoloživi izvoz se koristi bez plaćanja.");
         attempt.current ??= { operationKey: crypto.randomUUID(), deliverySecret: newDeliverySecret() };
         const prepared = await fetch(isPremium ? "/api/artist/subscription/billing/intents" : generator ? "/api/artist/promotions/purchases" : `/api/portfolio-commerce/projects/${c.portfolio!.id}/purchase`, {
@@ -296,6 +316,7 @@ export function PaymentWorkspace({ context }: { context: PaymentContext }) {
         }
       }
       setBankAttempted(true);
+      setBankPhase("submitting");
       const debitPath = isPremium ? `/api/artist/subscription/billing/attempts/${id}/allsecure-payment` : generator ? `/api/artist/promotions/purchases/${id}/allsecure-payment` : `/api/portfolio-commerce/purchases/${id}/allsecure-payment`;
       const response = await fetch(debitPath, {
         method: "POST", headers: { "Content-Type": "application/json" },
@@ -306,7 +327,11 @@ export function PaymentWorkspace({ context }: { context: PaymentContext }) {
       if (result.success && result.returnType === "REDIRECT") {
         const url = new URL(result.redirectUrl);
         if (url.protocol !== "https:" || url.username || url.password) throw Error("Adresa za potvrdu plaćanja nije ispravna.");
+        setBankPhase("redirecting");
+        // Let the progress message paint before leaving the page.
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
         window.location.assign(url.toString());
+        redirecting = true;
         return;
       }
       setBankMessage(!result.success || result.returnType === "ERROR"
@@ -320,7 +345,7 @@ export function PaymentWorkspace({ context }: { context: PaymentContext }) {
       if (id) await refreshBankStatus(id).catch(() => {});
     } finally {
       bankLock.current = false;
-      setBusy(false);
+      if (!redirecting) { setBusy(false); setBankPhase("idle"); }
     }
   }
   async function simulate(outcome: "success" | "failure" | "cancel") {
@@ -386,7 +411,9 @@ export function PaymentWorkspace({ context }: { context: PaymentContext }) {
   }
   return (
     <div className={styles.frame}>
-      <section className={styles.page} aria-labelledby="payment-title">
+      <UiLoadingOverlay active={Boolean(progress) || busy} label={progress?.[0] || "Obrađujemo testno plaćanje"}
+        detail={progress?.[1] || "Sačekaj potvrdu. Ne pokreći novu uplatu."} dataAttributes={progress ? { "data-payment-progress": bankPhase } : undefined} />
+      <section className={styles.page} aria-labelledby="payment-title" inert={Boolean(progress)}>
         <div className={styles.inner}>
           <Link className={styles.back} href={back}>
             <span aria-hidden="true">←</span>
@@ -565,13 +592,19 @@ export function PaymentWorkspace({ context }: { context: PaymentContext }) {
               onSubmit={(e) => {
                 e.preventDefault();
                 if (mock && !sandbox) void simulate("success");
-                else
+                else if (!sandbox)
                   setError(
                     "AllSecure plaćanje još nije dostupno. Ništa nije naplaćeno.",
                   );
               }}
             >
               <h2>Detalji plaćanja</h2>
+              {sandbox && bankStarted && <div className={styles.paymentResult} data-payment-result={paid ? "paid" : bankTerminal ? "failed" : "pending"} role="status" aria-live="polite" aria-atomic="true">
+                {!bankTerminal && !bankMessage ? <UiLoaderMark /> : <span className={styles.resultIcon} aria-hidden="true">{paid ? "✓" : bankTerminal ? "!" : "…"}</span>}
+                <div><strong>{verificationTitle}</strong><p>{paid
+                  ? isPremium ? "Premium je aktivan. Potvrdu šaljemo na e-mail tvog naloga." : generator ? "Dopuna je dodata na tvoj nalog. Možeš se vratiti u Generator." : "Tvoj PDF je otključan. Preuzmi ga dugmetom ispod."
+                  : bankTerminal ? "Ovaj pokušaj nije potvrdio uplatu. Plaćene mogućnosti nijesu otključane." : "Sačekaj serversku potvrdu. Povratak sa bankarske stranice sam po sebi ne potvrđuje uplatu. Nemoj ponavljati plaćanje."}</p></div>
+              </div>}
               {sandboxAvailable && !(isPremium && c.purchase) && !bankStarted && !paid && (
                 <div className={styles.mockActions} role="group" aria-label="Način testiranja plaćanja">
                   {mock && <button type="button" aria-pressed={paymentMode === "mock"} disabled={busy}
@@ -716,7 +749,7 @@ export function PaymentWorkspace({ context }: { context: PaymentContext }) {
                 </section>
               ) : null}
               {!mock && !sandbox && <CardFields method={c.paymentMethod} />}
-              {isPremium && sandbox && !paid && !bankStarted && <label className={styles.consent}><input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} /><span>Saglasan/na sam sa mjesečnom naplatom {money(amount)} do otkazivanja. Obnova je na datum dospijeća u 08:00 (Crna Gora). Ako nema dovoljno sredstava, najviše tri pokušaja na različite dane. Prihvatam <Link href="/uslovi-koriscenja">Uslove korišćenja</Link>.</span></label>}
+              {isPremium && sandbox && !paid && !bankStarted && <label className={styles.consent}><input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} /><span>Saglasan/na sam sa mjesečnom naplatom {money(amount)} do otkazivanja. Obnova je na datum dospijeća u 18:30 (Crna Gora). Ako nema dovoljno sredstava, najviše tri pokušaja na različite dane. Prihvatam <Link href="/uslovi-koriscenja">Uslove korišćenja</Link>.</span></label>}
               {guest ? (
                 <label className={styles.consent}>
                   <input
@@ -737,6 +770,7 @@ export function PaymentWorkspace({ context }: { context: PaymentContext }) {
               ) : null}
               {sandboxAvailable && sandbox && !paid && !bankStarted && (
                 <AllSecureCardFields onToken={paySandbox} amountLabel={money(amount)}
+                  onTokenizing={active => setBankPhase(current => active ? "tokenizing" : current === "tokenizing" ? "idle" : current)}
                   disabled={busy || !c.checkoutAvailable || ((guest || isPremium) && !consent) || (!isPremium && !generator && !c.purchase && (!c.portfolio?.id || hasAllowance))} />
               )}
               {!sandbox && <button
@@ -782,6 +816,7 @@ export function PaymentWorkspace({ context }: { context: PaymentContext }) {
                 {sandbox
                   ? paid ? isPremium ? "Premium uplata je potvrđena na serveru. Članstvo je aktivirano." : generator ? "Plaćanje je potvrđeno na serveru. Dodato je 10 objava na tvoj nalog." : "Plaćanje je potvrđeno na serveru. PDF je dostupan za preuzimanje."
                     : c.purchase?.status === "FAILED" ? isPremium ? "Uplata nije uspjela. Premium nije aktiviran ovom uplatom." : generator ? "Plaćanje nije uspjelo. Krediti nijesu dodati." : "Plaćanje nije uspjelo. PDF nije otključan."
+                    : c.purchase?.status === "CANCELED" ? "Plaćanje je otkazano. Ova narudžbina nije plaćena."
                     : bankMessage || (bankStarted ? "Čekamo serversku potvrdu. Ne pokreći novu uplatu." : "Izabran je AllSecure sandbox. Ništa se stvarno ne naplaćuje.")
                   : mockMessage ||
                   (mock && c.checkoutAvailable
@@ -796,9 +831,9 @@ export function PaymentWorkspace({ context }: { context: PaymentContext }) {
                             ? "AllSecure naplata još nije dostupna. Krediti se dodaju tek nakon potvrđene uplate. Ništa nije naplaćeno."
                             : "AllSecure plaćanje još nije dostupno. Podaci kartice se ne prikupljaju i ništa nije naplaćeno.")}
               </p>
-              {sandbox && bankStarted && c.purchase && !paid && <button type="button" className={styles.upgrade}
-                disabled={busy} onClick={() => { setError(""); void refreshBankStatus(c.purchase!.id).catch(e => setError(e.message)); }}>
-                Provjeri status
+              {sandbox && bankStarted && c.purchase && !bankTerminal && <button type="button" className={styles.upgrade}
+                disabled={busy || checkingStatus} onClick={async () => { setError(""); setCheckingStatus(true); try { await refreshBankStatus(c.purchase!.id); } catch(e) { setError(e instanceof Error ? e.message : "Status trenutno nije dostupan."); } finally { setCheckingStatus(false); } }}>
+                {checkingStatus ? <UiLoader variant="inline" label="Provjeravamo status…" /> : "Provjeri status"}
               </button>}
               {(mock || sandboxAvailable) && !c.account && !guest && (
                 <Link className={styles.upgrade} href="/artist/login">

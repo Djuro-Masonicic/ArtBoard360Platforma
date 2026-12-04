@@ -100,7 +100,7 @@ test('missing auth, foreign project and spoofed owner cannot alter quota or data
 test('Guest preview renders with watermark and creates no draft, order, version or R2 object', async () => {
   const before=await h.legacy.portfolioProject.count(), purchases=await h.legacy.portfolioPurchase.count(), writes=h.storage.calls.length;
   const r=await guestRequest('preview',form()); assert.equal(r.status,201); assert(r.body.subarray(0,5).equals(Buffer.from('%PDF-')));
-  const {getDocument}=await import('pdfjs-dist/legacy/build/pdf.mjs'); const task=getDocument({data:new Uint8Array(r.body),useSystemFonts:true}),pdf=await task.promise; const text=(await(await pdf.getPage(1)).getTextContent()).items.map(v=>v.str).join(' '); assert(text.includes('ARTBOARD PREVIEW')); await task.destroy();
+  const {getDocument}=await import('pdfjs-dist/legacy/build/pdf.mjs'); const task=getDocument({data:new Uint8Array(r.body),useSystemFonts:true}),pdf=await task.promise; const text=(await(await pdf.getPage(1)).getTextContent()).items.map(v=>v.str).join(' '); assert.equal(text.trim(), '', 'Guest preview exposes only baked watermarked page pixels'); await task.destroy();
   assert.equal(await h.legacy.portfolioProject.count(),before); assert.equal(await h.legacy.portfolioPurchase.count(),purchases); assert.equal(h.storage.calls.length,writes);
   assert.equal((await send('POST','guest',{artistName:'No draft',email:'test@example.invalid'},null)).status,403);
 });

@@ -1,4 +1,5 @@
 "use client";
+import { UiLoader } from "./ui-loader";
 
 import { useEffect, useState } from "react";
 import { ApiError } from "@/services/api";
@@ -35,7 +36,7 @@ export function ArtistCollectionsEditor() {
     <header><h2 id="artist-collections-heading" className={styles.heading}>Kolekcije</h2>
       <p className={styles.helper}>Organizuj svoje radove. Redosljed unutar kolekcija ne mijenja redosljed galerije.</p></header>
     {error ? <p role="alert" className={styles.error}>{error}</p> : null}
-    {!state ? <div className={styles.notice}><p role="status">{error ? "Podaci nijesu učitani." : "Učitavanje kolekcija…"}</p>
+    {!state ? <div className={styles.notice}>{!error ? <UiLoader label="Učitavamo kolekcije" /> : <p>Podaci nijesu učitani.</p>}
       {error ? <button className={styles.secondary} disabled={busy} onClick={() => void run(() => requestArtistCollections())}>Pokušaj ponovo</button> : null}</div>
       : !state.available ? <p role="status" className={styles.notice}>{state.message}</p>
       : <>

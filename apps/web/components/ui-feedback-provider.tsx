@@ -1,4 +1,5 @@
 "use client";
+import { UiLoadingOverlay } from "./ui-loading-overlay";
 
 import {
   createContext,
@@ -150,22 +151,7 @@ const defaultAlertTitleByKind: Record<UiAlertKind, string> = {
 };
 
 function GlobalUiLoader({ isVisible }: { isVisible: boolean }) {
-  if (!isVisible) {
-    return null;
-  }
-
-  return (
-    <div className="ui-loader-overlay" aria-live="polite" aria-busy="true" role="status">
-      <div className="ui-loader-mark" aria-hidden="true">
-        <div className="ui-loader-dots">
-          <span className="ui-loader-dot ui-loader-dot--blue" />
-          <span className="ui-loader-dot ui-loader-dot--red" />
-          <span className="ui-loader-dot ui-loader-dot--yellow" />
-        </div>
-      </div>
-      <span className="sr-only">Molimo sacekaj...</span>
-    </div>
-  );
+  return <UiLoadingOverlay active={isVisible} label="Molimo sačekaj…" />;
 }
 
 function UiAlertViewport({

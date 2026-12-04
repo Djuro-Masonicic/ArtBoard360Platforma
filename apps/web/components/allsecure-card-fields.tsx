@@ -1,4 +1,5 @@
-﻿"use client";
+"use client";
+import { UiLoader } from "./ui-loader";
 
 import Script from "next/script";
 import { useEffect, useId, useRef, useState } from "react";
@@ -17,8 +18,9 @@ type PaymentJsInstance = {
   setCvvPlaceholder?: (text: string) => void;
 };
 
-export function AllSecureCardFields({ onToken, disabled = false, amountLabel }: {
+export function AllSecureCardFields({ onToken, onTokenizing, disabled = false, amountLabel }: {
   onToken: (token: string) => Promise<void>;
+  onTokenizing?: (active: boolean) => void;
   disabled?: boolean;
   amountLabel: string;
 }) {
@@ -76,6 +78,7 @@ export function AllSecureCardFields({ onToken, disabled = false, amountLabel }: 
     }
     pendingRef.current = true;
     setPending(true);
+    onTokenizing?.(true);
     setError("");
     try {
       // The token stays in this call only; no logging or persistent browser storage.
@@ -99,6 +102,7 @@ export function AllSecureCardFields({ onToken, disabled = false, amountLabel }: 
       if (mounted.current) setError(e instanceof Error ? e.message : "Plaćanje nije pokrenuto.");
     } finally {
       pendingRef.current = false;
+      onTokenizing?.(false);
       if (mounted.current) setPending(false);
     }
   }
@@ -129,9 +133,9 @@ export function AllSecureCardFields({ onToken, disabled = false, amountLabel }: 
       </div>
       <button type="button" className={styles.submit} onClick={() => void submit()}
         disabled={!ready || disabled || pending}>
-        {pending ? "Obrada sandbox uplate…" : `Plati testnom karticom · ${amountLabel}`}
+        {pending ? "Pripremamo plaćanje…" : `Plati testnom karticom · ${amountLabel}`}
       </button>
-      {!ready && !error && <p role="status">Pripremam AllSecure kartična polja…</p>}
+      {!ready && !error && <UiLoader variant="inline" label="Pripremamo kartična polja…" />}
       {error && <p role="alert">{error}</p>}
     </section>
   );

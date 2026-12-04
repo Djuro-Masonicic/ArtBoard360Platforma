@@ -13,7 +13,7 @@ const id = randomUUID(), generatorId = randomUUID(), secret = 'e'.repeat(64);
 const premiumId = randomUUID();
 let premiumState = { status: 'PENDING', allsecureStarted: false }, premiumCalls = 0, premiumIntents = 0, premiumAmount = 890;
 let generatorState = { status: 'PENDING', allsecureStarted: false }, generatorCalls = 0, generatorIntents = 0;
-let browser, next, api, page, state, calls = 0, tokenizations = 0, statusReads = 0, statusFailure = false;
+let browser, next, api, page, state, calls = 0, tokenizations = 0, statusReads = 0, statusFailure = false, redirectDebit = false, pdfDownloads = 0;
 const write = (file, value) => { const p = path.join(dir, file); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, value); };
 const check = name => checks.push(name);
 const context = {
@@ -71,13 +71,23 @@ const context = {
       res.writeHead(404);res.end('{}');return;
     }
     if (req.headers['x-portfolio-delivery'] !== secret) { res.writeHead(404); res.end('{}'); return; }
+    if (req.method === 'GET' && req.url === `/portfolio-commerce/purchases/${id}/checkout-context`) {
+      res.end(JSON.stringify({ ...context, status: state.status, purchase: { id, ...state } })); return;
+    }
+    if (req.method === 'GET' && req.url === `/portfolio-commerce/purchases/${id}/pdf`) {
+      if (state.status !== 'PAID') { res.writeHead(403); res.end('{}'); return; }
+      pdfDownloads++;
+      res.setHeader('Content-Type', 'application/pdf'); res.setHeader('Content-Disposition', 'attachment; filename="portfolio.pdf"');
+      res.setHeader('Cache-Control', 'no-store'); res.end('%PDF-1.7\n% isolated transport fixture\n%%EOF'); return;
+    }
     if (req.method === 'POST' && req.url === `/payments/allsecure/purchases/${id}/debit`) {
       let body = ''; for await (const chunk of req) body += chunk;
       const data = JSON.parse(body);
       assert.equal(data.transactionToken, 'synthetic-payment-js-token');
       assert.equal(data.returnOrigin, base);
       calls++; state.allsecureStarted = true;
-      await new Promise(resolve => setTimeout(resolve, 150));
+      await new Promise(resolve => setTimeout(resolve, 600));
+      if (redirectDebit) { res.end(JSON.stringify({purchaseId:id,success:true,returnType:'REDIRECT',redirectUrl:'https://bank-confirmation.example.invalid/3ds'}));return; }
       res.end(JSON.stringify({ purchaseId: id, success: true, returnType: 'PENDING' })); return;
     }
     if (req.method === 'GET' && req.url === `/portfolio-commerce/purchases/${id}`) {
@@ -97,7 +107,9 @@ const context = {
   write('app/page.tsx', `import {PaymentWorkspace} from '@/components/payment-workspace';import {PaymentPurchaseLoader} from '@/components/payment-purchase-loader';export default async function Page({searchParams}:{searchParams:Promise<Record<string,string>>}){const q=await searchParams;const c:any=${JSON.stringify(context)};const product=q.product||q.proizvod;if(product==='generator'){if(q.narudzbina)return <PaymentPurchaseLoader id={q.narudzbina} product="generator"/>;c.product='generator';c.variant='GENERATOR_FREE';c.purchase=null;c.portfolio=null;c.account={name:'Test Artist',email:'artist@example.invalid'};c.quota={plan:'FREE',limit:1,used:1,remaining:0,reserved:0};c.catalog.mockPaymentsEnabled=false;}if(product==='premium'){c.product='premium';c.variant='PREMIUM';c.purchase=null;c.amountCents=890;if(q.recurring||q.narudzbina){c.account={name:'Test Artist',email:'artist@example.invalid'};c.catalog.premiumRecurringEnabled=true;}if(q.narudzbina)return <PaymentPurchaseLoader id={q.narudzbina} product="premium"/>;}if(q.started){c.purchase.allsecureStarted=true;}return <PaymentWorkspace context={c}/> }`);
   write('app/api/artist/subscription/billing/[...path]/route.ts', `export const runtime='nodejs';export {GET,POST} from '@/app/api/artist/subscription/billing/[...path]/route';`);
   write('app/api/artist/promotions/purchases/[id]/allsecure-payment/route.ts', `export const runtime='nodejs';export {POST} from '@/app/api/artist/promotions/purchases/[id]/allsecure-payment/route';`);
-  write('app/pretplata/placanje/page.tsx', `export {default} from '../../page';`);
+  write('app/pretplata/placanje/page.tsx', `import Page from '../../page';import {PaymentPurchaseLoader} from '@/components/payment-purchase-loader';export default async function PaymentPage({searchParams}:{searchParams:Promise<Record<string,string>>}){const q=await searchParams;if(q.narudzbina&&q.proizvod==='portfolio')return <PaymentPurchaseLoader id={q.narudzbina} product="portfolio"/>;return <Page searchParams={Promise.resolve(q)}/>}`);
+  write('app/portfolio-delivery/[id]/page.tsx', `export {default} from '@/app/portfolio-delivery/[id]/page';`);
+  write('app/api/portfolio-commerce/purchases/[id]/email-access/route.ts', `export {POST} from '@/app/api/portfolio-commerce/purchases/[id]/email-access/route';`);
   write('app/api/artist/promotions/[[...path]]/route.ts', `export const runtime='nodejs';export {GET,POST,PUT} from '@/app/api/artist/promotions/[[...path]]/route';`);
   write('app/api/portfolio-commerce/purchases/[id]/allsecure-payment/route.ts', `export const runtime='nodejs';export {POST} from '@/app/api/portfolio-commerce/purchases/[id]/allsecure-payment/route';`);
   write('app/api/portfolio-commerce/[...operation]/route.ts', `export const runtime='nodejs';export {GET,POST} from '@/app/api/portfolio-commerce/[...operation]/route';`);
@@ -128,7 +140,7 @@ const context = {
   await page.route('https://asxgw.paymentsandbox.cloud/**', route => route.fulfill({ contentType: 'application/javascript', body: `
     window.PaymentJs=class {
       init(key,number,cvv,ready){for(const id of [number,cvv]){const f=document.createElement('iframe');f.title=id.includes('number')?'Test card number':'Test CVV';document.getElementById(id).append(f);}setTimeout(ready,0);}
-      tokenize(data,ok){window.testTokenized();setTimeout(()=>ok('synthetic-payment-js-token'),30);}
+      tokenize(data,ok){window.testTokenized();setTimeout(()=>ok('synthetic-payment-js-token'),250);}
     };
   ` }));
   await page.goto(base);
@@ -153,6 +165,10 @@ const context = {
   check('Mobile sandbox layout has no horizontal overflow');
   await page.setViewportSize({ width: 1440, height: 1000 });
   await pay.click();
+  await expect(page.locator('[data-payment-progress="tokenizing"]')).toBeVisible();
+  await expect(page.locator('[data-payment-progress="submitting"]')).toBeVisible();
+  await page.screenshot({ path: path.join(out, 'payment-submitting-desktop.png') });
+  check('Tokenization and bank submission have visible progress before the status screen');
   await expect(page.getByRole('button', { name: 'Provjeri status', exact: true })).toBeVisible();
   await expect.poll(() => calls, { timeout: 15000 }).toBe(1);
   assert.equal(tokenizations, 1);
@@ -169,6 +185,7 @@ const context = {
   check('An already submitted order cannot be resubmitted or switched to mock after reload');
   state.status = 'PAID';
   await expect(page.getByRole('link', { name: 'Preuzmi PDF', exact: true })).toBeVisible({ timeout: 10000 });
+  await expect(page.locator('[data-payment-result="paid"]')).toContainText('Plaćanje je uspješno');
   await page.screenshot({ path: path.join(out, 'sandbox-paid-desktop.png'), fullPage: true });
   check('Server status polling reveals download only after PAID');
   await page.clock.install({ time: new Date('2026-12-02T12:00:00Z') });
@@ -226,7 +243,7 @@ const context = {
   await page.getByPlaceholder('GGGG',{exact:true}).fill(String(new Date().getFullYear()+2));
   await expect(generatorPay).toBeEnabled();
   await generatorPay.dblclick();
-  await expect.poll(()=>generatorCalls).toBe(1);assert.equal(generatorIntents,1);
+  await expect.poll(()=>generatorCalls,{timeout:15000}).toBe(1);assert.equal(generatorIntents,1);
   assert.equal(calls,1);assert(!(await page.evaluate(()=>document.cookie)).includes('synthetic-artist-session'));
   await expect(page.getByRole('link',{name:'Preuzmi PDF',exact:true})).toHaveCount(0);
   assert((await page.url()).includes('proizvod=generator&narudzbina='+generatorId));
@@ -293,6 +310,58 @@ const context = {
   const anonPremium=await browser.newContext();assert.equal((await anonPremium.request.post(base+premiumOperation,{headers:{Origin:base},data:{transactionToken:'x'}})).status(),401);
   assert.equal((await anonPremium.request.get(base+`/api/artist/subscription/billing/attempts/${premiumId}`)).status(),401);await anonPremium.close();
   assert.equal(premiumCalls,1);check('Premium Next routes reject missing session, forged origin and browser-supplied return URL');
+
+  // Synthetic bank redirect and return: never contacts a real bank or writes a real purchase.
+  state={status:'PENDING',allsecureStarted:false};redirectDebit=true;
+  await page.route('https://bank-confirmation.example.invalid/**',route=>route.fulfill({contentType:'text/html',body:'<h1>Test bank confirmation</h1>'}));
+  await page.goto(base);await page.getByRole('button',{name:'AllSecure sandbox',exact:true}).click();await page.getByRole('checkbox').check();
+  await page.getByPlaceholder('Ime i prezime',{exact:true}).fill('Test Guest');await page.getByPlaceholder('MM',{exact:true}).fill('12');await page.getByPlaceholder('GGGG',{exact:true}).fill(String(new Date().getFullYear()+2));
+  const beforeRedirect=calls;
+  await page.getByRole('button',{name:/Plati testnom karticom/}).click();
+  await expect(page).toHaveURL('https://bank-confirmation.example.invalid/3ds');
+  assert.equal(calls,beforeRedirect+1);
+  await page.goto(base+'/?started=1');
+  await expect(page.locator('[data-payment-result="pending"]')).toContainText('Provjeravamo uplatu');
+  await expect(page.locator('[data-payment-progress]')).toHaveCount(0);
+  await expect(page.getByRole('button',{name:/Plati testnom karticom/})).toHaveCount(0);
+  state.status='CANCELED';await page.getByRole('button',{name:'Provjeri status',exact:true}).click();
+  await expect(page.locator('[data-payment-result="failed"]')).toContainText('Plaćanje je otkazano');
+  await expect(page.getByRole('link',{name:'Preuzmi PDF',exact:true})).toHaveCount(0);
+  assert.equal(calls,beforeRedirect+1);
+  check('Bank redirect returns to explicit verification; cancellation is clear and never unlocks or resubmits payment');
+  state = { status: 'PAID', allsecureStarted: true }; statusFailure = false;
+  await browserContext.clearCookies();
+  const deliveryRequests = [];
+  page.on('request', request => { if (request.url().startsWith(base)) deliveryRequests.push(request.url()); });
+  await page.goto(`${base}/portfolio-delivery/${id}#access=${secret}`);
+  await expect(page).toHaveURL(`${base}/pretplata/placanje?proizvod=portfolio&narudzbina=${id}`);
+  await expect(page.getByRole('link', { name: 'Preuzmi PDF', exact: true })).toBeVisible();
+  assert.equal(pdfDownloads, 0, 'Opening an email does not consume a download');
+  assert(deliveryRequests.every(url => !url.includes(secret)), 'Mail capability never appears in HTTP URLs');
+  const deliveryCookie = (await browserContext.cookies()).find(c => c.name === `portfolio_delivery_${id}`);
+  assert(deliveryCookie?.httpOnly && deliveryCookie.sameSite === 'Strict' && deliveryCookie.path === `/api/portfolio-commerce/purchases/${id}`);
+  assert(!(await page.evaluate(() => document.cookie)).includes(secret));
+  check('Email fragment is exchanged through the real Next route for a scoped HttpOnly cookie without exposing it in request URLs');
+  const downloaded = page.waitForEvent('download');
+  await page.getByRole('link', { name: 'Preuzmi PDF', exact: true }).click();
+  const file = await downloaded;
+  assert.equal(file.suggestedFilename(), 'portfolio.pdf');
+  await file.saveAs(path.join(out, 'isolated-delivery.pdf'));
+  assert.equal(fs.readFileSync(path.join(out, 'isolated-delivery.pdf')).subarray(0, 5).toString(), '%PDF-');
+  assert.equal(pdfDownloads, 1);
+  await page.screenshot({ path: path.join(out, 'email-paid-delivery.png'), fullPage: true });
+  check('Paid email delivery downloads PDF bytes through the real protected Next proxy');
+  await browserContext.clearCookies();
+  assert.equal((await browserContext.request.get(`${base}/api/portfolio-commerce/purchases/${id}/pdf`)).status(), 404);
+  await page.goto(`${base}/portfolio-delivery/${id}#access=${'f'.repeat(64)}`);
+  await expect(page.getByRole('alert')).toBeVisible();
+  assert.equal(new URL(page.url()).hash, ''); assert(!(await browserContext.cookies()).some(c => c.name === `portfolio_delivery_${id}`));
+  state.status = 'PENDING';
+  await page.goto(`${base}/portfolio-delivery/${id}#access=${secret}`); await expect(page.getByRole('alert')).toBeVisible();
+  assert(!(await browserContext.cookies()).some(c => c.name === `portfolio_delivery_${id}`)); assert.equal(pdfDownloads, 1);
+  const foreignAccess = await browserContext.request.post(`${base}/api/portfolio-commerce/purchases/${id}/email-access`, { headers: { Origin: 'https://foreign.example.invalid' }, data: { token: secret } });
+  assert.equal(foreignAccess.status(), 403);
+  check('Wrong email token, unpaid purchase, missing cookie and foreign origin cannot unlock or consume a PDF');
   assert.deepEqual(errors, []);
   check('No browser runtime errors');
   fs.writeFileSync(path.join(out, 'results.json'), JSON.stringify({ checks, errors }, null, 2));

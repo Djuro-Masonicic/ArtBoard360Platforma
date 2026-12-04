@@ -16,7 +16,7 @@
 .hero {
   position: relative;
   overflow: hidden;
-  padding-block: clamp(48px, 7vw, 104px) clamp(40px, 5vw, 72px);
+  padding-block: calc(clamp(48px, 6vw, 86px) + 28px) 24px;
   background: #f7f7f9;
 }
 
@@ -183,6 +183,7 @@
   display: flex;
   min-width: 0;
   justify-content: center;
+  margin-bottom: 28px;
 }
 
 .heroSearch {
@@ -829,9 +830,7 @@
   height: 52px;
   border: 1px solid transparent;
   border-radius: 50%;
-  background:
-    linear-gradient(#101219, #101219) padding-box,
-    linear-gradient(120deg, #0d74ff, #8a3bf2 35%, #fe171d 65%, #ff8a1f) border-box;
+  background: #1677ff;
   color: #fff;
   place-items: center;
 }
@@ -845,13 +844,9 @@
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.stepIconBlue,
-.stepIconRed,
-.stepIconYellow {
-  background:
-    linear-gradient(#101219, #101219) padding-box,
-    linear-gradient(120deg, #0d74ff, #8a3bf2 35%, #fe171d 65%, #ff8a1f) border-box;
-}
+.stepIconBlue { background: #1677ff; }
+.stepIconRed { background: #ff263a; }
+.stepIconYellow { background: #ffd52b; color: #111318; }
 
 .ctaSteps strong,
 .ctaSteps small {
@@ -917,7 +912,7 @@
 }
 
 @media (max-width: 900px) {
-  .hero { padding-top: clamp(88px, 12vw, 104px); }
+  .hero { padding-top: calc(clamp(88px, 12vw, 104px) + 24px); }
   .heroGrid { grid-template-columns: 1fr; }
   .heroCopy { text-align: center; }
   .eyebrow, .stats { justify-content: center; }

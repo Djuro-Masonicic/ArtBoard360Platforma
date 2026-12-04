@@ -1,14 +1,16 @@
 "use client";
+import { UiLoader } from "./ui-loader";
 
 import { useEffect, useRef, useState } from "react";
 import type { PDFDocumentLoadingTask, RenderTask } from "pdfjs-dist";
 import styles from "./portfolio-export-pdf-pages.module.css";
 
-/** Displays pages from the existing watermarked PDF endpoint; does not compose a PDF. */
-export function PortfolioExportPdfPages({ src, revision, onPageCount, labels = [], cvOnly = false, loadDocument }: {
+/** Screen previews contain pixels only; older watermarked PDF previews remain compatible. */
+export function PortfolioExportPdfPages({ src, revision, onPageCount, labels = [], cvOnly = false, loadDocument, documentLayout = false }: {
   src: string; revision: string; onPageCount: (count: number) => void;
   labels?: string[]; cvOnly?: boolean;
   loadDocument?: (signal: AbortSignal) => Promise<Response>;
+  documentLayout?: boolean;
 }) {
   const container = useRef<HTMLDivElement>(null);
   const [error, setError] = useState("");
@@ -18,6 +20,7 @@ export function PortfolioExportPdfPages({ src, revision, onPageCount, labels = [
     const names = JSON.parse(labelSignature) as string[];
     const controller = new AbortController();
     let active = true, allocated = "", task: PDFDocumentLoadingTask | undefined;
+    const imageUrls: string[] = [];
     let timer: ReturnType<typeof setTimeout> | undefined, observer: ResizeObserver | undefined;
     let renders: RenderTask[] = [], generation = 0;
     const root = container.current;
@@ -27,6 +30,27 @@ export function PortfolioExportPdfPages({ src, revision, onPageCount, labels = [
       if (!response.ok) {
         const failure = await response.json().catch(() => null);
         throw Error(failure?.message || "PDF trenutno nije moguće prikazati.");
+      }
+      if (response.headers.get("Content-Type")?.includes("application/json")) {
+        const preview = await response.json();
+        if (preview.kind !== "portfolio-screen-preview" || preview.version !== 1 || !Array.isArray(preview.pages) || preview.pages.length !== preview.pageCount || preview.pages.length > 120) throw Error("Neispravan pregled portfolija.");
+        if (!active || !root) return;
+        onPageCount(preview.pageCount);
+        const limit = documentLayout ? 120 : 10;
+        for (const [index, page] of preview.pages.slice(0, limit).entries()) {
+          if (!/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(page.src) || !(page.width > 0 && page.width <= 640 && page.height > 0 && page.height <= 920)) throw Error("Neispravna stranica pregleda.");
+          const group = document.createElement("div"); group.className = (index === 0 ? styles.cover : styles.page)!;
+          const label = document.createElement("div"); label.className = styles.label!;
+          const text = document.createElement("span"); text.textContent = `${String(index + 1).padStart(2, "0")} · ${cvOnly ? "CV" : names[index] || "Strana"}`; label.append(text);
+          const image = document.createElement("img"); image.src = page.src; image.width = page.width; image.height = page.height;
+          image.alt = `PDF strana ${index + 1}${preview.watermarked ? " sa vodenim žigom" : " bez vodenog žiga"}`; image.loading = "lazy";
+          const bytes = Uint8Array.from(atob(page.src.split(",")[1]!), value => value.charCodeAt(0));
+          const imageUrl = URL.createObjectURL(new Blob([bytes], { type: "image/jpeg" })); imageUrls.push(imageUrl);
+          const zoom = document.createElement("a"); zoom.textContent = "Uvećaj"; zoom.href = imageUrl; zoom.target = "_blank"; zoom.rel = "noopener noreferrer"; label.append(zoom);
+          group.append(label, image); root.append(group);
+        }
+        if (preview.pageCount > limit) { const more = document.createElement("p"); more.className = styles.more!; more.textContent = `+ još ${preview.pageCount - limit} strana`; root.append(more); }
+        setBusy(false); return;
       }
       const data = await response.arrayBuffer();
       if (!active) return;
@@ -93,10 +117,11 @@ export function PortfolioExportPdfPages({ src, revision, onPageCount, labels = [
       active = false; generation++; controller.abort(); clearTimeout(timer); observer?.disconnect();
       renders.forEach(render => render.cancel()); void task?.destroy();
       if (allocated) URL.revokeObjectURL(allocated); root?.replaceChildren();
+      imageUrls.forEach(url => URL.revokeObjectURL(url));
     };
-  }, [src, revision, onPageCount, labelSignature, cvOnly, loadDocument]);
-  return <div>{busy ? <p className={styles.status} role="status">Učitavam PDF pregled…</p> : null}
+  }, [src, revision, onPageCount, labelSignature, cvOnly, loadDocument, documentLayout]);
+  return <div>{busy ? <UiLoader label="Učitavamo PDF pregled" detail="Pripremamo stranice portfolija." /> : null}
     {error ? <p className={styles.error} role="alert">{error} Otvori detaljni pregled ili pokušaj ponovo.</p> : null}
-    <div className={styles.pages} ref={container} />
+    <div className={styles.pages} data-document-layout={documentLayout || undefined} ref={container} />
   </div>;
 }

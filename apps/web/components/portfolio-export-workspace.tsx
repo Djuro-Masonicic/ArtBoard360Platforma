@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, Download, Eye, FileText } from "lucide-react";
 import { buildPortfolioDocumentPlan, defaultDocumentSelection, DOCUMENT_SECTIONS, portfolioCvBlocks, getMinimalDesignLabel, type DocumentSelection } from "@artboard/portfolio-document-plan";
 import type { PortfolioProject } from "@/types/api";
-import { createPortfolioShareLink, revokePortfolioShareLink, getPortfolioVersions, getPortfolioPreviewPdfUrl } from "@/services/portfolio-projects";
+import { createPortfolioShareLink, revokePortfolioShareLink, getPortfolioVersions, getPortfolioLivePreviewUrl } from "@/services/portfolio-projects";
 import styles from "./portfolio-export-workspace.module.css";
 import { PortfolioExportPdfPages } from "./portfolio-export-pdf-pages";
 import { PortfolioGuestCheckout } from "./portfolio-guest-checkout";
@@ -29,7 +29,7 @@ export function PortfolioExportWorkspace({ project, collectionsMode, isMemoryGue
 }) {
   const memoryDocument = isMemoryProfile ? JSON.stringify(project) : "";
   const loadMemoryDocument = useMemo(() => memoryDocument
-    ? (signal: AbortSignal) => editorRequest("preview", JSON.parse(memoryDocument), signal) : undefined, [memoryDocument]);
+    ? (signal: AbortSignal) => editorRequest("live-preview", JSON.parse(memoryDocument), signal) : undefined, [memoryDocument]);
   const [copied, setCopied] = useState(false), [copying, setCopying] = useState(false), [shareError, setShareError] = useState("");
   const [revoked, setRevoked] = useState(false);
   const [history, setHistory] = useState(project.versions), [nextPage, setNextPage] = useState(1), [loadingHistory, setLoadingHistory] = useState(false), [historyError, setHistoryError] = useState("");
@@ -92,7 +92,7 @@ export function PortfolioExportWorkspace({ project, collectionsMode, isMemoryGue
           <p>{project.template === "INSTITUTIONAL_MINIMAL" ? getMinimalDesignLabel(project) : templateNames[project.template]} · {project.pageFormat === "US_LETTER" ? "Letter" : "A4"} · {actualPages ?? plan.pageCount} strana{actualPages === null ? " · procjena" : ""}</p></div>
         <div className={styles.previewBody}>
           {isMemoryGuest ? guestPreview ? <iframe title="Guest PDF preview" src={guestPreview} style={{ width: "100%", height: "75vh", border: 0 }} /> : <p className={styles.help}>Pokreni PDF preview u kartici Guest kupovina. Pregled ne čuva draft.</p>
-            : <PortfolioExportPdfPages loadDocument={loadMemoryDocument} src={isMemoryProfile ? "" : getPortfolioPreviewPdfUrl(project.id)} revision={`${project.updatedAt}:${project.revision ?? 0}`} onPageCount={setActualPages}
+            : <PortfolioExportPdfPages loadDocument={loadMemoryDocument} src={isMemoryProfile ? "" : getPortfolioLivePreviewUrl(project.id)} revision={`${project.updatedAt}:${project.revision ?? 0}`} onPageCount={setActualPages}
               labels={plan.pages.map(page => pageLabels[page.kind])} cvOnly={selection.scope === "CV"} />}
         </div>
         <div className={styles.actions}><div className={styles.actionRow}>

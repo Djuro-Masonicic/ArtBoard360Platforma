@@ -98,7 +98,7 @@ export function ArtBoardJourneySection() {
                 <Link className={`artboard-journey__step artboard-journey__step--${tone}`} href={href}>
                   <span className="artboard-journey__icon" aria-hidden="true"><Icon size={24} strokeWidth={1.8} /></span>
                   <div className="artboard-journey__copy">
-                    <h3><span>{number}</span>{title}</h3>
+                    <h3>{title}</h3>
                     <p>{description}</p>
                   </div>
                   <div className="artboard-journey__artwork">

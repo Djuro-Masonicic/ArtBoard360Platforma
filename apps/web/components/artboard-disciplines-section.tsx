@@ -5,13 +5,12 @@ import type { CSSProperties } from "react";
 import { useEffect, useRef } from "react";
 
 import { siteRoutes } from "@/lib/site-routes";
+import { ArtBoardVerificationSideOrbits } from "./artboard-verification-side-orbits";
 
 import { artboardDisciplines as disciplines, DisciplineIcon } from "./artboard-discipline-icons";
 
 // A stable shuffled order prevents hydration shifts while keeping the reveal visually random.
 const disciplineRevealOrder = [14, 2, 21, 7, 18, 0, 11, 23, 5, 16, 9, 3, 20, 13, 24, 6, 17, 1, 22, 10, 4, 19, 8, 15, 12];
-
-const decorationPositions = ["top-left", "upper-left", "top-right", "middle-left", "middle-right", "bottom-left", "bottom-middle", "bottom-right"];
 
 export function ArtBoardDisciplinesSection({ artworks = [] }: { artworks?: { id: string; imageUrl: string }[] }) {
   const sectionRef = useRef<HTMLElement>(null);
@@ -48,11 +47,7 @@ export function ArtBoardDisciplinesSection({ artworks = [] }: { artworks?: { id:
   return (
     <section ref={sectionRef} className="artboard-disciplines" id="discipline" aria-labelledby="artboard-disciplines-title">
       <div className="artboard-disciplines__decorations" aria-hidden="true">
-        {artworks.slice(0, decorationPositions.length).map((artwork, index) => (
-          <div className={`artboard-disciplines__decoration artboard-disciplines__decoration--${decorationPositions[index]}`} key={`${artwork.id}-${index}`}>
-            <img src={artwork.imageUrl} alt="" loading="lazy" decoding="async" width={160} height={210} />
-          </div>
-        ))}
+        <ArtBoardVerificationSideOrbits artworks={artworks} />
       </div>
       <div className="artboard-disciplines__inner">
         <p

@@ -152,6 +152,15 @@ export class PortfolioProjectsController {
     return this.portfolioProjectsService.generatePublicPdf(id, request.artistUser?.id, operationKey);
   }
 
+  @Get("public/:id/live-preview")
+  @UseGuards(ArtistAuthGuard)
+  async livePreview(@Req() request: ArtistRequest, @Param("id") id: string, @Res() response: Response) {
+    const preview = await this.portfolioProjectsService.generateLivePreview(id, request.artistUser!.id);
+    response.set({ "Content-Type": preview.contentType, "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff",
+      "X-Portfolio-Page-Count": String(preview.pageCount), "X-Portfolio-Watermarked": String(preview.watermarked) });
+    response.send(preview.buffer);
+  }
+
   // Preview PDFs are intentionally watermarked and streamed inline. They are
   // not saved as generated versions and do not unlock the clean download flow.
   @Get("public/:id/preview-pdf")

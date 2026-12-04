@@ -29,8 +29,8 @@ const contexts = {
   write('postcss.config.mjs', `export default {plugins:{'@tailwindcss/postcss':{}}}`);
   const layout = fs.readFileSync(path.join(root,'apps/web/app/layout.tsx'),'utf8');
   const fonts = layout.slice(layout.indexOf('const alcyone ='),layout.indexOf('export const metadata')).replaceAll('"./fonts/','"../../../../apps/web/app/fonts/');
-  write('app/harness.css', `@import '../../../../apps/web/app/globals.css';\n@source '../../../../apps/web';`);
-  write('app/layout.tsx', `import localFont from 'next/font/local';import './harness.css';${fonts}export default function Layout({children}:{children:React.ReactNode}){return <html lang="sr"><body className={alcyone.className+' '+alcyone.variable}><main className="px-5 py-8 sm:px-8 sm:py-10 lg:px-10 lg:py-12">{children}</main></body></html>}`);
+  write('app/harness.css', `@import '../../../../apps/web/app/globals.css';\n@import '../../../../apps/web/app/artboard/typography.css';\n@source '../../../../apps/web';`);
+  write('app/layout.tsx', `import localFont from 'next/font/local';import './harness.css';${fonts}export default function Layout({children}:{children:React.ReactNode}){return <html lang="sr"><body className={alcyone.className+' '+alcyone.variable}><main data-ab-public-type="" className="px-5 py-8 sm:px-8 sm:py-10 lg:px-10 lg:py-12">{children}</main></body></html>}`);
   write('app/fixtures.json', JSON.stringify(contexts));
   write('app/[variant]/page.tsx', `import fixtures from '../fixtures.json';import {notFound} from 'next/navigation';import {PaymentWorkspace} from '@/components/payment-workspace';export default async function Page({params}:{params:Promise<{variant:string}>}){const {variant}=await params;const context=(fixtures as any)[variant];if(!context)notFound();return <PaymentWorkspace context={context}/>}`);
   const env = {...process.env,NODE_ENV:'production',NEXT_TELEMETRY_DISABLED:'1'};
@@ -48,6 +48,11 @@ const contexts = {
       const card=page.getByRole('form',{name:'Detalji plaćanja'}); await expect(card.getByRole('button')).toBeDisabled();
       const m=await card.evaluate(el=>{const r=el.getBoundingClientRect();return{x:r.x,y:r.y,width:r.width,height:r.height,overflow:document.documentElement.scrollWidth>innerWidth}});
       measurements.push({variant:variants[i],viewport:width,...m}); assert(!m.overflow);
+      if(variants[i]==='premium') {
+        const price=page.locator('[data-price="large"]');
+        assert.equal(await price.evaluate(el=>{const r=document.createRange();r.selectNodeContents(el);return new Set([...r.getClientRects()].map(x=>Math.round(x.top))).size;}),1,'Amount and EUR remain on one line');
+        if(width===1536){const heading=price.locator('..').locator('..');const line=await price.locator('..').boundingBox(),note=await heading.locator('p').boundingBox();assert(note.x>=line.x+line.width,'Premium explanation stays beside the price');near(note.y+note.height,line.y+line.height,'Price and explanation align at the bottom');}
+      }
       if(width===1536){near(m.width,570,'Desktop card width');const pair=card.locator('input[placeholder="MM / GG"]');if(await pair.count()) near((await pair.boundingBox()).width,241,'Paired desktop field width');}
       else near(m.width,400,'Fluid mobile card width');
       if(variants[i]==='guest'){await expect(card.getByRole('textbox',{name:'E-mail za račun'})).toBeVisible();await expect(card.getByRole('checkbox')).not.toBeChecked();assert.equal(await card.evaluate(el=>el.checkValidity()),false);await card.getByRole('textbox',{name:'E-mail za račun'}).fill('bad');await card.getByRole('checkbox').check();assert.equal(await card.evaluate(el=>el.checkValidity()),false);await card.getByRole('textbox',{name:'E-mail za račun'}).fill('receipt@example.invalid');assert.equal(await card.evaluate(el=>el.checkValidity()),true);}

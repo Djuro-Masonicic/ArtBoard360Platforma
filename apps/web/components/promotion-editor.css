@@ -116,3 +116,16 @@
 @media(prefers-reduced-motion:reduce){.promotion-root .promotion-selection-order li{transition:none}.promotion-root .promotion-drag-preview{transform:none}}
 @media(max-width:900px){.promotion-root [data-ab="promo-preview"]{max-height:75dvh!important;overflow-y:auto!important;top:auto!important}}
 @media(max-width:900px){.promotion-root{max-width:100%;overflow-x:clip}.promotion-root [data-ab="promo-actions"]{grid-template-columns:minmax(0,1fr) minmax(0,1.4fr)}}
+.promotion-root > .promotion-loading-state {
+  position: fixed;
+  z-index: 60;
+  right: 20px;
+  bottom: 20px;
+  max-width: calc(100% - 40px);
+  padding: 12px 18px;
+  border: 1px solid #dfe3ed;
+  border-radius: 20px;
+  background: #fff;
+  color: #111318;
+}
+.promotion-root[data-theme="dark"] > .promotion-loading-state { background: #17191f; border-color: #353941; color: #f7f7f9; }

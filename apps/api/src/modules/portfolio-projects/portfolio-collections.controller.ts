@@ -41,6 +41,15 @@ export class PortfolioCollectionsController {
     response.setHeader("X-Portfolio-Page-Count", preview.pageCount); response.send(preview.buffer);
   }
 
+  @Post("live-preview")
+  async livePreview(@Req() req: ArtistRequest, @Param("id", new ParseUUIDPipe({ version: "4" })) id: string,
+    @Body() dto: UpdatePortfolioProjectDto, @Res() response: Response) {
+    const preview = await this.projects.generateTransientPreview(id, req.artistUser!.id, dto, true);
+    response.set({ "Content-Type": preview.contentType, "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff",
+      "X-Portfolio-Page-Count": String(preview.pageCount), "X-Portfolio-Watermarked": String(preview.watermarked) });
+    response.send(preview.buffer);
+  }
+
   @Post(":collectionId/cover")
   @UseInterceptors(FileInterceptor("file", { storage: memoryStorage(), limits: { fileSize: env.maxUploadFileSizeBytes } }))
   async cover(@Req() req: ArtistRequest, @Param("id", new ParseUUIDPipe({ version: "4" })) id: string,

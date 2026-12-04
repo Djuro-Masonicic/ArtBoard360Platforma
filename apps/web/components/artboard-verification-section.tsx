@@ -3,10 +3,6 @@
 import Link from "next/link";
 import { useEffect, useRef } from "react";
 
-import {
-  ArtBoardVerificationSideOrbits,
-  type VerificationArtworkPreview,
-} from "@/components/artboard-verification-side-orbits";
 const checks = [
   {
     title: "Autorska prava",
@@ -44,7 +40,7 @@ const checks = [
   },
 ] as const;
 
-export function ArtBoardVerificationSection({ artworks }: { artworks: VerificationArtworkPreview[] }) {
+export function ArtBoardVerificationSection() {
   const sectionRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -70,8 +66,6 @@ export function ArtBoardVerificationSection({ artworks }: { artworks: Verificati
 
   return (
     <section ref={sectionRef} className="artboard-verification" id="prijava" aria-labelledby="artboard-verification-title">
-      <ArtBoardVerificationSideOrbits artworks={artworks} />
-
       <div className="artboard-verification__frame" data-reveal="" data-verification-reveal>
         <div className="artboard-verification__panel">
           <span className="artboard-verification__badge" aria-hidden="true">

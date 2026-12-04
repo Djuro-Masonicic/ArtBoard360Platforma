@@ -2,6 +2,7 @@
    ArtStudio home shares the weight/spacing tokens, with its own sizes/leading.
    Dashboard, editor and export documents never receive the public-page marker. */
 :root {
+  --ab-brand-cta-gradient: linear-gradient(100deg, #0875ff 0%, #713bfa 24%, #c52aa0 42%, #f52346 60%, #ff7a24 80%, #e5ad00 100%);
   --public-font-smoothing: auto;
   --public-font-synthesis-weight: none;
   --ab-type-heading-weight: 700;
@@ -24,6 +25,20 @@
   --ab-type-caption-size: 12.5px;
   --ab-type-eyebrow-size: 11px;
   --ab-type-cta-size: 12.5px;
+}
+
+/* ArtBoard's current weights. Studio keeps its existing shared-token defaults. */
+.artboard-platform-page,
+[data-ab-public-type] {
+  --ab-type-eyebrow-weight: 500;
+  --ab-type-heading-weight: 700;
+  --ab-type-body-weight: 400;
+  --ab-type-cta-weight: 700;
+}
+
+/* Remove decorative eyebrow dots without removing text wrapped in spans. */
+:is(.artboard-platform-page, [data-ab-public-type]) :is([class*="eyebrow" i], [data-ab-type="eyebrow"]) > :is(span, i):empty {
+  display: none !important;
 }
 
 /* Native smoothing on every public section; preserve real italic and all face weights.

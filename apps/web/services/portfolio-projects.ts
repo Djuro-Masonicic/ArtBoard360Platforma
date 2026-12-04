@@ -311,6 +311,10 @@ export function getPortfolioPreviewPdfUrl(portfolioId: string) {
   return `/api/portfolio-projects/${portfolioId}/pdf?mode=preview`;
 }
 
+export function getPortfolioLivePreviewUrl(portfolioId: string) {
+  return `/api/portfolio-projects/${portfolioId}/actions/live-preview`;
+}
+
 export async function downloadPortfolioCoverTestPdf(portfolioId: string) {
   const requestUrl = `/api/portfolio-projects/${portfolioId}/actions/cover-test-pdf`;
   const response = await fetch(requestUrl, {

@@ -27,12 +27,12 @@ export async function editorDocumentForm(project: PortfolioProject, files: Reado
   const collections = []; for (const c of project.collections ?? []) collections.push({ ...pick(c, ["id", "sourceCollectionId", "title", "description", "year", "orderIndex", "isIncluded"]), coverImageUrl: await image(c.coverImageUrl) });
   form.set("document", JSON.stringify({ ...context, project: metadata, artworks, collections, includeUncollectedArtworks: project.includeUncollectedArtworks !== false })); return form;
 }
-export async function editorRequest(action: "preview" | "test-export" | "save", project: PortfolioProject, signal?: AbortSignal) {
+export async function editorRequest(action: "preview" | "live-preview" | "test-export" | "save", project: PortfolioProject, signal?: AbortSignal) {
   const adapter = active.get(project.id), context = adapter ? (adapter as any).context : { baseProjectId: project.id };
   const response = await fetch(`/api/portfolio-editor/${action}`, { method: "POST", cache: "no-store", signal, body: await editorDocumentForm(project, adapter?.getFiles() ?? new Map(), context) });
   if (!response.ok) { const error = await response.json(); throw Error(error.message || "Portfolio nije obrađen."); } return response;
 }
-export const profileMemoryPreview = (project: PortfolioProject, draft: UpdatePortfolioProjectPayload, signal?: AbortSignal) => editorRequest("preview", { ...project, ...draft } as PortfolioProject, signal);
+export const profileMemoryPreview = (project: PortfolioProject, draft: UpdatePortfolioProjectPayload, signal?: AbortSignal) => editorRequest("live-preview", { ...project, ...draft } as PortfolioProject, signal);
 
 export function createProfileMemoryAdapter(seed: ProfileEditorSeed): ProfileMemoryAdapter {
   const core = createGuestPortfolioMemoryAdapter({}, URL, seed.project);

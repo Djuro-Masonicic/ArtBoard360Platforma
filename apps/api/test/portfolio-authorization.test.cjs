@@ -4,7 +4,7 @@ const path = require("node:path");
 const { before, beforeEach, after, test } = require("node:test");
 
 Object.assign(process.env, {
-  NODE_ENV: "test", DATABASE_URL: "postgresql://unused@127.0.0.1:1/unused",
+  NODE_ENV: "test", PORTFOLIO_COLLECTIONS_ENABLED: "false", DATABASE_URL: "postgresql://unused@127.0.0.1:1/unused",
   DIRECT_URL: "postgresql://unused@127.0.0.1:1/unused", PORT: "0", API_PORT: "0",
   R2_ACCOUNT_ID: "unused", R2_ACCESS_KEY_ID: "unused", R2_SECRET_ACCESS_KEY: "unused",
   R2_BUCKET_NAME: "unused", R2_PUBLIC_URL: "https://storage.invalid",
@@ -13,6 +13,8 @@ Object.assign(process.env, {
 });
 require("ts-node").register({ project: path.join(__dirname, "../tsconfig.json"), transpileOnly: true });
 require("reflect-metadata");
+// Authorization harness stubs PDF bytes; pixel-level protection has its own real-renderer tests.
+require("../src/modules/portfolio-projects/portfolio-live-preview").portfolioWatermarkedPreviewPdf = async bytes => bytes;
 const { Global, Module, ValidationPipe } = require("@nestjs/common");
 const { NestFactory } = require("@nestjs/core");
 const { PrismaService } = require("../src/prisma/prisma.service");
@@ -200,7 +202,7 @@ function operations(id) {
     ["POST", `/public/${id}/artworks/upload`, image()], ["POST", `/public/${id}/profile-image`, image()],
     ["POST", `/public/${id}/collection-cover`, image()], ["POST", `/public/${id}/demo-payment`],
     ["POST", `/public/${id}/cover-image`, image()],
-    ["POST", `/public/${id}/generate-pdf`], ["GET", `/public/${id}/preview-pdf`], ["GET", `/public/${id}/cover-test-pdf`],
+    ["POST", `/public/${id}/generate-pdf`], ["GET", `/public/${id}/preview-pdf`], ["GET", `/public/${id}/live-preview`], ["GET", `/public/${id}/cover-test-pdf`],
   ];
 }
 

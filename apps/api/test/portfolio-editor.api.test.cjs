@@ -56,7 +56,7 @@ test('preview and clean development export use the current document without pers
   const preview = await request('preview', d), pdf = await request('test-export', d);
   assert.equal(preview.status, 200, JSON.stringify(preview.body)); assert.equal(pdf.status, 200, JSON.stringify(pdf.body));
   assert.equal(pdf.body.subarray(0, 5).toString(), '%PDF-'); assert(Number(pdf.headers.get('x-portfolio-page-count')) > 0);
-  // Same renderer, only the preview contains the watermark font/content objects.
+  // Preview is flattened to page pixels; clean exports retain editable/vector content.
   const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
   async function texts(bytes) {
     const task = getDocument({ data: new Uint8Array(bytes), useSystemFonts: true });
@@ -64,7 +64,7 @@ test('preview and clean development export use the current document without pers
     finally { await task.destroy(); }
   }
   const watermarked = await texts(preview.body), clean = await texts(pdf.body);
-  assert.match(watermarked, /ARTBOARD\s*PREVIEW/); assert.doesNotMatch(clean, /ARTBOARD\s*PREVIEW/);
+  assert.equal(watermarked.trim(), "", "Preview must contain only baked page images"); assert.doesNotMatch(clean, /ARTBOARD\s*PREVIEW/);
   assert.match(clean, /Unsaved PDF Artist/i); assert.match(clean, /Unsaved artwork/i);
   assert.equal(pdf.headers.get('cache-control'), 'no-store');
   assert.deepEqual(await counts(), before);

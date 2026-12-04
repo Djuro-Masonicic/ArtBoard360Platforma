@@ -4,23 +4,9 @@ import { redirect } from "next/navigation";
 
 import { clearAdminSessionToken, setAdminSessionToken } from "@/lib/admin-session";
 import { clearArtistSessionToken, setArtistSessionToken } from "@/lib/artist-session";
+import { readSafeReturnTo } from "@/lib/safe-return-to";
 import { ApiError } from "@/services/api";
 import { loginAdmin, loginArtist } from "@/services/auth";
-
-function readSafeReturnTo(formData: FormData): string | null {
-  const returnTo = String(formData.get("returnTo") ?? "").trim();
-
-  if (!returnTo) {
-    return null;
-  }
-
-  // Keep redirects inside this app only. External URLs should never be accepted from a form field.
-  if (!returnTo.startsWith("/") || returnTo.startsWith("//") || returnTo.includes("://")) {
-    return null;
-  }
-
-  return returnTo;
-}
 
 /**
  * One shared login action keeps the public login page simple:
@@ -33,7 +19,7 @@ export async function loginArtistAction(
 ): Promise<{ error: string | null }> {
   const email = String(formData.get("email") ?? "").trim();
   const password = String(formData.get("password") ?? "");
-  const returnTo = readSafeReturnTo(formData);
+  const returnTo = readSafeReturnTo(formData.get("returnTo"));
 
   if (!email || !password) {
     return {
@@ -46,11 +32,12 @@ export async function loginArtistAction(
    * who is an admin. We first try the admin endpoint, and only if it responds
    * with 401 do we fall back to the artist endpoint.
    */
+  let authenticatedAsAdmin = false;
   try {
     const adminResponse = await loginAdmin({ email, password });
     await clearArtistSessionToken();
     await setAdminSessionToken(adminResponse.token);
-    redirect("/admin");
+    authenticatedAsAdmin = true;
   } catch (error) {
     if (!(error instanceof ApiError) || error.status !== 401) {
       return {
@@ -59,11 +46,13 @@ export async function loginArtistAction(
     }
   }
 
+  // Next redirects throw; keep them outside API error handling.
+  if (authenticatedAsAdmin) redirect("/admin");
+
   try {
     const response = await loginArtist({ email, password });
     await clearAdminSessionToken();
     await setArtistSessionToken(response.token);
-    redirect(returnTo ?? "/artist/dashboard");
   } catch (error) {
     if (error instanceof ApiError && error.status === 401) {
       return {
@@ -75,6 +64,8 @@ export async function loginArtistAction(
       error: "Prijava trenutno nije dostupna. Pokusaj ponovo.",
     };
   }
+
+  redirect(returnTo ?? "/artist/dashboard");
 }
 
 export async function logoutArtistAction() {

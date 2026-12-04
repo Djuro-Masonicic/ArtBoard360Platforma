@@ -151,6 +151,8 @@
   gap: 16px;
 }
 
+.sessionActions { min-width: 44px; }
+
 .loginLink,
 .accountLink {
   display: inline-flex;
@@ -516,4 +518,8 @@
 @media (max-width: 359px) {
   .frame .shell { gap: 8px; padding-left: 14px; }
   .frame .portfolioMobileAction { width: 105px; }
+}
+
+@media (max-width: 1279px) {
+  .frame .sessionActions { display: flex; margin-left: auto; }
 }

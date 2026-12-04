@@ -1,4 +1,6 @@
 "use client";
+import { UiLoader } from "./ui-loader";
+import { UiLoadingOverlay } from "./ui-loading-overlay";
 import { createElement,Fragment,useEffect,useMemo,useRef,useState } from 'react';
 import { generationIssues,editorPatch,configFromState,configKey,contentKey,initialState,renderGraphic,renderUi,selected,view } from '@artboard/promotion-renderer';
 import type { PromotionData,PromotionVersion } from '@/lib/promotions';
@@ -129,5 +131,5 @@ export function PromotionEditor({initial}:{initial:PromotionData}){
     </section>;
   }
   if(!data.available){v.hasFlash=true;v.flashText='Generisanje nije dostupno dok se ne podese privatni storage i Chrome. Draft i pregled su dostupni.';}
-  return <div ref={root} className="promotion-root" data-theme={theme} data-busy={busy?'true':'false'} data-status={error?'error':success?'success':'idle'}>{renderUi(theme,v,createElement,Fragment)}</div>;
+  return <div ref={root} className="promotion-root" data-theme={theme} data-busy={busy?'true':'false'} data-status={error?'error':success?'success':'idle'}><UiLoadingOverlay active={generating} label="Pripremamo tvoju objavu" detail="Generišemo slajdove i fajlove za preuzimanje." />{busy && !generating ? <UiLoader className="promotion-loading-state" variant="inline" label="Obrađujemo zahtjev…" /> : null}{renderUi(theme,v,createElement,Fragment)}</div>;
 }

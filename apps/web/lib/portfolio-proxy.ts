@@ -10,7 +10,7 @@ export async function proxyPortfolioRequest(request: Request, id: string, operat
   const collectionPath = operation.slice("collections/".length);
   const collectionAllowed = collectionOperation && (
     (["catalog", "source-changes"].includes(collectionPath) && method === "GET") ||
-    (["commands", "preview-pdf"].includes(collectionPath) && method === "POST") ||
+    (["commands", "preview-pdf", "live-preview"].includes(collectionPath) && method === "POST") ||
     (/^[a-f0-9-]{36}\/publish-plan$/i.test(collectionPath) && uuid.test(collectionPath.split("/")[0]!) && method === "GET") ||
     (/^[a-f0-9-]{36}\/cover$/i.test(collectionPath) && uuid.test(collectionPath.split("/")[0]!) && method === "POST")
   );
@@ -20,7 +20,7 @@ export async function proxyPortfolioRequest(request: Request, id: string, operat
       ? method === "PATCH"
       : ["artworks/upload", "profile-image", "cover-image", "collection-cover", "demo-payment", "generate-pdf", "share"].includes(operation)
         ? method === "POST"
-        : operation === "cover-test-pdf" && method === "GET";
+        : ["cover-test-pdf", "live-preview"].includes(operation) && method === "GET";
   if (!uuid.test(id) || !(allowed || collectionAllowed || ownerOperation)) return Response.json({ message: "Unknown portfolio operation." }, { status: 404 });
 
   const origin = request.headers.get("origin");
@@ -29,7 +29,7 @@ export async function proxyPortfolioRequest(request: Request, id: string, operat
   }
 
   const token = await getArtistSessionToken();
-  if ((collectionOperation || ownerOperation) && !token) return Response.json({ message: "Artist authentication is required." }, { status: 401 });
+  if ((collectionOperation || ownerOperation || operation === "live-preview") && !token) return Response.json({ message: "Artist authentication is required." }, { status: 401 });
   const headers = new Headers();
   if (token) headers.set("Authorization", `Bearer ${token}`);
   const contentType = request.headers.get("content-type");
@@ -48,7 +48,7 @@ export async function proxyPortfolioRequest(request: Request, id: string, operat
     ...(method !== "GET" ? { body: await request.arrayBuffer() } : {}),
   });
   const responseHeaders = new Headers({ "Cache-Control": "no-store" });
-  for (const name of ["Content-Type", "Content-Disposition", "X-Portfolio-Page-Count", "X-Content-Type-Options"]) {
+  for (const name of ["Content-Type", "Content-Disposition", "X-Portfolio-Page-Count", "X-Portfolio-Watermarked", "X-Content-Type-Options"]) {
     const value = response.headers.get(name);
     if (value) responseHeaders.set(name, value);
   }

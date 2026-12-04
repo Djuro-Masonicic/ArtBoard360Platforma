@@ -1,3 +1,4 @@
+import { portfolioWatermarkedPreviewPdf } from "./portfolio-live-preview";
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
 import { randomUUID, createHash } from "node:crypto";
 import { plainToInstance } from "class-transformer";
@@ -111,11 +112,12 @@ export class PortfolioEditorService {
     }
     return { project: p, source, allowed };
   }
-  async render(owner: string, document: string, files: Express.Multer.File[], clean = false) {
+  async render(owner: string, document: string, files: Express.Multer.File[], clean = false, live = false) {
     if (clean && env.nodeEnv !== "development") throw new NotFoundException();
     const { project } = await this.prepare(owner, this.input(document), files);
     if (!buildPortfolioDocumentPlan(project).pages.length) throw new BadRequestException("Izaberi sadržaj PDF-a.");
-    let count = 0; const buffer = await generatePortfolioPdf(project, { watermark: !clean, onPageCount: n => { count = n; } }); return { buffer, count };
+    if (live) return this.projects.renderLivePreview(project, owner);
+    let count = 0; const buffer = await generatePortfolioPdf(project, { watermark: !clean, onPageCount: n => { count = n; } }); return { buffer: clean ? buffer : await portfolioWatermarkedPreviewPdf(buffer), count, contentType: "application/pdf", watermarked: !clean };
   }
   async save(owner: string, document: string, files: Express.Multer.File[]) {
     const raw = this.input(document), id = identity(raw.saveKey);

@@ -1,0 +1,25 @@
+.loader { display: flex; align-items: center; justify-content: center; gap: 14px; color: inherit; font-family: inherit; }
+.panel { min-height: 180px; padding: 28px 20px; flex-direction: column; text-align: center; }
+.inline { display: inline-flex; min-width: 0; gap: 10px; vertical-align: middle; }
+.copy { display: flex; flex-direction: column; gap: 7px; max-width: 38ch; font-size: 14px; line-height: 1.55; }
+.copy strong { font-size: inherit; font-weight: 700; }
+.copy > span { font-weight: 400; opacity: .72; }
+.inline .copy { text-align: left; }
+.fullscreen { position: fixed; inset: 0; box-sizing: border-box; width: 100%; height: 100%; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 24px; border: 0; background: #f7f7fa; color: #111318; font-family: inherit; overflow: auto; overscroll-behavior: contain; cursor: progress; }
+.fullscreen[open] { display: grid; place-items: center; }
+.fullscreen::backdrop { background: #f7f7fa; }
+.fullscreenContent { display: flex; width: min(100%, 460px); min-width: 0; flex-direction: column; align-items: center; gap: 28px; text-align: center; }
+.fullscreenContent .copy { width: 100%; max-width: 38ch; gap: 12px; overflow-wrap: anywhere; }
+.fullscreenContent .copy strong { font-size: 24px; line-height: 1.25; }
+.fullscreenContent .copy > span { color: #666b7b; opacity: 1; }
+.comet { --comet-dot: 5px; --comet-tail: 12px; display: inline-block; position: relative; width: 44px; height: 18px; flex: 0 0 44px; vertical-align: middle; }
+.cometLarge { --comet-dot: 9px; --comet-tail: 52px; width: min(240px, 85%); height: 40px; flex: 0 0 40px; }
+.comet::before { content: ""; position: absolute; top: 50%; left: 0; right: 0; height: 1px; background: currentColor; opacity: .16; }
+.comet > span { position: absolute; top: calc(50% - var(--comet-dot) / 2); left: 0; width: var(--comet-dot); height: var(--comet-dot); border-radius: 50%; background: currentColor; color: #1677ff; box-shadow: 0 0 16px currentColor; animation: cometTravel 3s ease-in-out infinite alternate; }
+.comet > span::before { content: ""; position: absolute; right: calc(var(--comet-dot) / 2); top: calc(var(--comet-dot) / 2 - 1px); width: var(--comet-tail); height: 2px; background: linear-gradient(90deg, transparent, currentColor); opacity: .5; }
+@keyframes cometTravel { 0% { left: 0; color: #1677ff; } 50% { color: #ff2341; } 100% { left: calc(100% - var(--comet-dot)); color: #ffcf22; } }
+@media (max-width: 420px) { .fullscreenContent .copy strong { font-size: 21px; } }
+@media (prefers-reduced-motion: reduce) {
+  .comet > span { animation: none; left: calc(50% - var(--comet-dot) / 2); box-shadow: none; }
+  .comet > span::before { display: none; }
+}

@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState, type CSSProperties } from "react";
 
 import { ArtBoardLogo } from "@/components/artboard-logo";
+import { ArtBoardAccountMenu } from "@/components/artboard-account-menu";
 import { siteRoutes } from "@/lib/site-routes";
 
 import styles from "./artboard-site-header.module.css";
@@ -21,7 +22,9 @@ const navigationItems = [
 
 type ArtBoardSiteHeaderProps = {
   session?: {
+    kind?: "artist" | "admin";
     name: string;
+    avatarUrl?: string | null;
     primaryHref: string;
     publicProfileHref?: string;
   } | null;
@@ -111,17 +114,9 @@ export function ArtBoardSiteHeader({ session = null }: ArtBoardSiteHeaderProps) 
           })}
         </nav>
 
-        <div className={styles.actions}>
+        <div className={`${styles.actions} ${session ? styles.sessionActions : ""}`}>
           {session ? (
-            isDashboard ? (
-              <Link className="inline-flex h-[42px] items-center justify-center rounded-full bg-gradient-to-r from-[#1a7cff] to-[#d63273] px-6 text-[12px] font-extrabold uppercase text-white" href={session.publicProfileHref ?? session.primaryHref}>
-                Javni profil
-              </Link>
-            ) : (
-              <Link className={styles.accountLink} href={session.primaryHref}>
-                {session.name}
-              </Link>
-            )
+            <ArtBoardAccountMenu session={session} onOpen={() => setIsMenuOpen(false)} closeWhen={isMenuOpen} />
           ) : (
             <>
               <Link className={styles.loginLink} href={siteRoutes.login}>Uloguj se</Link>
@@ -132,9 +127,9 @@ export function ArtBoardSiteHeader({ session = null }: ArtBoardSiteHeaderProps) 
           )}
         </div>
 
-        {isPortfolioBuilderLanding ? (
-          <Link className={styles.portfolioMobileAction} href={session?.primaryHref ?? siteRoutes.artistApplication}>
-            {session ? "Moj nalog" : "Prijavi se"}
+        {isPortfolioBuilderLanding && !session ? (
+          <Link className={styles.portfolioMobileAction} href={siteRoutes.artistApplication}>
+            Prijavi se
           </Link>
         ) : null}
 

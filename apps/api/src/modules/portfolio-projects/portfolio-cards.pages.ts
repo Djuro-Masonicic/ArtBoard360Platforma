@@ -142,11 +142,11 @@ export class CardsPdfPages {
     }
     const height = collection ? 468.7 : 551.8;
     await this.k.image(a.imageUrl, 68, this.y, 658, height, "contain", .5, 15.1); this.y += height + 30.2;
-    const c = new Card(this.k), fields = [[this.label("NAZIV RADA", "TITLE"), a.title], [this.label("GODINA", "YEAR"), a.year], [this.label("KOLEKCIJA", "COLLECTION"), collection?.title || a.collectionName || "—"], [this.label("TEHNIKA / DISCIPLINA", "TECHNIQUE / DISCIPLINE"), joined(a.technique || this.p.discipline, a.dimensions)]];
+    const c = new Card(this.k), fields = [[this.label("NAZIV RADA", "TITLE"), a.title], [this.label("GODINA", "YEAR"), a.year], [this.label("KOLEKCIJA", "COLLECTION"), collection?.title || (this.p.collectionSchemaVersion === 2 ? "" : a.collectionName)], [this.label("TEHNIKA / DISCIPLINA", "TECHNIQUE / DISCIPLINE"), joined(a.technique || this.p.discipline, a.dimensions)]].filter(([, value]) => clean(value));
     let y = 0;
-    for (let row = 0; row < 2; row++) {
+    for (let row = 0; row < Math.ceil(fields.length / 2); row++) {
       let end = y;
-      for (let col = 0; col < 2; col++) { const [label, value] = fields[row * 2 + col]!, x = col * 325.2; c.text(label, x, y, 287.4, 11.33, true, ink); end = Math.max(end, c.text(value || "—", x, y + 20.23, 287.4, 12.27)); }
+      for (let col = 0; col < 2; col++) { const field = fields[row * 2 + col]; if (!field) continue; const [label, value] = field, x = col * 325.2; c.text(label, x, y, 287.4, 11.33, true, ink); end = Math.max(end, c.text(value, x, y + 20.23, 287.4, 12.27)); }
       y = end + 15.9;
     }
     y = c.caption(joined(a.title, a.technique || this.p.discipline), a.year, y + 11.3);
@@ -164,9 +164,12 @@ export class CardsPdfPages {
       y = c.text(value.replace(/^https?:\/\//, ""), 249.4, y, 363.2, 12.53, false, ink, 1.45, target) + 11.3;
     }
     c.height = Math.max(c.height, y - 11.3); await this.put(c);
-    const links = new Card(this.k); y = links.heading(this.label("Portfolio linkovi", "Portfolio links"), 0, 0, 431.2);
+    const links = new Card(this.k); y = this.k.links().length ? links.heading(this.label("Portfolio linkovi", "Portfolio links"), 0, 0, 431.2) : 0;
     for (const [name, url] of this.k.links()) y = links.text(`${name}: ${url.replace(/^https?:\/\//, "")}`, 0, y, 431.2, 12.53, false, ink, 1.45, url) + 6;
-    links.add(0, 164.63, (top, left) => this.k.qr(left + 461.4, top)); await this.put(links);
+    if (this.k.link(this.p.artboardProfileUrl) || this.k.links().length) {
+      links.add(0, 164.63, (top, left) => this.k.qr(left + 461.4, top)); await this.put(links);
+    }
+    if (!(this.p.coverImageUrl || artworks[0]?.imageUrl)) return;
     const imageHeight = 635.4 * 675 / 1200, height = imageHeight + 22.6;
     if (this.y + height > 1021) this.continuation(); this.y = Math.max(this.y, 1021 - height);
     this.k.rect(68, this.y, 658, height, "#ffffff", 15.1);

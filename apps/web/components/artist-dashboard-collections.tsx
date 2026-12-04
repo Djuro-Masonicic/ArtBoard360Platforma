@@ -1,4 +1,5 @@
 ﻿"use client";
+import { UiLoader } from "./ui-loader";
 import { useEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, Check, Plus, X } from "lucide-react";
 import { requestArtistCollections, uploadArtistCollectionCover, type ArtistCollectionsReady, type ArtistCollectionsState } from "@/services/artist-collections";
@@ -79,7 +80,7 @@ export function ArtistDashboardCollections({ newRequest, active, onSaved, onDirt
   return <section className={styles.panel} aria-label="Kolekcije umjetnika" aria-busy={busy}>
     <p className={styles.notice}>Kolekcija koristi radove koje već imaš u koraku Radovi, bez ponovnog dodavanja fotografija. Brisanjem kolekcije radovi ostaju na profilu.</p>
     {error ? <div className={styles.message} role="alert">{error} <button type="button" className={styles.iconButton} aria-label="Osvježi podatke kolekcija bez brisanja unosa" onClick={() => void requestArtistCollections().then(setState).catch(e => setError(e.message))}>↻</button></div> : null}
-    {!state && !error ? <p className={styles.helper}>Učitavanje kolekcija…</p> : null}
+    {!state && !error ? <UiLoader label="Učitavamo kolekcije" /> : null}
     {state && !state.available ? <p className={styles.message}>{state.message}</p> : null}
     {state?.available ? <>
       {state.collections.map((c, index) => <article className={`${styles.card} ${styles.collectionCard}`} key={c.id} aria-label={`Kolekcija ${c.title}`}><div className={styles.collectionTop}><div className={styles.collectionTitle}><h2>{c.title}</h2><p className={styles.helper}>{state.artworks.filter(w => w.artistCollectionId===c.id).length} radova{c.description ? ` · ${c.description}` : ""}</p></div><div className={styles.actions}><button type="button" className={styles.iconButton} disabled={busy || index===0} aria-label={`Pomjeri kolekciju ${c.title} gore`} onClick={() => orderCollection(index,-1)}><ArrowUp size={14} /></button><button type="button" className={styles.iconButton} disabled={busy || index===state.collections.length-1} aria-label={`Pomjeri kolekciju ${c.title} dolje`} onClick={() => orderCollection(index,1)}><ArrowDown size={14} /></button><button type="button" className={styles.outline} disabled={busy} onClick={() => edit(c.id)}>Uredi</button><button type="button" className={styles.danger} disabled={busy} onClick={() => { if (window.confirm(`Obriši kolekciju „${c.title}”? Radovi i fotografije ostaju sačuvani.`)) void mutate(c.id,"DELETE",{},draft?.id===c.id); }}>Obriši</button></div></div>

@@ -7,7 +7,7 @@ function buildPortfolioDocumentPlan(project) {
   const groups = [];
   if (format === 1) {
     const artworks = all.filter(w => w.isSelected).sort((a, b) => a.orderIndex - b.orderIndex);
-    groups.push({ collection: null, artworks, legacyIntro: true });
+    groups.push({ collection: null, artworks, legacyIntro: artworks.length > 0 && Boolean(String(project.collectionName || '').trim()) });
   } else {
     const ids = new Set(collections.map(c => c.id));
     for (const work of all) if (work.portfolioCollectionId && !ids.has(work.portfolioCollectionId)) throw Error('Invalid portfolio collection membership');

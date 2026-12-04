@@ -27,7 +27,7 @@ export function ArtBoardProofStrip({
             <span>Uz podršku</span>
             <div className="artboard-proof-strip__support-lockup">
               <img
-                src="/artboard-general/ministarstvo_kulture_i_medija_white.png"
+                src="/artboard-general/ministarstvo_kulture_i_medija_black.png"
                 alt="Ministarstvo kulture i medija Crne Gore"
                 loading="lazy"
                 decoding="async"

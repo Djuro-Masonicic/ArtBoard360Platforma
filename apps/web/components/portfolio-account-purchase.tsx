@@ -1,4 +1,5 @@
 "use client";
+import { UiLoadingOverlay } from "./ui-loading-overlay";
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { newDeliverySecret } from "@/lib/portfolio-guest-transport";
@@ -25,6 +26,6 @@ export function PortfolioAccountPurchase({ id, disabled }: { id: string; disable
     } catch (failure) { setError(failure instanceof Error ? failure.message : "Narudžbina nije pripremljena."); }
     finally { sending.current = false; setBusy(false); }
   }
-  return <div><button type="button" className={styles.outline} disabled={busy || disabled} onClick={() => void prepare()}>{busy ? "Priprema…" : "Plati dodatni izvoz"}</button>
+  return <div><UiLoadingOverlay active={busy} label="Pripremamo plaćanje" detail="Otvaramo detalje dodatnog izvoza." /><button type="button" className={styles.outline} disabled={busy || disabled} onClick={() => void prepare()}>{busy ? "Priprema…" : "Plati dodatni izvoz"}</button>
     {error ? <p className={styles.error} role="alert">{error}</p> : null}</div>;
 }

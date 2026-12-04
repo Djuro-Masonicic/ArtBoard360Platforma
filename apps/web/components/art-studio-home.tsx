@@ -552,7 +552,7 @@ function ArtBoardIntro() {
         <div className={styles.artboardHero}>
           <div className={`${styles.artboardHeroCopy} ${styles.reveal}`} data-reveal="">
           <p className={styles.lightEyebrow}>Created by Art Studio 360</p>
-          <h2><span className={styles.artboardGradient}>ArtBoard.</span> Tvoj prostor<br />za umjetnost.</h2>
+          <h2><span className={styles.artboardGradient}>ArtBoard.</span> Tvoj prostor <span className={styles.keepTogether}>za umjetnost.</span></h2>
           <p>Kreiraj profesionalni profil, predstavi svoje radove, generiši portfolio i koristi praktične alate za promociju, učenje i razvoj umjetničke karijere.</p>
           <div className={styles.artboardActions}>
             <a className={styles.artboardPrimary} href="https://art-board.me" target="_blank" rel="noopener">Istraži ArtBoard ↗</a>

@@ -1,4 +1,6 @@
 "use client";
+import { UiLoader } from "./ui-loader";
+import { UiLoadingOverlay } from "./ui-loading-overlay";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { PortfolioProject } from "@/types/api";
@@ -12,6 +14,7 @@ export function PortfolioGuestCheckout({ project, adapter, onPreview, disabled =
   const [busy, setBusy] = useState(false), [error, setError] = useState(""), [purchase, setPurchase] = useState<string | null>(null);
   const sending = useRef(false);
   const attempt = useRef<{ operationKey: string; secret: string; project: PortfolioProject } | null>(null), preview = useRef("");
+  const [operation, setOperation] = useState<"preview" | "purchase" | null>(null);
   const [price, setPrice] = useState<number | null>(null);
   useEffect(() => {
     const abort = new AbortController();
@@ -29,7 +32,7 @@ export function PortfolioGuestCheckout({ project, adapter, onPreview, disabled =
       return;
     }
     sending.current = true;
-    setBusy(true); setError("");
+    setBusy(true); setOperation(action); setError("");
     try {
       if (!attempt.current && action === "purchase") attempt.current = { operationKey: crypto.randomUUID(), secret: newDeliverySecret(), project: structuredClone(project) };
       const frozen = action === "preview" ? { operationKey: crypto.randomUUID(), secret: newDeliverySecret(), project } : attempt.current!;
@@ -45,9 +48,11 @@ export function PortfolioGuestCheckout({ project, adapter, onPreview, disabled =
       }
       else { const url = URL.createObjectURL(await response.blob()); if (preview.current) URL.revokeObjectURL(preview.current); preview.current = url; onPreview(url); }
     } catch (failure) { setError(failure instanceof Error ? failure.message : "Zahtjev nije uspio."); }
-    finally { sending.current = false; setBusy(false); }
+    finally { sending.current = false; setBusy(false); setOperation(null); }
   }
   return <section className={styles.card} aria-label="Guest kupovina">
+    <UiLoadingOverlay active={busy && operation === "purchase"} label="Pripremamo plaćanje" detail="Čuvamo sadržaj narudžbine i otvaramo stranicu za plaćanje." />
+    {busy && operation === "preview" ? <UiLoader label="Pripremamo tvoj PDF pregled" detail="Slike i stranice se obrađuju bez čuvanja drafta." /> : null}
     <h2>Guest PDF{price !== null ? ` · ${formatPaymentAmount(price)}` : ""}</h2>
     <p className={styles.help}>Uređivanje je privremeno. Refresh briše nezavršeni rad. Pregled ima watermark i ne čuva draft.</p>
     <button className={styles.outline} disabled={busy || disabled} onClick={() => void send("preview")} type="button">PDF preview</button>

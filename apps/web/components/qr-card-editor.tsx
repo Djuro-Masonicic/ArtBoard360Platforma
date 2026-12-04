@@ -1,4 +1,6 @@
 "use client";
+import { UiLoader, UiLoaderMark } from "./ui-loader";
+import { UiLoadingOverlay } from "./ui-loading-overlay";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
@@ -339,7 +341,7 @@ export function QrCardEditor({ initial }: { initial: QrCardState }) {
       onClick={() => void generate()}
     >
       {busy === "export" ? (
-        <span className={s.spinner} />
+        <UiLoaderMark />
       ) : (
         <Download size={16} />
       )}{" "}
@@ -391,6 +393,7 @@ export function QrCardEditor({ initial }: { initial: QrCardState }) {
 
   return (
     <div className={s.root} data-theme={theme}>
+      <UiLoadingOverlay active={busy === "export" || busy === "download"} label={busy === "download" ? "Preuzimamo tvoju vizit kartu" : "Pripremamo tvoju vizit kartu"} detail="Generišemo PDF i PNG fajlove za preuzimanje." />
       <header className={s.toolbar}>
         <div className={s.toolbarRow}>
           <a href="/artboard" aria-label="ArtBoard">
@@ -999,10 +1002,7 @@ export function QrCardEditor({ initial }: { initial: QrCardState }) {
                   </a>
                 )}
                 {busy === "export" ? (
-                  <p role="status">
-                    <span className={s.spinner} /> Pripremamo tvoju vizit
-                    karticu… PDF i PNG se preuzimaju zajedno kad budu spremni.
-                  </p>
+                  <UiLoader variant="inline" label="Pripremamo PDF i PNG…" />
                 ) : null}
                 {right.processing && busy !== "export" ? (
                   <p>
@@ -1160,7 +1160,7 @@ export function QrCardEditor({ initial }: { initial: QrCardState }) {
                 disabled={Boolean(busy) || !config.name.trim()}
                 onClick={() => void save()}
               >
-                {busy === "save" ? "Čuvamo…" : "Sačuvaj draft"}
+                {busy === "save" ? <UiLoader variant="inline" label="Čuvamo…" /> : "Sačuvaj draft"}
               </button>
               {step === 3 ? (
                 exportButton

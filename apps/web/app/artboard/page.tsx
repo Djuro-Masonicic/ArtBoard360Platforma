@@ -158,7 +158,6 @@ export default async function ArtBoardPage() {
   const communityArtists = toCommunityArtists(getRandomArtists(artists, artists.length))
     .sort((left, right) => Number(right.artworks.length > 1) - Number(left.artworks.length > 1));
   const heroArtworks = getRandomHeroArtworks(artists, ARTBOARD_HERO_ARTWORK_COUNT);
-  const verificationArtworks = getRandomHeroArtworks(artists, 8);
   const testimonialAuthors = new Set(artBoardTestimonialOrder.map((name) => name.trim().toLocaleLowerCase()));
   const testimonialArtistAvatars = artists.filter((artist) => testimonialAuthors.has(artist.name.trim().toLocaleLowerCase())).flatMap((artist) => {
     const avatarUrl = artist.profileThumbnailUrl || artist.profileImageUrl;
@@ -186,7 +185,7 @@ export default async function ArtBoardPage() {
 
       <ArtBoardJourneySection />
 
-      <ArtBoardVerificationSection artworks={verificationArtworks} />
+      <ArtBoardVerificationSection />
 
       <ArtBoardTestimonialsSection artistAvatars={testimonialArtistAvatars} />
 
@@ -194,7 +193,7 @@ export default async function ArtBoardPage() {
 
       <ArtBoardPricingSection />
 
-      <ArtBoardDisciplinesSection artworks={heroArtworks.slice(0, 8)} />
+      <ArtBoardDisciplinesSection artworks={heroArtworks.slice(0, 12)} />
 
       <div className="artboard-disciplines-to-faq" aria-hidden="true" />
 

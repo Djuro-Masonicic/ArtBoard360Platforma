@@ -107,7 +107,14 @@ export function ArtistsBrowser({ artists, totalArtists }: ArtistsBrowserProps) {
                 <Stat value={26} label="Umjetničkih disciplina" suffix="" />
               </div>
             </div>
+          </div>
+        </div>
+      </section>
 
+      <ArtBoardArtistRail artists={showcaseArtists} layout="row" direction="right" catalogId="artists-showcase-catalog" revealOnScroll={false} />
+
+      <section className={styles.browser} id="pretrazivac">
+        <div className={styles.wrap}>
             <div className={styles.heroSearchRow}>
               <form
                 className={styles.heroSearch}
@@ -132,14 +139,6 @@ export function ArtistsBrowser({ artists, totalArtists }: ArtistsBrowserProps) {
                 <button type="submit">Pretraži</button>
               </form>
             </div>
-          </div>
-        </div>
-      </section>
-
-      <ArtBoardArtistRail artists={showcaseArtists} layout="row" direction="right" catalogId="artists-showcase-catalog" />
-
-      <section className={styles.browser} id="pretrazivac">
-        <div className={styles.wrap}>
           <div
             className={styles.disciplineFilters}
             aria-label="Filtriraj po disciplini"
@@ -204,7 +203,7 @@ export function ArtistsBrowser({ artists, totalArtists }: ArtistsBrowserProps) {
           </div>
 
           {visibleArtists.length > 0 ? (
-            <div className={styles.artistGrid}>
+            <div className={`${styles.artistGrid} artboard-artist-catalog`}>
               {visibleArtists.map((artist) => (
                 <ArtistCard artist={artist} key={artist.id} />
               ))}
@@ -252,7 +251,7 @@ export function ArtistsBrowser({ artists, totalArtists }: ArtistsBrowserProps) {
           <div className={styles.ctaInner}>
             <div className={styles.ctaCopy}>
               <p className={styles.ctaEyebrow}>
-                <span />Postani dio ArtBoard zajednice
+                Postani dio ArtBoard zajednice
               </p>
               <h2 data-ab-type="section-title">
                 Tvoj profil može biti <span>sljedeći</span> u pretraživaču.

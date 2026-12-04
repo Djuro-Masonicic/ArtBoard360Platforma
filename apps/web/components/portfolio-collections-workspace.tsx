@@ -1,4 +1,5 @@
 "use client";
+import { UiLoader } from "./ui-loader";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { buildPortfolioDocumentPlan } from "@artboard/portfolio-document-plan";
 import type { PortfolioCollection, PortfolioProject } from "@/types/api";
@@ -129,7 +130,7 @@ function ProfilePicker({ project, collectionId, mode, busy, onSubmit }: { projec
   const [catalog, setCatalog] = useState<PortfolioCatalog | null>(null), [selected, setSelected] = useState<string[]>([]), [error, setError] = useState("");
   useEffect(() => { let active = true; getPortfolioCatalog(project.id).then(data => { if (active) setCatalog(data); }).catch(e => { if (active) setError(e instanceof Error ? e.message : "Izbor nije dostupan."); }); return () => { active = false; }; }, [project.id]);
   if (error) return <p role="alert" className={styles.error}>{error}</p>;
-  if (!catalog) return <p role="status">Učitavanje profila…</p>;
+  if (!catalog) return <UiLoader label="Učitavamo radove i kolekcije" />;
   const items = mode === "import" ? catalog.collections : catalog.artworks;
   return <form className={styles.dialogForm} onSubmit={event => {
     event.preventDefault();

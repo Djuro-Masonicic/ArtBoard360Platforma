@@ -24,11 +24,13 @@
   },
   "dependencies": {
     "@artboard/portfolio-document-plan": "*",
+    "@artboard/promotion-renderer": "*",
     "@artboard/qr-card-renderer": "*",
     "@aws-sdk/client-s3": "^3.883.0",
     "@aws-sdk/s3-request-presigner": "^3.883.0",
     "@fontsource/dm-sans": "^5.2.8",
     "@fontsource/libre-baskerville": "^5.2.10",
+    "@napi-rs/canvas": "^1.0.2",
     "@nestjs/common": "^11.0.0",
     "@nestjs/core": "^11.0.0",
     "@nestjs/platform-express": "^11.0.0",
@@ -40,15 +42,15 @@
     "dejavu-fonts-ttf": "^2.37.3",
     "multer": "^2.0.2",
     "nodemailer": "^8.0.11",
+    "pdfjs-dist": "^6.1.200",
     "pdfkit": "^0.19.1",
     "pg": "^8.16.0",
+    "playwright-core": "^1.64.1",
     "qrcode": "^1.5.4",
     "reflect-metadata": "^0.2.2",
     "resend": "^6.12.4",
     "rxjs": "^7.8.2",
-    "sharp": "^0.35.3",
-    "@artboard/promotion-renderer": "*",
-    "playwright-core": "^1.64.1"
+    "sharp": "^0.35.3"
   },
   "devDependencies": {
     "@types/express": "^5.0.1",

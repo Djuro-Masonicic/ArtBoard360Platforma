@@ -24,9 +24,9 @@ test('PDF map follows collection order and local work order, then the global out
   assert.equal(withoutOutside.pageCount, 8); assert.equal(withoutOutside.artworkCount, 3);
   assert(project.artworks.filter(w => !w.portfolioCollectionId).every(w => w.isSelected));
 });
-test('an empty modern portfolio has no invented collection intro while legacy layout keeps its existing intro', () => {
+test('empty modern and legacy portfolios have no invented collection intro', () => {
   assert.deepEqual(plan({ collectionSchemaVersion: 2 }).pages.map(p => p.kind), ['cover','profile','contact']);
-  assert.deepEqual(plan({}).pages.map(p => p.kind), ['cover','profile','collection','contact']);
+  assert.deepEqual(plan({}).pages.map(p => p.kind), ['cover','profile','contact']);
 });
 test('invalid membership and duplicate selected source snapshots cannot enter the PDF map', () => {
   assert.throws(() => plan({ collectionSchemaVersion: 2, artworks: [{ id: 'a', portfolioCollectionId: 'foreign' }] }), /membership/);

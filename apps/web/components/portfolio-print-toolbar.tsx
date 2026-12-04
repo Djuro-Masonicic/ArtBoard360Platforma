@@ -1,4 +1,5 @@
 "use client";
+import { UiLoadingOverlay } from "./ui-loading-overlay";
 
 import Image from "next/image";
 import Link from "next/link";
@@ -49,6 +50,7 @@ export function PortfolioPrintToolbar({
 
   return (
     <header className="print:hidden fixed left-0 right-0 top-0 z-50 bg-[#05060b]/80 backdrop-blur-[14px]">
+      <UiLoadingOverlay active={isGeneratingCleanPdf} label="Generišemo PDF" detail="Pripremamo finalni portfolio za preuzimanje." />
       <div className="flex min-h-[72px] flex-wrap items-center gap-x-[18px] gap-y-3 px-[clamp(16px,2.4vw,32px)] py-3">
         <Link className="flex shrink-0 items-center" href={`/portfolio-builder/${projectId}`}>
           <Image

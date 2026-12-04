@@ -43,7 +43,7 @@ function mutation(origin = "http://localhost:3000") {
 
 test('collection proxy maps only explicit owned operations and requires the server cookie', async () => {
   const handler = proxy();
-  for (const [method, operation] of [['GET','collections/catalog'],['GET','collections/source-changes'],['GET',`collections/${id}/publish-plan`],['POST','collections/commands'],['POST','collections/preview-pdf'],['POST',`collections/${id}/cover`]]) {
+  for (const [method, operation] of [['GET','collections/catalog'],['GET','collections/source-changes'],['GET',`collections/${id}/publish-plan`],['POST','collections/commands'],['POST','collections/preview-pdf'],['POST','collections/live-preview'],['POST',`collections/${id}/cover`]]) {
     const request = new Request(`http://localhost:3000/api/portfolio-projects/${id}/actions/${operation}`, { method, headers: { Origin:'http://localhost:3000', Authorization:'Bearer forged' }, ...(method==='POST'?{body:'{}'}:{}) });
     assert.equal((await handler.proxyPortfolioRequest(request.clone(),id,operation)).status,200);
     assert.equal(handler.calls.at(-1).url,`http://backend.invalid:4000/portfolio-projects/me/${id}/${operation}`);
@@ -52,6 +52,13 @@ test('collection proxy maps only explicit owned operations and requires the serv
   }
   assert.equal((await handler.proxyPortfolioRequest(mutation(),id,'collections/commands')).status,404);
   assert.equal((await handler.proxyPortfolioRequest(new Request('http://localhost:3000',{method:'POST'}),id,'collections/../../admin')).status,404);
+});
+
+test('screen preview proxy uses only the verified session; anonymous requests never reach the backend', async () => {
+  const request = new Request(`http://localhost:3000/api/portfolio-projects/${id}/actions/live-preview`);
+  const authenticated=proxy();assert.equal((await authenticated.proxyPortfolioRequest(request,id,'live-preview')).status,200);
+  assert.equal(authenticated.calls[0].url,`http://backend.invalid:4000/portfolio-projects/public/${id}/live-preview`);
+  const anonymous=proxy(null);assert.equal((await anonymous.proxyPortfolioRequest(request,id,'live-preview')).status,401);assert.equal(anonymous.calls.length,0);
 });
 test("project proxy forwards only the server session credential and preserves DTO validation input", async () => {
   const handler = proxy();

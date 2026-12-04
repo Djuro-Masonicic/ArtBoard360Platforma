@@ -19,9 +19,9 @@ type PortfolioProjectForPdf = PortfolioProject & {
 
 type PortfolioPdfGenerationOptions = {
   /**
-   * Preview PDFs are allowed before payment, so the watermark is the real
-   * protection. The browser may still technically receive the file, but this
-   * makes it unusable as a clean portfolio export.
+   * Draw the watermark into the server-side document. Before sending an unpaid
+   * preview, callers must rasterize it with portfolioScreenPreview or
+   * portfolioWatermarkedPreviewPdf so the watermark is not a removable layer.
    */
   watermark?: boolean;
   onPageCount?: (count: number) => void;
@@ -464,8 +464,11 @@ class PortfolioTemplateContext {
   }
 
   async artworkPageForDesign(artwork: PortfolioArtwork, index: number) {
+    const collection = this.project.collections?.find(row => row.id === artwork.portfolioCollectionId);
+    const work = { ...artwork, collectionName: this.project.collectionSchemaVersion === 2
+      ? collection?.title ?? null : artwork.collectionName || this.project.collectionName };
     return this.withPageTemplate(this.designConfig.pages.artwork, () =>
-      this.artworkPageForTemplate(artwork, index),
+      this.artworkPageForTemplate(work, index),
     );
   }
 
@@ -690,7 +693,7 @@ class PortfolioTemplateContext {
       .font(this.headingFont())
       .fontSize(10)
       .fillColor(INK)
-      .text((this.project.discipline || "Vizuelna umjetnica").toUpperCase(), textX, 154, {
+      .text((this.project.discipline || "").toUpperCase(), textX, 154, {
         characterSpacing: 1.2,
         width: pageWidth - textX - 70,
       });
@@ -767,13 +770,13 @@ class PortfolioTemplateContext {
     const contentWidth = this.pageWidth() - left * 2;
     const bioText =
       this.project.biography?.trim() ||
-      "Ovdje unesite biografiju umjetnika. Tekst treba kratko da predstavi praksu, iskustvo i umjetnicki razvoj.";
+      "";
     const statementText =
       this.project.artistStatement?.trim() ||
-      "Ovdje unesite tekst o radu umjetnika. Ovaj dio objasnjava ideje, motive, proces i teme koje se ponavljaju u umjetnickom radu.";
+      "";
     const selectedArtworks = artworks.slice(0, 9);
 
-    this.salesSectionTitle("O UMJETNIKU", left, top);
+    if (bioText || statementText) this.salesSectionTitle("O UMJETNIKU", left, top);
 
     this.document
       .font(this.bodyFont())
@@ -803,7 +806,7 @@ class PortfolioTemplateContext {
     const gap = 14;
     const cardSize = (contentWidth - gap * 2) / 3;
 
-    for (let index = 0; index < 9; index += 1) {
+    for (let index = 0; index < selectedArtworks.length; index += 1) {
       const artwork = selectedArtworks[index];
       const column = index % 3;
       const row = Math.floor(index / 3);
@@ -841,11 +844,11 @@ class PortfolioTemplateContext {
 
     const bioText =
       this.project.biography?.trim() ||
-      "Ovdje unesite biografiju umjetnika. Tekst treba kratko da predstavi obrazovanje, praksu, iskustvo i umjetnicki razvoj.";
+      "";
 
     const statementText =
       this.project.artistStatement?.trim() ||
-      "Ovdje unesite tekst o radu umjetnika. Ovaj dio objasnjava ideje, motive, proces i teme koje se ponavljaju u umjetnickom radu.";
+      "";
 
     const selectedArtworks = artworks.slice(0, 6);
 
@@ -880,13 +883,13 @@ class PortfolioTemplateContext {
         });
     };
 
-    drawSectionTitle(left, top, BRAND_BLUE, "BIOGRAFIJA UMJETNIKA");
+    if (bioText) drawSectionTitle(left, top, BRAND_BLUE, "BIOGRAFIJA UMJETNIKA");
     drawParagraph(left, top + 22, bioText, contentWidth);
 
     const workSectionY = top + 142;
 
-    drawSectionTitle(left, workSectionY, BRAND_RED, "O RADU UMJETNIKA");
-    drawParagraph(left, workSectionY + 22, bioText, contentWidth);
+    if (statementText) drawSectionTitle(left, workSectionY, BRAND_RED, "O RADU UMJETNIKA");
+    drawParagraph(left, workSectionY + 22, statementText, contentWidth);
 
     const artworksSectionY = workSectionY + 132;
 
@@ -901,7 +904,7 @@ class PortfolioTemplateContext {
     const cardSize = 158;
     const gap = 12;
 
-    for (let index = 0; index < 6; index += 1) {
+    for (let index = 0; index < selectedArtworks.length; index += 1) {
       const artwork = selectedArtworks[index];
 
       const column = index % 3;
@@ -945,7 +948,7 @@ class PortfolioTemplateContext {
       this.pageWidth() - 98,
       150,
       {
-        fallback: "Biografija jos nije unesena.",
+        fallback: "",
       },
     );
 
@@ -957,7 +960,7 @@ class PortfolioTemplateContext {
       this.pageWidth() / 2 - 98,
       150,
       {
-        fallback: "Artist statement jos nije unesen.",
+        fallback: "",
       },
     );
 
@@ -978,25 +981,25 @@ class PortfolioTemplateContext {
     );
     this.compactInfoSection(
       "EMAIL",
-      [this.project.email ?? "Nije unesen"],
+      [this.project.email ?? ""],
       asideX,
       178 + asideY,
     );
     this.compactInfoSection(
       "BROJ TELEFONA",
-      [this.project.phone ?? "Nije unesen"],
+      [this.project.phone ?? ""],
       asideX,
       238 + asideY,
     );
     this.compactInfoSection(
       "LOKACIJA",
-      [this.project.location ?? "Nije unesena"],
+      [this.project.location ?? ""],
       asideX,
       298 + asideY,
     );
     this.compactInfoSection(
       "DISCIPLINA",
-      [this.project.discipline ?? "Nije unesena"],
+      [this.project.discipline ?? ""],
       asideX,
       358 + asideY,
     );
@@ -1004,9 +1007,9 @@ class PortfolioTemplateContext {
     this.compactInfoSection(
       "LINKOVI",
       [
-        this.project.websiteUrl ?? "Nije unesen",
-        this.project.instagramUrl ?? "Nije unesen",
-        this.project.artboardProfileUrl ?? "Nije unesen",
+        this.project.websiteUrl ?? "",
+        this.project.instagramUrl ?? "",
+        this.project.artboardProfileUrl ?? "",
       ],
       asideX,
       418 + asideY,
@@ -1071,13 +1074,13 @@ class PortfolioTemplateContext {
     const collectionName =
       this.project.collectionName ??
       artwork?.collectionName ??
-      "NAZIV KOLEKCIJE";
+      "";
     const collectionYear =
-      this.project.collectionYear ?? artwork?.year ?? "GODINA";
+      this.project.collectionYear ?? artwork?.year ?? "";
     const collectionDescription =
       this.project.collectionDescription ??
       artwork?.description ??
-      "Opis kolekcije jos nije unesen. Ovdje ce se prikazati uvodni tekst o odabranoj seriji radova, njenom kontekstu, motivima i godini nastanka.";
+      "";
 
     this.document
       .font(this.headingFont())
@@ -1128,13 +1131,13 @@ class PortfolioTemplateContext {
     const collectionName =
       this.project.collectionName ??
       artwork?.collectionName ??
-      "NAZIV KOLEKCIJE";
+      "";
     const collectionYear =
-      this.project.collectionYear ?? artwork?.year ?? "GODINA";
+      this.project.collectionYear ?? artwork?.year ?? "";
     const collectionDescription =
       this.project.collectionDescription ??
       artwork?.description ??
-      "Opis kolekcije jos nije unesen. Ovdje ce se prikazati uvodni tekst o odabranoj seriji radova, njenom kontekstu, motivima i godini nastanka.";
+      "";
 
     this.salesSectionTitle("KOLEKCIJA", left, top);
 
@@ -1236,13 +1239,13 @@ class PortfolioTemplateContext {
     const collectionName =
       this.project.collectionName ??
       artwork?.collectionName ??
-      "NAZIV KOLEKCIJE";
+      "";
     const collectionYear =
-      this.project.collectionYear ?? artwork?.year ?? "GODINA";
+      this.project.collectionYear ?? artwork?.year ?? "";
     const collectionDescription =
       this.project.collectionDescription ??
       artwork?.description ??
-      "Opis kolekcije jos nije unesen. Ovdje ce se prikazati uvodni tekst o odabranoj seriji radova, njenom kontekstu, motivima i godini nastanka.";
+      "";
 
     this.document.circle(x, y + 6, 4).fill(BRAND_RED);
 
@@ -1349,14 +1352,14 @@ class PortfolioTemplateContext {
 
     this.artworkInfoBlock(
       "NAZIV RADA",
-      artwork?.title ?? "Lorem ipsum dolor",
+      artwork?.title ?? "",
       leftX,
       metaTop,
       metaWidth,
     );
     this.artworkInfoBlock(
       "GODINA",
-      artwork?.year ?? "2026",
+      artwork?.year ?? "",
       rightX,
       metaTop,
       metaWidth,
@@ -1364,7 +1367,7 @@ class PortfolioTemplateContext {
 
     this.artworkInfoBlock(
       "KOLEKCIJA",
-      artwork?.collectionName ?? "Lorem ipsum dolor",
+      artwork?.collectionName ?? "",
       leftX,
       metaTop + 52,
       metaWidth,
@@ -1372,7 +1375,7 @@ class PortfolioTemplateContext {
 
     this.artworkInfoBlock(
       "TEHNIKA / DISCIPLINA",
-      artwork?.technique ?? this.project.discipline ?? "Lorem ipsum dolor",
+      artwork?.technique ?? this.project.discipline ?? "",
       rightX,
       metaTop + 52,
       metaWidth,
@@ -1386,7 +1389,7 @@ class PortfolioTemplateContext {
       .fontSize(11)
       .fillColor(INK)
       .text(
-        (artwork?.title ?? "NAZIV RADA").toUpperCase(),
+        (artwork?.title ?? "").toUpperCase(),
         pageMargin,
         descriptionTitleY,
         {
@@ -1396,7 +1399,7 @@ class PortfolioTemplateContext {
       .font(this.bodyFont())
       .fontSize(11)
       .text(
-        `, ${this.project.discipline ?? "DISCIPLINA"}, ${artwork?.year ?? "2026"}`,
+        [this.project.discipline, artwork?.year].filter(value => value?.trim()).map(value => value!.trim()).join(", ").replace(/^/, artwork?.title?.trim() ? ", " : ""),
       );
 
     // 5. Opis rada
@@ -1406,7 +1409,7 @@ class PortfolioTemplateContext {
       .fillColor(INK)
       .text(
         artwork?.description ??
-          "Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat.",
+          "",
         pageMargin,
         descriptionTitleY + 28,
         {
@@ -1470,28 +1473,28 @@ class PortfolioTemplateContext {
 
     this.artworkInfoBlock(
       "NAZIV RADA",
-      artwork?.title ?? "Lorem ipsum dolor",
+      artwork?.title ?? "",
       left,
       metaTop,
       metaWidth,
     );
     this.artworkInfoBlock(
       "GODINA",
-      artwork?.year ?? "2026",
+      artwork?.year ?? "",
       rightX,
       metaTop,
       metaWidth,
     );
     this.artworkInfoBlock(
       "KOLEKCIJA",
-      artwork?.collectionName ?? this.project.collectionName ?? "Lorem ipsum dolor",
+      artwork?.collectionName ?? "",
       left,
       metaTop + 50,
       metaWidth,
     );
     this.artworkInfoBlock(
       "TEHNIKA / DISCIPLINA",
-      artwork?.technique ?? this.project.discipline ?? "Lorem ipsum dolor",
+      artwork?.technique ?? this.project.discipline ?? "",
       rightX,
       metaTop + 50,
       metaWidth,
@@ -1503,13 +1506,13 @@ class PortfolioTemplateContext {
       .font(this.headingFont())
       .fontSize(10)
       .fillColor(INK)
-      .text((artwork?.title ?? "NAZIV RADA").toUpperCase(), left, descriptionTitleY, {
+      .text((artwork?.title ?? "").toUpperCase(), left, descriptionTitleY, {
         continued: true,
       })
       .font(this.bodyFont())
       .fontSize(10)
       .text(
-        `, ${this.project.discipline ?? "DISCIPLINA"}, ${artwork?.year ?? "GODINA"}`,
+        [this.project.discipline, artwork?.year].filter(value => value?.trim()).map(value => value!.trim()).join(", ").replace(/^/, artwork?.title?.trim() ? ", " : ""),
       );
 
     this.document
@@ -1518,7 +1521,7 @@ class PortfolioTemplateContext {
       .fillColor(INK)
       .text(
         artwork?.description ??
-          "Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat.",
+          "",
         left,
         descriptionTitleY + 26,
         {
@@ -1576,28 +1579,28 @@ class PortfolioTemplateContext {
 
     this.artworkInfoBlock(
       "NAZIV RADA",
-      artwork?.title ?? "Lorem ipsum dolor",
+      artwork?.title ?? "",
       leftX,
       metaTop,
       metaWidth,
     );
     this.artworkInfoBlock(
       "GODINA",
-      artwork?.year ?? "2026",
+      artwork?.year ?? "",
       rightX,
       metaTop,
       metaWidth,
     );
     this.artworkInfoBlock(
       "KOLEKCIJA",
-      artwork?.collectionName ?? "Lorem ipsum dolor",
+      artwork?.collectionName ?? "",
       leftX,
       metaTop + 52,
       metaWidth,
     );
     this.artworkInfoBlock(
       "TEHNIKA / DISCIPLINA",
-      artwork?.technique ?? this.project.discipline ?? "Lorem ipsum dolor",
+      artwork?.technique ?? this.project.discipline ?? "",
       rightX,
       metaTop + 52,
       metaWidth,
@@ -1611,7 +1614,7 @@ class PortfolioTemplateContext {
       .fontSize(11)
       .fillColor(INK)
       .text(
-        (artwork?.title ?? "NAZIV RADA").toUpperCase(),
+        (artwork?.title ?? "").toUpperCase(),
         pageMargin,
         descriptionTitleY,
         {
@@ -1622,7 +1625,7 @@ class PortfolioTemplateContext {
       .fontSize(11)
       .fillColor(MUTED)
       .text(
-        `, ${this.project.discipline ?? "DISCIPLINA"}, ${artwork?.year ?? "2026"}`,
+        [this.project.discipline, artwork?.year].filter(value => value?.trim()).map(value => value!.trim()).join(", ").replace(/^/, artwork?.title?.trim() ? ", " : ""),
       );
 
     this.document
@@ -1631,7 +1634,7 @@ class PortfolioTemplateContext {
       .fillColor(INK)
       .text(
         artwork?.description ??
-          "Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.",
+          "",
         pageMargin,
         descriptionTitleY + 28,
         {
@@ -1650,6 +1653,8 @@ class PortfolioTemplateContext {
     y: number,
     width: number,
   ) {
+    if (!value?.trim()) return;
+
     this.document
       .font(this.headingFont())
       .fontSize(7.5)
@@ -1736,35 +1741,35 @@ class PortfolioTemplateContext {
 
     this.contactLine(
       "Lokacija",
-      this.project.location ?? "Crna Gora",
+      this.project.location ?? "",
       54,
       125,
       "⌖",
     );
     this.contactLine(
       "Email",
-      this.project.email ?? "Nije unesen",
+      this.project.email ?? "",
       54,
       175,
       "✉",
     );
     this.contactLine(
       "Telefon",
-      this.project.phone ?? "Nije unesen",
+      this.project.phone ?? "",
       54,
       225,
       "☎",
     );
     this.contactLine(
       "Website",
-      this.project.websiteUrl ?? "Nije unesen",
+      this.project.websiteUrl ?? "",
       54,
       275,
       "◉",
     );
     this.contactLine(
       "Instagram",
-      this.project.instagramUrl ?? "Nije unesen",
+      this.project.instagramUrl ?? "",
       54,
       325,
       "◎",
@@ -1866,7 +1871,7 @@ class PortfolioTemplateContext {
       .fillColor(INK)
 
       .text(
-        (this.project.artistName ?? "IME UMJETNIKA").toUpperCase(),
+        (this.project.artistName ?? "").toUpperCase(),
         pageMargin + 200,
         132,
         { width: 260 },
@@ -1875,19 +1880,19 @@ class PortfolioTemplateContext {
     let y = 160;
     const x = pageMargin + 200;
 
-    y = this.contactRow(x, y, this.project.email ?? "Nije unesen");
-    y = this.contactRow(x, y, this.project.phone ?? "+382 67 262 203");
+    y = this.contactRow(x, y, this.project.email ?? "");
+    y = this.contactRow(x, y, this.project.phone ?? "");
     y = this.contactRow(
       x,
       y,
-      this.project.artboardProfileUrl ?? "artstudio360.me",
+      this.project.artboardProfileUrl ?? "",
     );
-    this.contactRow(x, y, this.project.location ?? "Podgorica, Crna Gora");
-    // this.contactLine("Lokacija", this.project.location ?? "Crna Gora", 54, 125, "⌖");
-    // this.contactLine("Email", this.project.email ?? "Nije unesen", 54, 175, "✉");
-    // this.contactLine("Telefon", this.project.phone ?? "Nije unesen", 54, 225, "☎");
-    // this.contactLine("Website", this.project.websiteUrl ?? "Nije unesen", 54, 275, "◉");
-    // this.contactLine("Instagram", this.project.instagramUrl ?? "Nije unesen", 54, 325, "◎");
+    this.contactRow(x, y, this.project.location ?? "");
+    // this.contactLine("Lokacija", this.project.location ?? "", 54, 125, "⌖");
+    // this.contactLine("Email", this.project.email ?? "", 54, 175, "✉");
+    // this.contactLine("Telefon", this.project.phone ?? "", 54, 225, "☎");
+    // this.contactLine("Website", this.project.websiteUrl ?? "", 54, 275, "◉");
+    // this.contactLine("Instagram", this.project.instagramUrl ?? "", 54, 325, "◎");
 
     // this.placeholder(this.pageWidth() - 230, 125, 150, 150, "QR KOD");
 
@@ -1905,39 +1910,15 @@ class PortfolioTemplateContext {
     // this.document.font(this.headingFont()).fontSize(10).fillColor(INK).text("O UMJETNIKU", 54, 565);
     // this.paragraph(this.project.biography, 54, 590, this.pageWidth() - 108, "Biografija nije unesena.", 9, 4);
 
-    const thanksY = 310;
-
-    this.document
-      .font(this.headingFont())
-      .fontSize(11)
-      .fillColor(INK)
-      .text("ZAHVALNICA", pageMargin, thanksY, { width: contentWidth });
-
-    this.document
-      .font(this.bodyFont())
-      .fontSize(8.5)
-      .fillColor(INK)
-      .text(
-        "Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.",
-        pageMargin,
-        thanksY + 26,
-        { width: 420, lineGap: 2 },
-      );
-
     const linksY = 375;
 
-    this.document
+    if (this.portfolioContactLinks().length) this.document
       .font(this.headingFont())
       .fontSize(11)
       .fillColor(INK)
       .text("PORTFOLIO LINKOVI", pageMargin, linksY, { width: contentWidth });
 
-    const portfolioLinks = [
-      "Behance:  behance.net/TEST",
-      "Dribbble: dribbble.com/TEST",
-      "LinkedIn: linkedin.com/in/TEST",
-      `Instagram: ${this.project.instagramUrl ?? "@TEST"}`,
-    ];
+    const portfolioLinks = this.portfolioContactLinks();
 
     let linkY = linksY + 28;
 
@@ -1950,29 +1931,6 @@ class PortfolioTemplateContext {
 
       linkY += 13;
     }
-
-    const qrX = this.pageWidth() - pageMargin - 74;
-    const qrY = 375;
-
-    this.document.rect(qrX, qrY, 74, 74).fill("#eeeeee");
-
-    this.document
-      .font(this.headingFont())
-      .fontSize(8)
-      .fillColor(INK)
-      .text("QR", qrX, qrY + 30, {
-        align: "center",
-        width: 74,
-      });
-
-    this.document
-      .font(this.headingFont())
-      .fontSize(6)
-      .fillColor(INK)
-      .text("ARTBOARD PROFIL", qrX - 10, qrY + 86, {
-        align: "center",
-        width: 94,
-      });
 
     const bottomImage = await fetchFirstImageBuffer([
       this.project.coverImageUrl,
@@ -2062,7 +2020,7 @@ class PortfolioTemplateContext {
       .fontSize(8)
       .fillColor(INK)
       .text(
-        (this.project.artistName ?? "IME UMJETNIKA").toUpperCase(),
+        (this.project.artistName ?? "").toUpperCase(),
         contactX,
         contactY,
         { width: 240 },
@@ -2072,36 +2030,31 @@ class PortfolioTemplateContext {
     contactY = this.contactRow(
       contactX,
       contactY,
-      this.project.email ?? "Nije unesen",
+      this.project.email ?? "",
     );
     contactY = this.contactRow(
       contactX,
       contactY,
-      this.project.phone ?? "+382 67 262 203",
+      this.project.phone ?? "",
     );
     contactY = this.contactRow(
       contactX,
       contactY,
       this.project.artboardProfileUrl ??
         this.project.websiteUrl ??
-        "artstudio360.me",
+        "",
     );
     this.contactRow(
       contactX,
       contactY,
-      this.project.location ?? "Podgorica, Crna Gora",
+      this.project.location ?? "",
     );
 
     const linksY = profileY + profileSize + 46;
 
-    this.salesSectionTitle("PORTFOLIO LINKOVI", left, linksY, contentWidth);
+    if (this.portfolioContactLinks().length) this.salesSectionTitle("PORTFOLIO LINKOVI", left, linksY, contentWidth);
 
-    const portfolioLinks = [
-      `Behance: ${this.project.websiteUrl ?? "behance.net/ivonamedenica"}`,
-      `Dribbble: ${this.project.artboardProfileUrl ?? "dribbble.com/ivonamedenica"}`,
-      "LinkedIn: linkedin.com/in/ivonamedenica",
-      `Instagram: ${this.project.instagramUrl ?? "@ivonamedenica"}`,
-    ];
+    const portfolioLinks = this.portfolioContactLinks();
 
     let linkY = linksY + 28;
 
@@ -2114,27 +2067,6 @@ class PortfolioTemplateContext {
 
       linkY += 12;
     }
-
-    const qrX = this.pageWidth() - left - 78;
-    const qrY = linksY + 6;
-
-    this.document.roundedRect(qrX, qrY, 72, 72, 4).fill("#eeeeee");
-    this.document
-      .font(this.headingFont())
-      .fontSize(8)
-      .fillColor(INK)
-      .text("QR", qrX, qrY + 30, {
-        align: "center",
-        width: 72,
-      });
-    this.document
-      .font(this.headingFont())
-      .fontSize(5.5)
-      .fillColor(INK)
-      .text("ARTBOARD PROFIL", qrX - 10, qrY + 86, {
-        align: "center",
-        width: 92,
-      });
 
     const bottomImage = await fetchFirstImageBuffer([
       this.project.collectionCoverUrl,
@@ -2211,7 +2143,7 @@ class PortfolioTemplateContext {
       .fillColor(INK)
 
       .text(
-        (this.project.artistName ?? "IME UMJETNIKA").toUpperCase(),
+        (this.project.artistName ?? "").toUpperCase(),
         pageMargin + 200,
         132,
         { width: 260 },
@@ -2220,47 +2152,23 @@ class PortfolioTemplateContext {
     let y = 160;
     const x = pageMargin + 200;
 
-    y = this.contactRow(x, y, this.project.email ?? "Nije unesen");
-    y = this.contactRow(x, y, this.project.phone ?? "+382 67 262 203");
+    y = this.contactRow(x, y, this.project.email ?? "");
+    y = this.contactRow(x, y, this.project.phone ?? "");
     y = this.contactRow(
       x,
       y,
-      this.project.artboardProfileUrl ?? "artstudio360.me",
+      this.project.artboardProfileUrl ?? "",
     );
-    this.contactRow(x, y, this.project.location ?? "Podgorica, Crna Gora");
-    const thanksY = 310;
-
-    this.document
-      .font(this.headingFont())
-      .fontSize(11)
-      .fillColor(INK)
-      .text("ZAHVALNICA", pageMargin, thanksY, { width: contentWidth });
-
-    this.document
-      .font(this.bodyFont())
-      .fontSize(8.5)
-      .fillColor(INK)
-      .text(
-        "Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.",
-        pageMargin,
-        thanksY + 26,
-        { width: 420, lineGap: 2 },
-      );
-
+    this.contactRow(x, y, this.project.location ?? "");
     const linksY = 375;
 
-    this.document
+    if (this.portfolioContactLinks().length) this.document
       .font(this.headingFont())
       .fontSize(11)
       .fillColor(INK)
       .text("PORTFOLIO LINKOVI", pageMargin, linksY, { width: contentWidth });
 
-    const portfolioLinks = [
-      "Behance:  behance.net/TEST",
-      "Dribbble: dribbble.com/TEST",
-      "LinkedIn: linkedin.com/in/TEST",
-      `Instagram: ${this.project.instagramUrl ?? "@TEST"}`,
-    ];
+    const portfolioLinks = this.portfolioContactLinks();
 
     let linkY = linksY + 28;
 
@@ -2273,29 +2181,6 @@ class PortfolioTemplateContext {
 
       linkY += 13;
     }
-
-    const qrX = this.pageWidth() - pageMargin - 74;
-    const qrY = 375;
-
-    this.document.rect(qrX, qrY, 74, 74).fill("#eeeeee");
-
-    this.document
-      .font(this.headingFont())
-      .fontSize(8)
-      .fillColor(INK)
-      .text("QR", qrX, qrY + 30, {
-        align: "center",
-        width: 74,
-      });
-
-    this.document
-      .font(this.headingFont())
-      .fontSize(6)
-      .fillColor(INK)
-      .text("ARTBOARD PROFIL", qrX - 10, qrY + 86, {
-        align: "center",
-        width: 94,
-      });
 
     const bottomImage = await fetchFirstImageBuffer([
       this.project.coverImageUrl,
@@ -2329,7 +2214,14 @@ class PortfolioTemplateContext {
     this.footer();
   }
 
+  private portfolioContactLinks(): string[] {
+    return [["Behance", this.project.behanceUrl], ["Web", this.project.websiteUrl], ["Instagram", this.project.instagramUrl]]
+      .filter(([, value]) => value?.trim()).map(([name, value]) => `${name}: ${value!.trim()}`);
+  }
+
   private contactRow(iconX: number, y: number, value: string) {
+    if (!value?.trim()) return y;
+
     const iconSize = 10;
     const textX = iconX + 18;
 
@@ -2600,6 +2492,8 @@ class PortfolioTemplateContext {
     height: number,
     options: { fallback: string },
   ) {
+    if (!value?.trim()) return;
+
     this.document
       .font(this.headingFont())
       .fontSize(8.5)
@@ -2672,6 +2566,9 @@ class PortfolioTemplateContext {
     x: number,
     y: number,
   ) {
+    values = values.filter(value => value?.trim());
+    if (!values.length) return;
+
     this.document
       .font(this.headingFont())
       .fontSize(7.5)
@@ -2759,7 +2656,7 @@ class PortfolioTemplateContext {
       .font(this.bodyFont())
       .fontSize(8.5)
       .fillColor(INK)
-      .text(value ?? "Nije uneseno", x + 112, y, {
+      .text(value ?? "", x + 112, y, {
         width: this.pageWidth() - x - 166,
       });
   }
@@ -2771,6 +2668,8 @@ class PortfolioTemplateContext {
     y: number,
     icon: string,
   ) {
+    if (!value?.trim()) return;
+
     this.document
       .font(this.bodyFont())
       .fontSize(13)
@@ -2871,22 +2770,8 @@ class PortfolioTemplateContext {
     }
   }
 
-  private placeholder(
-    x: number,
-    y: number,
-    width: number,
-    height: number,
-    label: string,
-  ) {
-    this.document.rect(x, y, width, height).fill("#eeeeee");
-    this.document
-      .font(this.headingFont())
-      .fontSize(10)
-      .fillColor(SOFT_MUTED)
-      .text(label, x, y + height / 2 - 12, {
-        align: "center",
-        width,
-      });
+  private placeholder(_x: number, _y: number, _width: number, _height: number, _label: string) {
+    // Missing images are omitted from the delivered portfolio, never replaced by demo boxes.
   }
 
   private footerForCover() {
@@ -2903,7 +2788,7 @@ class PortfolioTemplateContext {
       .font(this.headingFont())
       .fontSize(9)
       .fillColor(INK)
-      .text("Podgorica, 2026", 54, y - 30);
+      .text([this.project.location?.trim(), this.project.createdAt ? new Date(this.project.createdAt).getFullYear() : null].filter(Boolean).join(", "), 54, y - 30);
 
     const coverFooterLabel = this.coverFooterLabel();
     const widthOfPortfiolioText = this.document

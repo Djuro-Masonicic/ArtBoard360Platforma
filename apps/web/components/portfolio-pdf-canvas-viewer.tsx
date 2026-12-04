@@ -1,4 +1,5 @@
 "use client";
+import { UiLoader } from "./ui-loader";
 
 import { useEffect, useRef, useState } from "react";
 
@@ -126,11 +127,7 @@ export function PortfolioPdfCanvasViewer({
   return (
     <div className="relative min-h-[calc(100vh-142px)] w-full">
       {status === "loading" ? (
-        <div className="absolute inset-x-0 top-12 flex justify-center">
-          <div className="rounded-full bg-[#0a0c14]/90 px-4 py-2 text-[12px] font-bold text-[#aab0bf] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.12)] backdrop-blur">
-            Učitavam PDF...
-          </div>
-        </div>
+        <UiLoader label="Učitavamo PDF" detail="Pripremamo stranice za pregled." />
       ) : null}
 
       {status === "error" ? (

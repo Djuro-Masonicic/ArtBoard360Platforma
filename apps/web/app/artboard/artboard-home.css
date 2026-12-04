@@ -1,6 +1,6 @@
 /* ArtBoard home only. Studio, public utility pages and editors keep their styles. */
 .artboard-platform-page {
-  --ab-home-gradient: linear-gradient(100deg, #0875ff 0%, #713bfa 24%, #c52aa0 42%, #f52346 60%, #ff7a24 80%, #e5ad00 100%);
+  --ab-home-gradient: var(--ab-brand-cta-gradient);
   --ab-home-ink: #111318;
   --ab-home-muted: #5b6070;
   --ab-home-border: #e5e6ec;
@@ -249,7 +249,7 @@
 .artboard-platform-page .artboard-toolkit__group[data-active="true"] .artboard-toolkit__chevron,
 .artboard-platform-page .artboard-toolkit__group-toggle:is(:hover, :focus-visible) .artboard-toolkit__chevron {
   border-color: transparent;
-  background: var(--tool-gradient-a);
+  background: var(--tool-color);
   color: var(--tool-foreground);
 }
 
@@ -439,6 +439,59 @@
 .artboard-platform-page .artboard-proof-strip__stats {
   display: flex;
   align-items: center;
+  min-height: 30vh;
+  padding: 36px 28px;
+  border: 1px solid rgb(205, 208, 217) !important;
+  background: #fff;
+}
+
+.artboard-platform-page .artboard-proof-strip { margin: 2px 114px; }
+.artboard-platform-page .artboard-proof-strip__stats::before { display: none; }
+.artboard-platform-page .artboard-proof-strip__metric > span,
+.artboard-platform-page .artboard-proof-strip__support > span { color: var(--ab-home-muted); }
+.artboard-platform-page .artboard-proof-strip__support { border-left-color: #cdd0d9; }
+.artboard-platform-page .artboard-proof-strip__support-lockup img { opacity: 1; }
+
+.artboard-platform-page .artboard-why__description { max-width: 820px; text-wrap: balance; }
+@media (min-width: 761px) {
+  .artboard-platform-page .artboard-why__top {
+    grid-template-columns: minmax(0, 1fr) clamp(96px, 14vw, 260px);
+  }
+  .artboard-platform-page .artboard-why__logo > svg { width: min(100%, 170px); }
+}
+.artboard-platform-page #kako .artboard-journey__icon { width: 52px; height: 52px; }
+
+/* Flat category icons: preserve blue/red/yellow, without gradient layers or halos. */
+.artboard-platform-page :is(.artboard-toolkit__icon, .artboard-toolkit__group-toggle > i, .artboard-toolkit__group-heading > i) {
+  background: var(--tool-color);
+  box-shadow: none !important;
+}
+.artboard-platform-page :is(.artboard-toolkit__icon, .artboard-toolkit__group-toggle > i, .artboard-toolkit__group-heading > i)::after { display: none; }
+.artboard-platform-page :is(.artboard-journey__icon, .artboard-why__card-icon, .artboard-verification__check-icon) { box-shadow: none !important; }
+
+/* More visible Studio-like stars, using static layers instead of another canvas loop. */
+.artboard-platform-page :is(.artboard-toolkit, #kako.artboard-journey, .artboard-verification, .artboard-opportunities) {
+  background-color: #0b0c12;
+  background-image:
+    radial-gradient(circle at 17px 32px, #ffffff8c 0 1px, transparent 1.8px),
+    radial-gradient(circle at 111px 157px, #2556e8b8 0 1.5px, transparent 2.2px),
+    radial-gradient(circle at 256px 54px, #d926329e 0 1px, transparent 1.8px),
+    radial-gradient(circle at 330px 229px, #ffc53191 0 1px, transparent 1.7px),
+    radial-gradient(circle at 82px 270px, #ffffff66 0 1px, transparent 1.7px),
+    radial-gradient(circle at 398px 135px, #ffffff80 0 .7px, transparent 1.5px);
+  background-size: 430px 310px, 510px 390px, 470px 350px, 590px 430px, 530px 370px, 610px 470px;
+}
+.artboard-platform-page :is(.artboard-toolkit, .artboard-journey, .artboard-opportunities)::before { display: none; }
+
+.artboard-platform-page .artboard-disciplines__decorations { position: absolute; inset: 0; pointer-events: none; }
+.artboard-platform-page .artboard-disciplines .ab-vfly { opacity: .5; }
+.artboard-platform-page .artboard-disciplines--paused .ab-vfly img { animation-play-state: paused; }
+
+@media (max-width: 1100px) {
+  .artboard-platform-page .artboard-proof-strip { margin-inline: clamp(16px, 5vw, 56px); }
+}
+@media (max-width: 640px) {
+  .artboard-platform-page .artboard-proof-strip { margin-inline: 12px; }
 }
 
 .artboard-platform-page .artboard-proof-strip__metric {

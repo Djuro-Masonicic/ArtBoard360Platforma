@@ -1,4 +1,5 @@
 "use client";
+import { UiLoadingOverlay } from "./ui-loading-overlay";
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -72,6 +73,7 @@ export function PortfolioBuilderLanding({
 
   return (
     <div className={styles.page}>
+      <UiLoadingOverlay active={isCreating} label="Otvaramo Portfolio Builder" detail="Pripremamo podatke i radove iz tvog profila." />
       <main className={styles.main} data-ab-public-type="">
         <section className={styles.introPanel}>
           <div className={styles.introCopy}>

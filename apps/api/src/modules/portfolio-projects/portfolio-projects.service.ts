@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import { randomBytes, randomUUID } from "node:crypto";
 import { PortfolioCommerceService, contentHash, frozenPortfolio } from "./portfolio-commerce.service";
 import { hasPremiumAccess } from "../artist-subscriptions/subscription-access";
+import { portfolioScreenPreview, portfolioWatermarkedPreviewPdf } from "./portfolio-live-preview";
 import {
   PortfolioPaymentStatus,
   PortfolioProjectStatus,
@@ -547,9 +548,9 @@ export class PortfolioProjectsService {
 
   private async renderPreviewPdf(portfolioProject: PortfolioProjectWithRelations) {
 
-    const pdfBuffer = await generatePortfolioPdf(portfolioProject, {
+    const pdfBuffer = await portfolioWatermarkedPreviewPdf(await generatePortfolioPdf(portfolioProject, {
       watermark: true,
-    });
+    }));
     const safeArtistName = portfolioProject.artistName
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, "-")
@@ -561,7 +562,22 @@ export class PortfolioProjectsService {
     };
   }
 
-  async generateTransientPreview(id: string, accountId: string, dto: UpdatePortfolioProjectDto) {
+  async generateLivePreview(id: string, accountId: string) {
+    const project = await this.readProject(id);
+    if (!project) throw new NotFoundException("Portfolio nije pronađen.");
+    this.assertDraftAccess(project, accountId);
+    return this.renderLivePreview(project, accountId);
+  }
+
+  async renderLivePreview(project: Parameters<typeof generatePortfolioPdf>[0], accountId: string) {
+    // Recheck the verified account on every request; browser access flags are not authority.
+    const quota = this.commerce ? await this.commerce.entitlement(accountId) : null;
+    const watermarked = !(quota?.plan === "PREMIUM" && quota.remaining > 0);
+    const buffer = await generatePortfolioPdf(project, { watermark: watermarked });
+    return portfolioScreenPreview(buffer, watermarked);
+  }
+
+  async generateTransientPreview(id: string, accountId: string, dto: UpdatePortfolioProjectDto, live = false) {
     const project = await this.prisma.$transaction(tx => tx.portfolioProject.findFirst({ where: { id, artistAccountId: accountId }, include: portfolioProjectInclude }),
       { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
     if (!project) throw new NotFoundException("Portfolio nije pronađen.");
@@ -569,8 +585,9 @@ export class PortfolioProjectsService {
     const data = this.buildProjectUpdateData(dto, project);
     let pageCount = buildPortfolioDocumentPlan(project).pageCount;
     const preview = Object.fromEntries(Object.entries(data).filter(([, value]) => value !== undefined));
-    const buffer = await generatePortfolioPdf({ ...project, ...preview } as PortfolioProjectWithRelations, { watermark: true, onPageCount: count => { pageCount = count; } });
-    return { buffer, pageCount };
+    if (live) return this.renderLivePreview({ ...project, ...preview } as PortfolioProjectWithRelations, accountId);
+    const buffer = await portfolioWatermarkedPreviewPdf(await generatePortfolioPdf({ ...project, ...preview } as PortfolioProjectWithRelations, { watermark: true, onPageCount: count => { pageCount = count; } }));
+    return { buffer, pageCount, contentType: "application/pdf", watermarked: true };
   }
 
   private async readProject(id: string) {
@@ -601,7 +618,7 @@ export class PortfolioProjectsService {
 
     this.assertDraftAccess(portfolioProject, artistAccountId);
 
-    const pdfBuffer = await generateSelectedTemplateTestPdf(portfolioProject, { watermark: true });
+    const pdfBuffer = await portfolioWatermarkedPreviewPdf(await generateSelectedTemplateTestPdf(portfolioProject, { watermark: true }));
     const safeArtistName = portfolioProject.artistName
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, "-")

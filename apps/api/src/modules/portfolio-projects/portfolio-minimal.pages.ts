@@ -317,7 +317,11 @@ export class MinimalPdfPages {
   }
   private coverItems(plan: Plan) {
     const sections = plan.documentSelection.sections;
-    return [sections.profile ? this.label("BIOGRAFIJA I MOTO", "BIOGRAPHY & MOTTO") : "", sections.featured ? `${plan.selectedArtworks.length} ${this.label("IZDVOJENIH RADOVA", "SELECTED WORKS")}` : "", sections.collections && plan.collectionCount ? (plan.collectionCount === 1 ? this.label("KOLEKCIJA", "COLLECTION") : this.label("KOLEKCIJE", "COLLECTIONS")) : "", [sections.cv && portfolioCvBlocks(this.project.cvSections).length ? "CV" : "", sections.contact ? this.label("KONTAKT", "CONTACT") : ""].filter(Boolean).join(" · ")].filter(Boolean);
+    const profileLabel = clean(this.project.biography) && clean(this.project.motto) ? this.label("BIOGRAFIJA I MOTO", "BIOGRAPHY & MOTTO")
+      : clean(this.project.biography) ? this.label("BIOGRAFIJA", "BIOGRAPHY")
+      : clean(this.project.motto) ? this.label("MOTO", "MOTTO")
+      : clean(this.project.artistStatement) ? this.label("O RADU UMJETNIKA", "ARTIST STATEMENT") : "";
+    return [sections.profile ? profileLabel : "", sections.featured ? `${plan.selectedArtworks.length} ${this.label("IZDVOJENIH RADOVA", "SELECTED WORKS")}` : "", sections.collections && plan.collectionCount ? (plan.collectionCount === 1 ? this.label("KOLEKCIJA", "COLLECTION") : this.label("KOLEKCIJE", "COLLECTIONS")) : "", [sections.cv && portfolioCvBlocks(this.project.cvSections).length ? "CV" : "", sections.contact ? this.label("KONTAKT", "CONTACT") : ""].filter(Boolean).join(" · ")].filter(Boolean);
   }
   private async blocksMagazine(plan: Plan, cover: string | null | undefined, profile: string | null | undefined) {
     this.brandImage("logo", 113.4, 37.8, 87.1, 18.9);
@@ -409,10 +413,10 @@ export class MinimalPdfPages {
     }
     await this.image(artwork.imageUrl, 68, imageY, 658, imageH, "contain", 0.5, this.imageRadius);
     const y = imageY + imageH + 26.5;
-    const values = [[this.label("NAZIV RADA", "TITLE"), artwork.title], [this.label("GODINA", "YEAR"), artwork.year], [this.label("KOLEKCIJA", "COLLECTION"), collection?.title || artwork.collectionName || "—"], [this.label("TEHNIKA / DISCIPLINA", "TECHNIQUE / DISCIPLINE"), joined(artwork.technique || this.project.discipline, artwork.dimensions)]];
+    const values = [[this.label("NAZIV RADA", "TITLE"), artwork.title], [this.label("GODINA", "YEAR"), artwork.year], [this.label("KOLEKCIJA", "COLLECTION"), collection?.title || (this.project.collectionSchemaVersion === 2 ? "" : artwork.collectionName)], [this.label("TEHNIKA / DISCIPLINA", "TECHNIQUE / DISCIPLINE"), joined(artwork.technique || this.project.discipline, artwork.dimensions)]].filter(([, value]) => clean(value));
     let metadataEnd = y, rowY = y;
-    for (let row = 0; row < 2; row++) {
-      for (let col = 0; col < 2; col++) { const entry = values[row * 2 + col]!, x = 68 + col * 347.9; this.text(entry[0], x, rowY, 310.1, 11.33, true); metadataEnd = Math.max(metadataEnd, this.text(entry[1] || "—", x, rowY + 20.2, 310.1, 12.27, false, muted)); }
+    for (let row = 0; row < Math.ceil(values.length / 2); row++) {
+      for (let col = 0; col < 2; col++) { const entry = values[row * 2 + col]; if (!entry) continue; const x = 68 + col * 347.9; this.text(entry[0], x, rowY, 310.1, 11.33, true); metadataEnd = Math.max(metadataEnd, this.text(entry[1], x, rowY + 20.2, 310.1, 12.27, false, muted)); }
       rowY = metadataEnd + 15.9;
     }
     if (metadataEnd + 70 > 1005) { this.page(title); metadataEnd = 124; }
@@ -433,10 +437,11 @@ export class MinimalPdfPages {
     }
     y = Math.max(this.contentTop + 211.7, y) + 34;
     if (y > 800) { this.page(title); y = this.contentTop; }
-    this.text(this.label("PORTFOLIO LINKOVI", "PORTFOLIO LINKS"), 68, y, 476.6, 15.33, true);
-    let linksY = y + 35.4;
+    const links = this.links();
+    if (links.length) this.text(this.label("PORTFOLIO LINKOVI", "PORTFOLIO LINKS"), 68, y, 476.6, 15.33, true);
+    let linksY = y + (links.length ? 35.4 : 0);
     await this.qr(574.8, y, 0, true);
-    for (const [name, target] of this.links()) linksY = this.flow(`${name}: ${target.replace(/^https?:\/\//, "")}`, 68, linksY, 476.6, title, 12.53, ink, 1.45, 1005, false, target) + 6;
+    for (const [name, target] of links) linksY = this.flow(`${name}: ${target.replace(/^https?:\/\//, "")}`, 68, linksY, 476.6, title, 12.53, ink, 1.45, 1005, false, target) + 6;
     let imageY = this.gradient ? 638.5 : 650.9;
     if (linksY > imageY - 20) { this.page(title); imageY = this.contentTop; }
     await this.image(this.project.coverImageUrl || artworks[0]?.imageUrl, 68, imageY, 658, 370.1, "cover", 0.4, this.imageRadius);
@@ -594,11 +599,11 @@ export class MinimalPdfPages {
     this.text(number, 537, this.contentTop + 19.27, 189, 72, true, ink, .9, "left", undefined, false, -.02);
     if (collection) this.text(`/${String(count).padStart(2, "0")}`, 537 + this.width(number, 72, true) - number.length * 1.44, this.contentTop + 19.27 + 36, 100, 26.67, false, muted, .9);
     let y = this.contentTop + 99.17;
-    const fields = [[this.label("NAZIV RADA", "TITLE"), artwork.title], [this.label("GODINA", "YEAR"), artwork.year], [this.label("KOLEKCIJA", "COLLECTION"), collection?.title || artwork.collectionName || "—"], [this.label("TEHNIKA / DISCIPLINA", "TECHNIQUE / DISCIPLINE"), joined(artwork.technique || this.project.discipline, artwork.dimensions)]];
+    const fields = [[this.label("NAZIV RADA", "TITLE"), artwork.title], [this.label("GODINA", "YEAR"), artwork.year], [this.label("KOLEKCIJA", "COLLECTION"), collection?.title || (this.project.collectionSchemaVersion === 2 ? "" : artwork.collectionName)], [this.label("TEHNIKA / DISCIPLINA", "TECHNIQUE / DISCIPLINE"), joined(artwork.technique || this.project.discipline, artwork.dimensions)]].filter(([, value]) => clean(value));
     for (const [label, value] of fields) {
       if (y + 65 > 1005) { this.page(title); y = this.contentTop; }
       this.rule(537, y, 189); this.text(label, 537, y + 8.15, 189, 11.33, true);
-      y = this.flow(value || "—", 537, y + 28.35, 189, title, 12.27, muted, 1.45) + 13.2;
+      y = this.flow(value, 537, y + 28.35, 189, title, 12.27, muted, 1.45) + 13.2;
     }
     y = Math.max(y, this.doc.bufferedPageRange().count === initialPage ? this.contentTop + imageH : y) + 26.5;
     if (y + 65 > 1005) { this.page(title); y = this.contentTop; }
@@ -619,7 +624,7 @@ export class MinimalPdfPages {
     y = Math.max(this.contentTop + 211.7, y - 11.3) + 34;
     if (y > 800) { this.page(title); y = this.contentTop; }
     await this.qr(574.8, y, 0, true);
-    let linksY = this.editorialHeading(this.label("Portfolio linkovi", "Portfolio links"), y, 476.6);
+    let linksY = this.links().length ? this.editorialHeading(this.label("Portfolio linkovi", "Portfolio links"), y, 476.6) : y;
     for (const [name, target] of this.links()) linksY = this.flow(`${name}: ${target.replace(/^https?:\/\//, "")}`, 68, linksY, 476.6, title, 12.53, ink, 1.45, 1005, false, target) + 6;
     let imageY = 650.9;
     if (Math.max(linksY, y + 165) > imageY - 20) { this.page(title); imageY = this.contentTop; }

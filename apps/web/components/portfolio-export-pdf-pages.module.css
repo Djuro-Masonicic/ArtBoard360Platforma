@@ -5,8 +5,10 @@
 .label span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .cover .label { margin-bottom:8px; font-size:10.5px; letter-spacing:.1em; }
 .label a { color:var(--exp-ink); text-decoration:underline; text-underline-offset:4px; white-space:nowrap; letter-spacing:.055em; font-size:11px; }
-.pages canvas { display:block; width:100%; border-radius:5px; background:white; box-shadow:0 6px 16px #11131814; }
-.cover canvas { border-radius:6px; box-shadow:0 8px 22px #1113181a; }
+.pages :is(canvas, img) { display:block; width:100%; height:auto; border-radius:5px; background:white; box-shadow:0 6px 16px #11131814; }
+.cover :is(canvas, img) { border-radius:6px; box-shadow:0 8px 22px #1113181a; }
+.pages[data-document-layout] { grid-template-columns: minmax(0,1fr); }
+.pages[data-document-layout] .cover { width:100%; }
 .more { grid-column:1/-1; text-align:center; margin:4px 0 0; font-size:12px; font-weight:600; color:var(--exp-muted); }
 .status,.error { margin:0 0 16px; font-size:13px; line-height:1.6; color:var(--exp-secondary); }
 .error { color:#cf2d46; }

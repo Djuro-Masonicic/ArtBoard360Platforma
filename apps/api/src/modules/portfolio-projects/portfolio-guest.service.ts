@@ -1,3 +1,4 @@
+import { portfolioWatermarkedPreviewPdf } from "./portfolio-live-preview";
 import { BadRequestException, Injectable } from "@nestjs/common";
 import { plainToInstance } from "class-transformer";
 import { validate } from "class-validator";
@@ -65,5 +66,5 @@ export class PortfolioGuestService {
     }
     return images;
   }
-  async preview(snapshot: any) { let count = 0; const buffer = await generatePortfolioPdf(snapshot, { watermark: true, onPageCount: value => { count = value; } }); return { buffer, count }; }
+  async preview(snapshot: any) { let count = 0; const buffer = await portfolioWatermarkedPreviewPdf(await generatePortfolioPdf(snapshot, { watermark: true, onPageCount: value => { count = value; } })); return { buffer, count }; }
 }

@@ -46,9 +46,11 @@ const { PromotionPurchaseService } = require('../src/modules/promotions/promotio
 const { PromotionsController } = require('../src/modules/promotions/promotions.controller');
 const { PromotionsService } = require('../src/modules/promotions/promotions.service');
 const { PortfolioPaymentContextService } = require('../src/modules/portfolio-projects/portfolio-payment-context.service');
+const { PortfolioCommerceController } = require('../src/modules/portfolio-projects/portfolio-commerce.controller');
+const { PortfolioGuestService } = require('../src/modules/portfolio-projects/portfolio-guest.service');
 const realFetch = global.fetch;
 const sessions = new Map();
-let app, base, prisma, commerce, checkout, webhook, calls, reply, onGateway, purchaseMail, actualCommerce, mails, mailFailure, audit;
+let app, base, prisma, commerce, checkout, webhook, calls, reply, onGateway, purchaseMail, actualCommerce, mails, mailFailure, audit, privateStorage;
 
 before(async () => {
   const client = new Client({ connectionString: url.toString() });
@@ -111,14 +113,24 @@ before(async () => {
     mails.push({ body, options }); return { data: { id: randomUUID() }, error: null };
   } } };
   purchaseMail = new PortfolioPurchaseMailService(prisma, mail);
-  actualCommerce = new PortfolioCommerceService(prisma, new Proxy({}, { get() { throw Error('R2 access forbidden'); } }), purchaseMail);
+  const validateStorage = new (require('../src/storage/r2-storage.service').R2StorageService)();
+  privateStorage = { objects: new Map(), fail: false, renders: 0,
+    validateUpload: validateStorage.validateUpload.bind(validateStorage),
+    async getOrCreatePurchasePdf(id, render) {
+      if (this.fail) throw Error('Isolated private storage unavailable');
+      if (!this.objects.has(id)) { this.renders++; this.objects.set(id, await render()); }
+      return this.objects.get(id);
+    },
+  };
+  actualCommerce = new PortfolioCommerceService(prisma, privateStorage, purchaseMail);
   commerce = Object.fromEntries(['checkoutSnapshot', 'authorizeCheckout', 'status'].map(name => [name, actualCommerce[name].bind(actualCommerce)]));
   audit = new AllSecureAuditService(prisma);
   const gateway = new AllSecureGatewayService(audit);
   checkout = new AllSecureCheckoutService(prisma, commerce, gateway, audit);
   webhook = new AllSecureWebhookService(prisma, purchaseMail, audit);
   class TestApp {}
-  Module({ controllers: [AllSecureCheckoutController, AllSecureWebhookController, PromotionsController], providers: [
+  Module({ controllers: [AllSecureCheckoutController, AllSecureWebhookController, PromotionsController, PortfolioCommerceController], providers: [
+    { provide: PortfolioCommerceService, useValue: actualCommerce }, PortfolioGuestService,
     { provide: AllSecureCheckoutService, useValue: checkout },
     { provide: AllSecureWebhookService, useValue: webhook }, AllSecureWebhookGuard, GuestProcessingGuard,
     { provide: AllSecureAuditService, useValue: audit }, AllSecureAuditMiddleware,
@@ -149,6 +161,7 @@ before(async () => {
 });
 beforeEach(() => {
   calls = []; onGateway = null;
+  privateStorage.fail = false;
   mails = []; mailFailure = false; env.emailTestRecipient = undefined;
   reply = { success: true, uuid: randomUUID(), returnType: 'PENDING' };
   env.nodeEnv = 'test'; env.appEnv = 'test'; env.allsecureSandboxEnabled = true;
@@ -368,6 +381,57 @@ test('confirmation email contains server price, a private fragment link and an i
   const grant = await prisma.portfolioDeliveryGrant.findUnique({ where: { tokenHash: contentHash(token) } });
   assert.equal(grant.expiresAt.getTime(), o.grant.expiresAt.getTime()); assert.equal(grant.downloads, 0);
   assert(!JSON.stringify(await prisma.portfolioPurchase.findUnique({ where: { id: o.p.id }, include: { deliveryGrants: true } })).includes(token));
+});
+
+for (const scope of ['PORTFOLIO', 'CV']) test(`${scope}: Guest purchase, signed bank confirmation, mail capability and real PDF delivery form one isolated flow`, async () => {
+  const id = randomUUID(), secret = randomBytes(32).toString('hex');
+  const cvSections = { version: 1, education: [{ id: 'education-one', values: { period: '2020–2024', institution: 'Isolated Art School' } }], experience: [], exhibitions: [], awards: [], certificates: [], publications: [], skills: 'Drawing', programs: '' };
+  const documentSelection = { version: 1, scope, sections: { cover: true, profile: true, featured: false, collections: false, artworks: true, cv: scope === 'CV', contact: true } };
+  const body = new FormData();
+  body.set('operationKey', id); body.set('deliverySecret', secret);
+  body.set('document', JSON.stringify({ project: { artistName: 'Delivery Test Artist', email: 'delivery@example.invalid', biography: 'Isolated biography', includeCv: scope === 'CV', documentSelection, cvSections }, artworks: [] }));
+  const prepared = await fetch(base + '/portfolio-commerce/guest/purchase', { method: 'POST', body });
+  const purchase = await prepared.json(); assert.equal(prepared.status, 201, JSON.stringify(purchase));
+  assert.equal(purchase.product, scope); assert.equal(purchase.amountCents, 490); assert.equal(purchase.status, 'PENDING');
+  const download = token => fetch(`${base}/portfolio-commerce/purchases/${id}/pdf`, { headers: token ? { 'X-Portfolio-Delivery': token } : {} });
+  assert.equal((await download()).status, 404); assert.equal((await download('f'.repeat(64))).status, 404);
+  assert.equal((await download(secret)).status, 403); assert.equal(privateStorage.objects.has(id), false);
+  const o = { p: purchase, secret };
+  await debit(o); assert.equal((await download(secret)).status, 403);
+  assert.equal((await notify(payload(o))).status, 200); assert.equal(mails.length, 1);
+  const link = new URL(mails[0].body.text.match(/http:\/\/localhost:3000\/portfolio-delivery\/[^\s]+/)[0]);
+  const mailToken = new URLSearchParams(link.hash.slice(1)).get('access');
+  assert.equal(link.search, ''); assert.equal(link.pathname, `/portfolio-delivery/${id}`);
+  const delivered = await download(mailToken), bytes = Buffer.from(await delivered.arrayBuffer());
+  assert.equal(delivered.status, 200); assert.equal(bytes.subarray(0, 5).toString(), '%PDF-');
+  assert.equal(delivered.headers.get('cache-control'), 'no-store'); assert.match(delivered.headers.get('content-disposition'), /attachment/);
+  const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const task = pdfjs.getDocument({ data: new Uint8Array(bytes), useSystemFonts: false, isEvalSupported: false });
+  const pdf = await task.promise;
+  assert(scope === 'CV' ? pdf.numPages === 2 : pdf.numPages >= 3);
+  await task.destroy();
+  assert.deepEqual(Buffer.from(await (await download(mailToken)).arrayBuffer()), bytes, 'Redownload returns the same paid PDF');
+  assert.equal((await notify(payload(o))).status, 200); assert.equal(mails.length, 1); assert.equal(calls.length, 1);
+  const grants = await prisma.portfolioDeliveryGrant.findMany({ where: { purchaseId: id } });
+  assert.equal(grants.find(g => g.tokenHash === contentHash(mailToken)).downloads, 2);
+  assert.equal(grants.find(g => g.tokenHash === contentHash(secret)).downloads, 0);
+  assert.equal((await actualCommerce.detail(id)).status, 'PAID');
+  await actualCommerce.revoke(id); assert.equal((await download(mailToken)).status, 404); assert.equal((await download(secret)).status, 404);
+});
+
+test('paid PDF storage failure preserves payment and download allowance; parallel delivery enforces the grant limit', async () => {
+  const snapshot = await new PortfolioGuestService().snapshot(JSON.stringify({ project: { artistName: 'Storage Test', email: 'storage@example.invalid' }, artworks: [] }), []);
+  const o = await order({ snapshot }); await debit(o); await notify(payload(o));
+  privateStorage.fail = true;
+  await assert.rejects(actualCommerce.download(o.p.id, o.secret), /storage unavailable/);
+  assert.equal((await prisma.portfolioDeliveryGrant.findUnique({ where: { id: o.grant.id } })).downloads, 0);
+  assert.equal((await actualCommerce.status(o.p.id, o.secret)).status, 'PAID');
+  privateStorage.fail = false;
+  await prisma.portfolioDeliveryGrant.update({ where: { id: o.grant.id }, data: { maximumDownloads: 2 } });
+  const attempts = await Promise.allSettled(Array.from({ length: 3 }, () => actualCommerce.download(o.p.id, o.secret)));
+  assert.equal(attempts.filter(a => a.status === 'fulfilled').length, 2);
+  assert.equal((await prisma.portfolioDeliveryGrant.findUnique({ where: { id: o.grant.id } })).downloads, 2);
+  assert.equal(calls.length, 1);
 });
 
 test('mail test recipient override is retained and private links are not logged', async () => {

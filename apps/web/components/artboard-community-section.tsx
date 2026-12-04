@@ -44,18 +44,22 @@ function buildCommunityColumns(artists: CommunityArtist[], layout: "mosaic" | "r
   return columns;
 }
 
-const CommunityArtistCard = memo(function CommunityArtistCard({
+export const CommunityArtistCard = memo(function CommunityArtistCard({
   artist,
   isClone,
   kind,
   touchKey,
   isTouchActive,
+  standalone = false,
+  revealOnScroll = true,
 }: {
   artist: CommunityArtist;
   isClone: boolean;
   kind: CommunityColumn["kind"];
   touchKey: string;
   isTouchActive: boolean;
+  standalone?: boolean;
+  revealOnScroll?: boolean;
 }) {
   const [isActive, setIsActive] = useState(false);
   const [activeSlide, setActiveSlide] = useState<number | null>(null);
@@ -68,6 +72,8 @@ const CommunityArtistCard = memo(function CommunityArtistCard({
   const galleryImages = artist.artworks.filter((artwork) => !failedImageUrls.includes(artwork.url)).slice(0, 3);
   const baseArtwork = galleryImages[0];
   const galleryActive = isActive || isTouchActive;
+  // A failed remote image can shrink the gallery even while the tab is paused.
+  const visibleSlide = activeSlide === null ? null : activeSlide % Math.max(1, galleryImages.length);
 
   useEffect(() => {
     if (isTouchActive) {
@@ -128,9 +134,10 @@ const CommunityArtistCard = memo(function CommunityArtistCard({
 
   const [firstName, ...remainingName] = artist.name.trim().split(/\s+/);
   const lastName = remainingName.join(" ");
+  const Name = standalone ? "h2" : "strong";
 
   return (
-    <article className={`artboard-community__card artboard-community__card--${kind}`} data-ab-artist="" data-community-reveal="" data-reveal="" data-touch-key={touchKey} data-touch-active={isTouchActive || undefined} onMouseEnter={() => { if (window.matchMedia("(hover: hover) and (pointer: fine)").matches) startGallery(); }} onMouseLeave={stopGallery} ref={cardRef}>
+    <article className={`artboard-community__card artboard-community__card--${kind}`} data-ab-artist="" data-community-reveal={standalone || !revealOnScroll ? undefined : ""} data-reveal={standalone || !revealOnScroll ? undefined : ""} data-touch-key={touchKey} data-touch-active={isTouchActive || undefined} onMouseEnter={() => { if (window.matchMedia("(hover: hover) and (pointer: fine)").matches) startGallery(); }} onMouseLeave={stopGallery} onContextMenu={standalone ? event => event.preventDefault() : undefined} onPointerDown={standalone ? event => { if (event.pointerType === "touch") startGallery(); } : undefined} onPointerUp={standalone ? stopGallery : undefined} onPointerCancel={standalone ? stopGallery : undefined} ref={cardRef}>
       <Link aria-label={`${artist.name}, umjetnički profil`} className="artboard-community__card-link" href={`/umjetnik/${artist.slug}`} onBlur={stopGallery} onFocus={(event) => { if (event.currentTarget.matches(":focus-visible")) startGallery(); }} tabIndex={isClone ? -1 : undefined} />
       <div className="artboard-community__image-wrap">
         {baseArtwork ? (
@@ -138,22 +145,22 @@ const CommunityArtistCard = memo(function CommunityArtistCard({
         ) : (
           <span className="artboard-community__image-fallback"><ImageOff size={22} strokeWidth={1.5} aria-hidden="true" />Rad trenutno nije dostupan</span>
         )}
-        {galleryReady ? galleryImages.map((artwork, index) => (
-          <img alt="" className={`ab-cv${activeSlide === index ? " on" : ""}`} decoding="async" key={artwork.url} loading="lazy" onError={() => setFailedImageUrls((current) => current.includes(artwork.url) ? current : [...current, artwork.url])} src={artwork.url} />
+        {galleryReady && (!standalone || galleryActive) ? galleryImages.map((artwork, index) => (
+          <img alt="" className={`ab-cv${visibleSlide === index ? " on" : ""}`} decoding="async" key={artwork.url} loading="lazy" onError={() => setFailedImageUrls((current) => current.includes(artwork.url) ? current : [...current, artwork.url])} src={artwork.url} />
         )) : null}
         {galleryImages.length > 1 ? (
           <span className="ab-cbars" aria-hidden="true">
-            {galleryImages.map((artwork, index) => <i className={activeSlide === index ? "run" : activeSlide !== null && index < activeSlide ? "done" : ""} key={artwork.url} />)}
+            {galleryImages.map((artwork, index) => <i className={visibleSlide === index ? "run" : visibleSlide !== null && index < visibleSlide ? "done" : ""} key={artwork.url} />)}
           </span>
         ) : null}
       </div>
       <div className="artboard-community__card-info">
         <div className="artboard-community__card-top">
-          <strong><span>{firstName || artist.name}</span>{lastName ? <><br />{lastName}</> : null}</strong>
+          <Name title={artist.name}><span>{firstName || artist.name}</span>{lastName ? <><br />{lastName}</> : null}</Name>
           <span className="artboard-community__avatar" aria-hidden="true">{artist.avatarUrl && !avatarFailed ? <img alt="" decoding="async" loading="lazy" onError={() => setAvatarFailed(true)} src={artist.avatarUrl} /> : null}</span>
         </div>
         <span className="artboard-community__line" aria-hidden="true" />
-        <span className="artboard-community__disciplines">{artist.disciplines.length > 0 ? artist.disciplines.slice(0, 2).join(" · ") : "Umjetnost"}</span>
+        <span className="artboard-community__disciplines" title={artist.disciplines.join(" · ")}>{artist.disciplines.length > 0 ? artist.disciplines.slice(0, 2).join(" · ") : "Umjetnost"}</span>
       </div>
     </article>
   );
@@ -164,13 +171,14 @@ type ArtistRailOptions = {
   direction?: "left" | "right";
   layout?: "mosaic" | "row";
   catalogId?: string;
+  revealOnScroll?: boolean;
 };
 
 export function ArtBoardArtistRail(props: ArtistRailOptions) {
   return <ArtBoardCommunitySection {...props} railOnly />;
 }
 
-export function ArtBoardCommunitySection({ artists, railOnly = false, direction = "left", layout = "mosaic", catalogId = "ab-catalog" }: ArtistRailOptions & { railOnly?: boolean }) {
+export function ArtBoardCommunitySection({ artists, railOnly = false, direction = "left", layout = "mosaic", catalogId = "ab-catalog", revealOnScroll = true }: ArtistRailOptions & { railOnly?: boolean }) {
   const sectionRef = useRef<HTMLElement>(null);
   const catalogRef = useRef<HTMLDivElement>(null);
   const [searchTerm, setSearchTerm] = useState("");
@@ -271,7 +279,7 @@ export function ArtBoardCommunitySection({ artists, railOnly = false, direction 
 
   useEffect(() => {
     const section = sectionRef.current;
-    if (!section || !("IntersectionObserver" in window) || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (!section || !revealOnScroll || !("IntersectionObserver" in window) || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const elements = section.querySelectorAll<HTMLElement>("[data-community-reveal]");
     const observer = new IntersectionObserver((entries) => {
       entries.forEach((entry) => {
@@ -287,7 +295,7 @@ export function ArtBoardCommunitySection({ artists, railOnly = false, direction 
       observer.observe(element);
     });
     return () => observer.disconnect();
-  }, [renderedColumns]);
+  }, [renderedColumns, revealOnScroll]);
 
   useEffect(() => {
     const catalog = catalogRef.current;
@@ -423,7 +431,7 @@ export function ArtBoardCommunitySection({ artists, railOnly = false, direction 
                 <div aria-hidden={column.isClone ? "true" : undefined} data-community-clone={column.isClone ? "true" : undefined} className={`artboard-community__gallery-column artboard-community__gallery-column--${column.kind}`} key={`${column.isClone ? "clone" : "source"}-${column.key}-${columnIndex}`}>
                   {column.artists.map((artist) => {
                     const touchKey = `${column.isClone ? "clone" : "source"}-${column.key}-${artist.id}`;
-                    return <CommunityArtistCard artist={artist} isClone={column.isClone} key={touchKey} kind={column.kind} touchKey={touchKey} isTouchActive={heldCard === touchKey} />;
+                    return <CommunityArtistCard artist={artist} isClone={column.isClone} key={touchKey} kind={column.kind} touchKey={touchKey} isTouchActive={heldCard === touchKey} revealOnScroll={revealOnScroll} />;
                   })}
                 </div>
               ))}

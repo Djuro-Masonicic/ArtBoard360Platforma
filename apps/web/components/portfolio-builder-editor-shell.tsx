@@ -1,4 +1,6 @@
 "use client";
+import { UiLoader } from "./ui-loader";
+import { UiLoadingOverlay } from "./ui-loading-overlay";
 import { useAccountTheme } from "@/lib/use-account-theme";
 
 import Image from "next/image";
@@ -647,6 +649,7 @@ export function PortfolioBuilderEditorShell({ project, adapter = backendPortfoli
 
   return (
     <main className={styles.studio} data-theme={studioTheme} inert={isMemoryProfile && isSaving ? true : undefined}>
+      <UiLoadingOverlay active={isGeneratingPdf || (isMemoryProfile && isSaving)} label={isGeneratingPdf ? "Generišemo tvoj PDF" : "Čuvamo portfolio"} detail={isGeneratingPdf ? "Pripremamo izabrane stranice i slike za preuzimanje." : "Sačekaj da draft bude sačuvan."} />
       {themeError ? <p role="alert">{themeError}</p> : null}
       <StudioTopbar
         isMemoryProfile={isMemoryProfile}
@@ -895,7 +898,7 @@ function StudioTopbar({
                 <strong title={`${project.artistName} - Portfolio`}>Portfolio Builder</strong>
                 <span className={styles.savedBadge}>
                   <i aria-hidden="true" />
-                  {isSaving ? "Čuvanje..." : isMemoryProfile ? "Nije sa\u010duvano" : cvIsTemporary ? "CV · privremeno" : cvHasChanges ? "CV · izmijenjeno" : designIsTemporary ? "Dizajn · prikaz" : isMemoryGuest ? "Privremeno" : hasUnsavedChanges ? "Nesačuvano" : "Sačuvano"}
+                  {isSaving ? <UiLoader variant="inline" label="Čuvanje…" /> : isMemoryProfile ? "Nije sa\u010duvano" : cvIsTemporary ? "CV · privremeno" : cvHasChanges ? "CV · izmijenjeno" : designIsTemporary ? "Dizajn · prikaz" : isMemoryGuest ? "Privremeno" : hasUnsavedChanges ? "Nesačuvano" : "Sačuvano"}
                 </span>
               </div>
               <span className={styles.projectSubtitle}>

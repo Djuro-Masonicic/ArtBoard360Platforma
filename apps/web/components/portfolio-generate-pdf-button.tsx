@@ -1,4 +1,5 @@
 "use client";
+import { UiLoadingOverlay } from "./ui-loading-overlay";
 
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
@@ -61,6 +62,7 @@ export function PortfolioGeneratePdfButton({
 
   return (
     <div className="flex flex-col gap-2">
+      <UiLoadingOverlay active={isGenerating} label="Generišemo PDF" detail="Pripremamo novu verziju portfolija." />
       <button
         className={
           className ??

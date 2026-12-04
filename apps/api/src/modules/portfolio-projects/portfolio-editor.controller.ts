@@ -40,10 +40,10 @@ export class PortfolioEditorController {
   @Post(":action") @UseGuards(PortfolioEditorProcessingGuard)
   @UseInterceptors(FilesInterceptor("images", 64, { storage: memoryStorage(), limits: { fileSize: 1024 * 1024, files: 64, fields: 1, fieldSize: 128_000, parts: 65 } }))
   async action(@Param("action") action: string, @Req() req: ArtistRequest, @Body() dto: DocumentDto, @UploadedFiles() files: Express.Multer.File[], @Res() res: Response) {
-    if (!["save", "preview", "test-export"].includes(action)) throw new BadRequestException("Nepoznata operacija.");
+    if (!["save", "preview", "live-preview", "test-export"].includes(action)) throw new BadRequestException("Nepoznata operacija.");
     res.setHeader("Cache-Control", "no-store");
     if (action === "save") { res.status(201).json(await this.editor.save(req.artistUser!.id, dto.document, files ?? [])); return; }
-    const pdf = await this.editor.render(req.artistUser!.id, dto.document, files ?? [], action === "test-export");
-    res.status(200).set({ "Content-Type": "application/pdf", "X-Portfolio-Page-Count": String(pdf.count), "X-Content-Type-Options": "nosniff", "Content-Disposition": `${action === "test-export" ? "attachment" : "inline"}; filename="portfolio-${action}.pdf"` }); res.send(pdf.buffer);
+    const pdf = await this.editor.render(req.artistUser!.id, dto.document, files ?? [], action === "test-export", action === "live-preview");
+    res.status(200).set({ "Content-Type": pdf.contentType, "X-Portfolio-Page-Count": String(pdf.count), "X-Portfolio-Watermarked": String(pdf.watermarked), "X-Content-Type-Options": "nosniff", "Content-Disposition": `${action === "test-export" ? "attachment" : "inline"}; filename="portfolio-${action}.${action === "live-preview" ? "json" : "pdf"}"` }); res.send(pdf.buffer);
   }
 }
