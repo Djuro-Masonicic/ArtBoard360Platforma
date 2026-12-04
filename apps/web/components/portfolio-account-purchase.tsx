@@ -4,13 +4,14 @@ import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { newDeliverySecret } from "@/lib/portfolio-guest-transport";
 import styles from "./portfolio-export-workspace.module.css";
-export function PortfolioAccountPurchase({ id, disabled }: { id: string; disabled: boolean }) {
+export function PortfolioAccountPurchase({ id, disabled, onValidate }: { id: string; disabled: boolean; onValidate?: () => boolean }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false), [error, setError] = useState(""), [purchase, setPurchase] = useState<string | null>(null);
   const sending = useRef(false);
   const attempt = useRef<{ operationKey: string; deliverySecret: string } | null>(null);
   async function prepare() {
     if (sending.current) return;
+    if (onValidate && !onValidate()) return;
     if (purchase) {
       router.push(`/pretplata/placanje?proizvod=portfolio&narudzbina=${purchase}`);
       return;

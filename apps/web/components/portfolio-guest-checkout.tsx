@@ -9,7 +9,7 @@ import { guestDocumentForm, newDeliverySecret } from "@/lib/portfolio-guest-tran
 import styles from "./portfolio-export-workspace.module.css";
 import { formatPaymentAmount } from "@/lib/payment-context";
 
-export function PortfolioGuestCheckout({ project, adapter, onPreview, disabled = false }: { project: PortfolioProject; adapter: GuestPortfolioMemoryAdapter; onPreview: (url: string) => void; disabled?: boolean }) {
+export function PortfolioGuestCheckout({ project, adapter, onPreview, disabled = false, onValidate }: { project: PortfolioProject; adapter: GuestPortfolioMemoryAdapter; onPreview: (url: string) => void; disabled?: boolean; onValidate?: () => boolean }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false), [error, setError] = useState(""), [purchase, setPurchase] = useState<string | null>(null);
   const sending = useRef(false);
@@ -27,6 +27,7 @@ export function PortfolioGuestCheckout({ project, adapter, onPreview, disabled =
   useEffect(() => () => { if (preview.current) URL.revokeObjectURL(preview.current); }, []);
   async function send(action: "preview" | "purchase") {
     if (sending.current) return;
+    if (onValidate && !onValidate()) return;
     if (action === "purchase" && purchase) {
       router.push(`/pretplata/placanje?proizvod=portfolio&narudzbina=${purchase}`);
       return;

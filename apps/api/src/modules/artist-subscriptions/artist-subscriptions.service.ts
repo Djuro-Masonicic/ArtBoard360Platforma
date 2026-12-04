@@ -1,8 +1,7 @@
 import { Optional } from "@nestjs/common";
 import { PremiumBillingService } from "../payments/premium-billing.service";
-import { BadRequestException, ForbiddenException, Injectable, ServiceUnavailableException } from "@nestjs/common";
+import { BadRequestException, NotFoundException, Injectable, ServiceUnavailableException } from "@nestjs/common";
 import { canManageLocalSubscription, hasPremiumAccess } from "./subscription-access";
-import { env } from "../../config/env";
 import { SubscriptionPlan, SubscriptionStatus } from "@prisma/client";
 
 import { PrismaService } from "../../prisma/prisma.service";
@@ -64,48 +63,9 @@ export class ArtistSubscriptionsService {
     });
   }
 
-  async completeDemoCheckout(
-    artistAccountId: string,
-    dto: CompleteDemoCheckoutDto,
-  ) {
-    if (env.nodeEnv === "production") throw new ForbiddenException("Demo pretplata nije dostupna u produkciji.");
-    // This endpoint deliberately accepts only a demo token. Card numbers and
-    // security codes are validated in the UI and are never sent or stored.
-    if (dto.paymentToken !== "demo_card_approved") {
-      throw new BadRequestException("Testna uplata nije odobrena.");
-    }
-
-    const periodStart = new Date();
-    const periodEnd = new Date(periodStart);
-    periodEnd.setMonth(periodEnd.getMonth() + 1);
-
-    return this.prisma.$transaction(async tx => {
-      await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtextextended(${`portfolio-quota:${artistAccountId}`},0))`;
-      const currentSubscription = await tx.artistSubscription.upsert({ where: { artistAccountId }, create: { artistAccountId }, update: {} });
-      if (hasPremiumAccess(currentSubscription)) throw new BadRequestException("Platinum pretplata je vec aktivna.");
-      if (currentSubscription.provider && !["mock", "demo-card"].includes(currentSubscription.provider)) throw new BadRequestException("Demo ne moze zamijeniti bankarsku pretplatu.");
-      if (env.premiumRecurringEnabled && await tx.subscriptionPaymentAttempt.count({ where: { invoice: { subscriptionId: currentSubscription.id }, status: { in: ["CREATED", "SUBMITTED", "PENDING", "UNKNOWN"] } } })) throw new BadRequestException("Bankarska naplata je vec u toku. Demo je ne moze zamijeniti.");
-      const subscription = await tx.artistSubscription.update({
-      where: {
-        artistAccountId,
-      },
-      data: {
-        plan: SubscriptionPlan.PLATINUM,
-        status: SubscriptionStatus.ACTIVE,
-        requestedPlan: null,
-        requestedAt: null,
-        currentPeriodStart: periodStart,
-        currentPeriodEnd: periodEnd,
-        cancelAtPeriodEnd: false,
-        canceledAt: null,
-        provider: "demo-card",
-        providerCustomerId: null,
-        providerSubscriptionId: null,
-      },
-    });
-
-      return this.serialize(subscription);
-    });
+  // Retain the legacy route as a closed endpoint; no browser token can activate Premium.
+  async completeDemoCheckout(_artistAccountId: string, _dto: CompleteDemoCheckoutDto): Promise<never> {
+    throw new NotFoundException("Simulirano plaćanje više nije dostupno.");
   }
 
   private async ensureSubscription(artistAccountId: string) {

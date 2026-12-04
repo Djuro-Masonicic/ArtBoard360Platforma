@@ -16,7 +16,8 @@ const templateNames = { INSTITUTIONAL_MINIMAL: "Minimal", ARTBOARD_EDITORIAL: "E
 const date = (value: string) => new Intl.DateTimeFormat("sr-Latn-ME", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
 
 export function PortfolioExportWorkspace({ project, collectionsMode, isMemoryGuest, isGeneratingPdf, isSaving, hasUnsavedChanges,
-  temporaryContent, guestAdapter, isMemoryProfile = false, onTestExport, onPageCount, onIncludeCvChange, onDocumentSelectionChange, onGeneratePdf, onOpenCleanPdf, onOpenPayment, onOpenPreview, onSave, onPrevious }: {
+  temporaryContent, guestAdapter, isMemoryProfile = false, onTestExport, onPageCount, onIncludeCvChange, onDocumentSelectionChange, onGeneratePdf, onOpenCleanPdf, onOpenPayment, onOpenPreview, onSave, onPrevious, onValidate }: {
+  onValidate?: () => boolean;
   guestAdapter?: GuestPortfolioMemoryAdapter;
   isMemoryProfile?: boolean; onTestExport?: () => void;
   project: PortfolioProject; collectionsMode: boolean; isMemoryGuest: boolean; isGeneratingPdf: boolean; isSaving: boolean;
@@ -103,11 +104,11 @@ export function PortfolioExportWorkspace({ project, collectionsMode, isMemoryGue
       </section>
 
       <div className={styles.panel}>
-        {isMemoryGuest && guestAdapter ? <PortfolioGuestCheckout project={project} adapter={guestAdapter} onPreview={setGuestPreview} disabled={hasUnsavedChanges || isSaving} /> : <section className={styles.card} aria-label="Izvoz PDF-a">
+        {isMemoryGuest && guestAdapter ? <PortfolioGuestCheckout project={project} adapter={guestAdapter} onPreview={setGuestPreview} onValidate={onValidate} disabled={isSaving || (!onValidate && hasUnsavedChanges)} /> : <section className={styles.card} aria-label="Izvoz PDF-a">
           <div className={styles.entitlement}><span className={styles.membership}><Check size={15} className={styles.gradientCheck} />{premium ? "Premium članstvo" : canExport ? "PDF je otključan" : "PDF izvoz"}</span>
             <strong className={styles.allowance}>{quota ? `${quota.used} od ${quota.limit} iskorišćeno` : canExport ? "PDF je uključen" : "Otključaj svoj PDF"}</strong>
             <p className={styles.muted}>{isMemoryGuest ? "Checkout čeka narednu funkcionalnu fazu." : canExport ? "Čist PDF bez vodenog žiga." : "Pregled je dostupan sa ArtBoard vodenim žigom."}</p></div>
-          <button className={styles.primary} disabled={isGeneratingPdf || isMemoryGuest || isMemoryProfile || (!canExport && quota?.checkoutAvailable === false) || (canExport && (hasUnsavedChanges || project.access.privatePdfStorageReady === false))} onClick={canExport ? onGeneratePdf : onOpenPayment} type="button"><Download size={15} />{isGeneratingPdf ? "Generišem…" : canExport ? (selection.scope === "CV" ? "Generiši CV PDF" : "Generiši portfolio PDF") : quota?.checkoutAvailable ? "Testiraj dodatni izvoz · 4,90 €" : "Dodatni izvoz · 4,90 € · uskoro"}</button>
+          <button className={styles.primary} disabled={isGeneratingPdf || isMemoryGuest || isMemoryProfile || (!canExport && quota?.checkoutAvailable === false) || (canExport && ((!onValidate && hasUnsavedChanges) || project.access.privatePdfStorageReady === false))} onClick={canExport ? onGeneratePdf : onOpenPayment} type="button"><Download size={15} />{isGeneratingPdf ? "Generišem…" : canExport ? (selection.scope === "CV" ? "Generiši CV PDF" : "Generiši portfolio PDF") : quota?.checkoutAvailable ? "Plati dodatni izvoz · 4,90 €" : "Dodatni izvoz · 4,90 € · uskoro"}</button>
           {project.access.localTestExportAvailable && onTestExport ? <>
             <button className={styles.outline} disabled={isGeneratingPdf || isSaving} onClick={onTestExport} type="button"><Download size={15} />Preuzmi testni PDF</button>
             <p className={styles.help}>Razvojni izvoz bez vodenog žiga. Ne čuva draft i ne troši kvotu.</p>
@@ -116,12 +117,12 @@ export function PortfolioExportWorkspace({ project, collectionsMode, isMemoryGue
           {canExport && project.access.privatePdfStorageReady === false ? <p className={styles.help} role="status">Generisanje novog PDF-a trenutno nije dostupno. Sačuvaj draft; pregled i postojeće verzije ostaju dostupni.</p> : null}
           <div className={styles.planDetails}>
             <div><span>Tvoj plan uključuje</span><p>{premium ? "Pet izvoza po mjesečnom periodu pretplate, bez prenosa." : "Jedan besplatan izvoz po nalogu ukupno."}{quota ? ` Preostalo: ${quota.remaining}. U obradi: ${quota.reserved}.` : ""}{quota?.periodEnd ? ` Period do ${date(quota.periodEnd)}.` : ""}</p></div>
-            <div><span>Dodatni export</span><p>4,90 € uz tvoju potvrdu. AllSecure naplata još nije dostupna.</p></div>
+            <div><span>Dodatni export</span><p>4,90 € uz tvoju potvrdu. Cijenu i narudžbinu potvrđuješ na stranici plaćanja.</p></div>
             <div><span>Bez naplate</span><p>Pregled, uređivanje i ponovno preuzimanje istog PDF-a.</p></div>
           </div>
-          {!isMemoryProfile && quota && quota.remaining === 0 && quota.reserved === 0 ? <PortfolioAccountPurchase id={project.id} disabled={isSaving || hasUnsavedChanges} /> : null}
+          {!isMemoryProfile && quota && quota.remaining === 0 && quota.reserved === 0 ? <PortfolioAccountPurchase id={project.id} onValidate={onValidate} disabled={isSaving || (!onValidate && hasUnsavedChanges)} /> : null}
           {project.latestPdfUrl ? <button className={styles.outline} disabled={isMemoryGuest} onClick={() => window.open(project.latestPdfUrl!, "_blank", "noopener,noreferrer")} type="button">Preuzmi posljednji PDF</button> : null}
-          {canExport && !project.latestPdfUrl && versions.length ? <button className={styles.outline} disabled={isMemoryGuest || isGeneratingPdf || hasUnsavedChanges} onClick={onOpenCleanPdf} type="button">Preuzmi PDF</button> : null}
+          {canExport && !project.latestPdfUrl && versions.length ? <button className={styles.outline} disabled={isMemoryGuest || isGeneratingPdf || (!onValidate && hasUnsavedChanges)} onClick={onOpenCleanPdf} type="button">Preuzmi PDF</button> : null}
         </section>}
 
         <section className={`${styles.card} ${styles.pagesCard}`} aria-label="Strane u PDF-u">

@@ -1,6 +1,8 @@
 "use client";
 import { UiLoader } from "./ui-loader";
 import { UiLoadingOverlay } from "./ui-loading-overlay";
+import { useEditorValidation } from './editor-validation-notice';
+import { promotionCheckoutIssues } from '@/lib/editor-validation';
 import { createElement,Fragment,useEffect,useMemo,useRef,useState } from 'react';
 import { generationIssues,editorPatch,configFromState,configKey,contentKey,initialState,renderGraphic,renderUi,selected,view } from '@artboard/promotion-renderer';
 import type { PromotionData,PromotionVersion } from '@/lib/promotions';
@@ -17,6 +19,7 @@ export function PromotionEditor({initial}:{initial:PromotionData}){
   const [saved,setSaved]=useState(configKey(initial.draft.config)),[revision,setRevision]=useState(initial.draft.revision),[savedAt,setSavedAt]=useState(initial.draft.savedAt);
   const [busy,setBusy]=useState(false),[generating,setGenerating]=useState(false),[message,setMessage]=useState(''),[error,setError]=useState(false),[success,setSuccess]=useState(false);
   const {theme,changeTheme,error:themeError}=useAccountTheme(initial.theme),root=useRef<HTMLDivElement>(null),operation=useRef<{signature:string;key:string}|null>(null),alive=useRef(true);
+  const validation=useEditorValidation(step=>setState((s:any)=>({...s,tab:Number(step)})),root);
   const config=useMemo(()=>configFromState(state,data.source),[state,data.source]),signature=configKey(config),savedSignature=signature===saved;
   const same=data.history.items.find(v=>v.status==='READY'&&v.contentKey===contentKey(config,data.source));
   const swipe=useRef<{x:number;y:number}|null>(null);
@@ -69,7 +72,7 @@ export function PromotionEditor({initial}:{initial:PromotionData}){
   }
   async function generate(){
     if(busy)return;
-    const issues=generationIssues(config);if(!same&&issues.length){setError(true);setMessage(issues.join(' '));return;}
+    const issues=promotionCheckoutIssues(config.name,generationIssues(config));if(!same&&validation.reject(issues)){setError(true);setSuccess(false);setMessage('');return;}
     if(!same&&data.usage.remaining<=0){window.location.assign('/placanje?proizvod=dopuna-generatora');return;}
     setBusy(true);setGenerating(!same);setMessage('');setError(false);setSuccess(false);
     try{
@@ -95,6 +98,8 @@ export function PromotionEditor({initial}:{initial:PromotionData}){
   async function moreHistory(){if(busy)return;setBusy(true);try{const next=await promotionRequest<PromotionData>(`?page=${data.history.page+1}`);setData(d=>({...d,history:{...next.history,items:[...d.history.items,...next.history.items]}}));}catch(e){setMessage((e as Error).message);setError(true);}finally{setBusy(false);}}
   const actions={save,generate,changeTheme,busy,generating,error,success,same:Boolean(same),message:themeError||message,history,historyTotal:data.history.total,hasMore:data.history.page<data.history.totalPages,moreHistory,savedText:!savedSignature?'Nije sačuvano':savedAt?`Draft: sačuvano ${new Date(savedAt).toLocaleString('sr-Latn-ME')}`:'Nije sačuvano'};
   const v=view(theme,{...state,plan:data.usage.plan==='PREMIUM'?'premium':data.usage.used?'free0':'free1',used:data.usage.used,extra:data.usage.purchased},data.source,update,actions,data.usage);
+  // Keep the action clickable so validation can open the missing field's panel.
+  v.generationBlocked=false;
   const scopedWorks=v.works,fold=(value:string)=>value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase().replace(/đ/g,'dj'),search=fold(libraryQuery.trim());
   const collectionWorkIds=new Set(libraryCollection==='uncollected'?(data.source.collections||[]).flatMap(c=>c.artworkIds):data.source.collections?.find(c=>c.id===libraryCollection)?.artworkIds||[]);
   v.works=scopedWorks.filter((w:any)=>{
@@ -131,5 +136,5 @@ export function PromotionEditor({initial}:{initial:PromotionData}){
     </section>;
   }
   if(!data.available){v.hasFlash=true;v.flashText='Generisanje nije dostupno dok se ne podese privatni storage i Chrome. Draft i pregled su dostupni.';}
-  return <div ref={root} className="promotion-root" data-theme={theme} data-busy={busy?'true':'false'} data-status={error?'error':success?'success':'idle'}><UiLoadingOverlay active={generating} label="Pripremamo tvoju objavu" detail="Generišemo slajdove i fajlove za preuzimanje." />{busy && !generating ? <UiLoader className="promotion-loading-state" variant="inline" label="Obrađujemo zahtjev…" /> : null}{renderUi(theme,v,createElement,Fragment)}</div>;
+  return <div ref={root} className="promotion-root" data-theme={theme} data-busy={busy?'true':'false'} data-status={error?'error':success?'success':'idle'}>{validation.notice}<UiLoadingOverlay active={generating} label="Pripremamo tvoju objavu" detail="Generišemo slajdove i fajlove za preuzimanje." />{busy && !generating ? <UiLoader className="promotion-loading-state" variant="inline" label="Obrađujemo zahtjev…" /> : null}{renderUi(theme,v,createElement,Fragment)}</div>;
 }

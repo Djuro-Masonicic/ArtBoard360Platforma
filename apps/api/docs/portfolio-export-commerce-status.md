@@ -1,3 +1,5 @@
+> **4. decembar 2026: mock simulacija je ukinuta.** Stara env zastavica više ne omogućava nove simulirane uplate. Istorija ostaje sačuvana; koristi se postojeća AllSecure sandbox forma. Aktuelni tok: [allsecure-payment-flow.md](allsecure-payment-flow.md). Bilješke ispod opisuju raniju implementaciju.
+
 # Izvoz, privatna isporuka i osnova kupovina — 27. 10. 2026.
 
 **2. 11. — Testno plaćanje i u produkciji:** [Mock checkout i uputstvo za testiranje](mock-payments.md). Premium, Generator dopuna i Guest/vlasnički PDF/CV koriste simulaciju uspjeha, odbijanja i otkazivanja bez naplate. Po posebnom odobrenju mock je privremeno podrazumijevano uključen i u produkciji; `MOCK_PAYMENTS_ENABLED=false` ga isključuje. Testna prava se čuvaju kroz postojeće modele i označena su kao mock; AllSecure ostaje odvojena naredna faza. API i web moraju biti deployovani iz novog commita.

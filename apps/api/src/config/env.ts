@@ -82,10 +82,9 @@ function readAuthSecretEnv(): string {
   throw new Error("Missing required environment variable: ADMIN_AUTH_SECRET");
 }
 
-// Temporary, user-approved test checkout, including deployed production.
-// An explicit false remains the server-side off switch before bank integration.
-export function readMockPaymentsEnabled(value: string | undefined): boolean {
-  return value === undefined || value === "true";
+// Legacy setting retained for compatibility. Simulated payments are retired.
+export function readMockPaymentsEnabled(_value: string | undefined): boolean {
+  return false;
 }
 
 // Collections are an active feature after the approved schema rollout.

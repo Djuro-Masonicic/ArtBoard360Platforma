@@ -2,15 +2,15 @@
 
 # AllSecure plaćanje u ArtBoard projektu
 
-Stanje implementacije: 2. decembar 2026.
+Stanje implementacije: 4. decembar 2026.
 
 Ovaj vodič objašnjava kako su povezani stranica plaćanja, Payment.js, Next.js posrednik, NestJS backend, baza, AllSecure webhook i isporuka PDF-a. Na kraju su koraci za prvi test i postupak traženja greške.
 
-Povezan je **sandbox tok za portfolio, zaseban CV i dopunu Generatora (10 objava za 4,90 €)**. Premium prva bankarska uplata i mjesečna obnova sada su implementirane; migracija je primijenjena, a postojeći eksplicitni sandbox switch omogućava i Premium osim ako je `PREMIUM_RECURRING_ENABLED=false`. Postojeći mock ostaje dostupan. QR vizit karta koristi postojeće Free/Premium pravo: nema zasebnog jednokratnog proizvoda niti novouvedene cijene.
+Povezan je **sandbox tok za portfolio, zaseban CV i dopunu Generatora (10 objava za 4,90 €)**. Premium prva bankarska uplata i mjesečna obnova sada su implementirane; migracija je primijenjena, a postojeći eksplicitni sandbox switch omogućava i Premium osim ako je `PREMIUM_RECURRING_ENABLED=false`. Mock simulacija je uklonjena iz checkouta i blokirana na Next.js i API rutama. Stara env zastavica je ne može ponovo aktivirati. Istorijske narudžbine i ranije dodijeljena prava se ne brišu. QR vizit karta koristi postojeće Free/Premium pravo: nema zasebnog jednokratnog proizvoda niti novouvedene cijene.
 
 ### Dopuna Generatora — dodato 2. decembra 2026.
 
-Korisnik iz Generatora otvara `/pretplata/placanje?proizvod=generator`. Ako je uključen mock, bira **AllSecure sandbox** za test karticom. Priprema kupovine počinje tek nakon tokenizacije i korisnikovog klika za plaćanje.
+Korisnik iz Generatora otvara `/pretplata/placanje?proizvod=generator`. Forma sada neposredno koristi **AllSecure sandbox** za test karticom, bez izbora simulatora. Priprema kupovine počinje tek nakon tokenizacije i korisnikovog klika za plaćanje.
 
 1. `PaymentWorkspace.paySandbox()` poziva `POST /api/artist/promotions/purchases`, uz `operationKey`. Next.js uzima autentifikacioni token iz HttpOnly sesije; browser ne određuje vlasnika ili cijenu.
 2. `PromotionPurchaseService.intent()` zaključava nalog, provjerava aktivnog vlasnika i upisuje `PortfolioPurchase`: `GENERATOR_PACK`, `PENDING`, `490 EUR centi`, snapshot sa `credits: 10` i ključem pokušaja. Ponovljeni ili paralelni zahtjev istog naloga i ključa dobija istu kupovinu. Nema upisa `PortfolioProject` ni Guest delivery granta.
@@ -33,10 +33,10 @@ Provjera ovog koraka: **49/49 API testova** sa stvarnim transakcijama izolovanog
 | Režim | Kontaktira AllSecure | Koristi karticu | Šta provjerava |
 | --- | --- | --- | --- |
 | Automatizovani izolovani testovi | Ne | Lažni tokeni i zamjenska Payment.js biblioteka | Naš kod, rute, bazu, zaključavanja i prikaz stanja |
-| Mock simulacija u aplikaciji | Ne | Ne | Simulirani uspjeh, odbijanje i otkazivanje; uspjeh zaista upisuje testna prava u povezanu bazu |
+| Mock simulacija u aplikaciji | Ukinuta 4. decembra | Ne | Nove simulirane potvrde su blokirane; istorijski zapisi ostaju dostupni |
 | AllSecure sandbox | Da, testni sistem | Isključivo AllSecure testnu karticu | Komunikaciju sa stvarnim testnim trgovcem, eventualnu bankarsku potvrdu i dolazak webhooka |
 
-Sandbox je blokiran kada je `APP_ENV=production`. `APP_ENV=staging` omogućava eksplicitno uključen sandbox i uz `NODE_ENV=production`, koji služi optimizacijama frameworka. Bez `APP_ENV` produkcioni build se i dalje smatra pravom produkcijom i blokira sandbox. Postojeći mock je zasebna funkcionalnost i ne znači da je bankarska integracija uključena. Tačna konfiguracija zajedničkog testnog okruženja nalazi se na kraju dokumenta.
+Sandbox je blokiran kada je `APP_ENV=production`. `APP_ENV=staging` omogućava eksplicitno uključen sandbox i uz `NODE_ENV=production`, koji služi optimizacijama frameworka. Bez `APP_ENV` produkcioni build se i dalje smatra pravom produkcijom i blokira sandbox. Uklanjanje mocka ne uključuje stvarnu bankarsku naplatu: AllSecure sandbox i dalje zahtijeva svoju konfiguraciju. Tačna konfiguracija zajedničkog testnog okruženja nalazi se na kraju dokumenta.
 
 **Zeleni automatizovani testovi ne predstavljaju potvrdu da je banka prihvatila prvu transakciju.**
 
@@ -110,7 +110,7 @@ Putanje u tabelama računaju se od korijena repozitorijuma. Linkovi vode na odgo
 | --- | --- |
 | [apps/web/app/pretplata/placanje/page.tsx](../../web/app/pretplata/placanje/page.tsx) | Ulazna stranica; čita `proizvod`, `portfolio` i `narudzbina` iz URL-a |
 | [apps/web/components/payment-purchase-loader.tsx](../../web/components/payment-purchase-loader.tsx) | Učitava pripremljenu narudžbinu pomoću njenog ID-a i postojećeg kolačića |
-| [apps/web/components/payment-workspace.tsx](../../web/components/payment-workspace.tsx) | Glavni prikaz, slajder za Premium, izbor mock/sandbox, `paySandbox()` i `refreshBankStatus()` |
+| [apps/web/components/payment-workspace.tsx](../../web/components/payment-workspace.tsx) | Glavni prikaz, slajder za Premium, direktni AllSecure checkout, `paySandbox()` i `refreshBankStatus()` |
 | [apps/web/components/allsecure-card-fields.tsx](../../web/components/allsecure-card-fields.tsx) | Učitava Payment.js, pravi iframe polja i šalje dobijeni token funkciji `onToken` |
 | [apps/web/components/payment-workspace.module.css](../../web/components/payment-workspace.module.css) | Izgled stranice i kontejnera kartičnih polja |
 | [apps/web/lib/payment-context.ts](../../web/lib/payment-context.ts) | TypeScript ugovor za podatke stranice plaćanja |
@@ -118,7 +118,7 @@ Putanje u tabelama računaju se od korijena repozitorijuma. Linkovi vode na odgo
 | [apps/web/components/portfolio-guest-checkout.tsx](../../web/components/portfolio-guest-checkout.tsx) | Guest priprema preview i nepromjenjivu narudžbinu |
 | [apps/web/components/portfolio-account-purchase.tsx](../../web/components/portfolio-account-purchase.tsx) | Prijavljeni korisnik priprema kupovinu dodatnog izvoza |
 | [apps/web/lib/portfolio-guest-transport.ts](../../web/lib/portfolio-guest-transport.ts) | Priprema multipart zahtjeva sa Guest sadržajem i slikama; pravi nasumičnu tajnu |
-| [apps/web/app/api/portfolio-commerce/[...operation]/route.ts](../../web/app/api/portfolio-commerce/%5B...operation%5D/route.ts) | Postojeći posrednik za pripremu kupovine, status, PDF i mock; postavlja HttpOnly kolačić |
+| [apps/web/app/api/portfolio-commerce/[...operation]/route.ts](../../web/app/api/portfolio-commerce/%5B...operation%5D/route.ts) | Postojeći posrednik za pripremu kupovine, status i PDF; postavlja HttpOnly kolačić i odbija stare mock upisne rute |
 | [apps/web/app/api/portfolio-commerce/purchases/[id]/allsecure-payment/route.ts](../../web/app/api/portfolio-commerce/purchases/%5Bid%5D/allsecure-payment/route.ts) | Nova ruta koja šalje token i tajnu narudžbine našem backendu |
 | [apps/web/lib/env.ts](../../web/lib/env.ts) | Određuje internu adresu našeg API-ja |
 
@@ -189,7 +189,7 @@ currency: "EUR"
 
 `490` znači 4,90 €. Nova kupovina taj iznos upisuje u `PortfolioPurchase.amountCents`. Poziv naplate zatim čita **upisani iznos kupovine**, a ne novu cijenu iz browsera ili trenutni cjenovnik. Starije kupovine zadržavaju ranije sačuvani iznos.
 
-Portfolio i CV kupovina nijesu Premium slajder. Slajder trenutno nudi 8,90 € i cijele iznose 10–30 € za Premium prikaz i postojeći mock tok. Njegov izbor još nije povezan sa bankarskom pretplatom.
+Portfolio i CV kupovina nijesu Premium slajder. Slajder nudi 8,90 € i cijele iznose 10–30 € za Premium. Server priprema i zamrzava taj iznos za početnu bankarsku uplatu; detalji su u vodiču za recurring naplatu.
 
 ## Pristup kupovini bez Guest naloga
 
@@ -233,7 +233,7 @@ Next.js dodaje tajnu iz kolačića. Backend provjerava grant i vraća podatke ku
 
 Sandbox izbor zavisi od API kataloga (`allsecureSandboxEnabled=true` i `APP_ENV` različit od `production`), čak i kada Next koristi optimizovani produkcioni build za staging. Prikazuje se za `portfolio` i prijavljenog vlasnika u `generator` toku. CV se u ovom prikazu vodi kroz portfolio putanju; backend kupovinu razlikuje preko `product=CV`.
 
-Ako su mock i sandbox dostupni, početni izbor je mock. Za bankarski sandbox test moraš izričito kliknuti `AllSecure sandbox`.
+Nema izbora mock/sandbox. Ako je AllSecure sandbox dostupan, prikazuju se kartična polja; u suprotnom plaćanje ostaje nedostupno.
 
 ## Payment.js i tokenizacija
 
@@ -598,13 +598,13 @@ Očekivanje je HTTP **401**, jer nema važećeg potpisa. To potvrđuje dolazak d
 10. Unesi testno ime, e-mail i najmanji dozvoljeni sadržaj dokumenta. Koristi testne slike. Za prvu provjeru nije potreban veliki portfolio.
 11. U koraku Izvoz klikni `Plati`. Nakon pripreme narudžbine automatski se otvara forma plaćanja. Sam prelazak na formu ne pokreće AllSecure naplatu.
 12. Ostani u istom prozoru browsera, jer se pristup narudžbini nalazi u njegovom HttpOnly kolačiću.
-13. Na stranici plaćanja izaberi **AllSecure sandbox**, a ne mock simulaciju.
+13. Na stranici plaćanja koristi prikazanu **AllSecure sandbox** formu. Simulacija više nije dostupna.
 14. Prihvati uslove, unesi testnu karticu koju je AllSecure odobrio za tvoj sandbox nalog i klikni `Plati testnom karticom` jednom.
 15. Ako dobiješ bankarsku potvrdu, završi testni postupak i sačekaj povratak.
 16. Provjeri da naša narudžbina postane `PAID`, da postoji AllSecure UUID i provjeren webhook događaj, a zatim pokušaj preuzimanje PDF-a.
 17. Istu transakciju provjeri u AllSecure sandbox portalu. Zabilježi samo ID kupovine, vrijeme, HTTP status, tip odgovora i konačni rezultat. Nemoj kopirati token, tajne ili kompletna auth zaglavlja.
 
-Za provjeru prve testne uplate ne koristi Premium slajder. On još nema bankarski checkout. Takođe ne koristi staru mock-plaćenu ili već pokrenutu AllSecure narudžbinu za novi pokušaj.
+Premium ima zaseban bankarski checkout opisan u [premium-recurring-payments.md](premium-recurring-payments.md). Takođe ne koristi staru mock-plaćenu ili već pokrenutu AllSecure narudžbinu za novi pokušaj.
 
 U AllSecure testnom nalogu treba da budu usaglašeni javni integration key, API kredencijali i merchant/connector podešavanja. Treba potvrditi da taj konektor podržava izabrani Transaction API V3, potpisane callback poruke i planirani 3D Secure tok. Samo uspješno dobijen Payment.js token još ne potvrđuje te postavke.
 
@@ -866,3 +866,22 @@ API test zahtijeva poseban PostgreSQL `artboard_allsecure_test` na `127.0.0.1`, 
 - [AllSecure proces integracije i usklađivanja](https://help.allsecure.xyz/sr-latn-rs/1-opste-teme/105-proces-integracije-i-uskladivanja-sa-standardima)
 
 Ovaj fajl opisuje trenutno ponašanje koda. Promjene bankarskog konektora ili uključivanje produkcije treba uskladiti sa odgovarajućim zvaničnim uputstvima i ažurirati ovaj vodič.
+
+
+## Provjera editora i ukidanje simulatora — 4. decembar 2026.
+
+- Portfolio Builder prije pripreme kupovine provjerava ime, e-mail, neispravan uneseni datum i Behance link, sadržaj PDF-a i nesačuvane izmjene. Nedostajući podatak otvara korak Podaci i fokusira polje. Redovni izvoz kroz postojeću kvotu ne dobija novo obavezno e-mail polje.
+- Generator provjerava ime na objavi i postojeća pravila šablona: broj radova, naslov Slider Carousela i naziv Grid Carousel kolekcije. Provjera se izvršava i prije odlaska na dopunu kredita.
+- QR provjerava ime, izabrane kontakte, njihov format i dostupnost javnog profila. QR i dalje koristi postojeća prava, bez novog jednokratnog proizvoda.
+- Zajednička poruka navodi konkretna polja, otvara odgovarajući korak, ima dugme za zatvaranje i gradijentnu liniju do automatskog nestanka nakon osam sekundi. Ispravan ponovljeni zahtjev uklanja staru poruku. Backend i dalje sam provjerava prava, cijenu i podatke.
+- MOCK_PAYMENTS_ENABLED je zastarjela opcija: ni vrijednost true ne otvara simulaciju. Zatvoren je i stari Premium demo-checkout. Web i API treba deployovati iz ovog commita. Nema migracije, promjene radne baze ni brisanja istorijskih kupovina.
+
+Provjere su odvojene od zajedničke testne baze i stvarne banke:
+
+- apps/api/test/allsecure-checkout.api.test.cjs: 52 testa na izolovanoj lokalnoj bazi; potpisani sintetički webhook, cijene, vlasništvo, paralelni zahtjevi, mail, stvarno generisanje i parsiranje Portfolio/CV PDF-a, ograničeni privatni pristup i greške storagea.
+- apps/api/test/mock-payments.api.test.cjs: Nest guard i servis blokiraju sve stare ishode prije bilo kakvog pristupa zavisnostima; stara zastavica ne reaktivira simulator.
+- apps/api/test/premium-billing.api.test.cjs: 28 provjera na izolovanoj bazi, uključujući INITIAL/RECURRING potvrde, obnovu u 18:30, ponovljene pokušaje, paralelne zahtjeve i zabranu demo aktivacije preko bankarskog toka.
+- apps/web/test/allsecure-checkout.browser.cjs: stvarne Next rute i PaymentWorkspace uz izolovani Payment.js/API; direktni checkout, provjera statusa i prekid pollinga, zabrana mock ruta, privatni link iz maila i PDF preuzimanje.
+- apps/web/test/editor-validation.test.cjs i editor-validation.browser.cjs: pravila i stvarni editori, otvaranje koraka, fokus polja, zabrana zahtjeva prije ispravke, nastavak nakon ispravke i mobilna poruka. Browser slike su u .tmp/editor-validation/.
+
+Mail transport i privatni storage su zamijenjeni izolovanim implementacijama u testovima. Ove provjere ne predstavljaju novi stvarni AllSecure sandbox pokušaj niti potvrdu dostave u stvarni inbox.

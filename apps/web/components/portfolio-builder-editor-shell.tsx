@@ -6,6 +6,8 @@ import { useAccountTheme } from "@/lib/use-account-theme";
 import Image from "next/image";
 import { editorRequest, profileMemoryPreview, type ProfileMemoryAdapter } from "@/lib/portfolio-profile-memory";
 import { PortfolioExportWorkspace } from "./portfolio-export-workspace";
+import { useEditorValidation } from "./editor-validation-notice";
+import { portfolioCheckoutIssues } from "@/lib/editor-validation";
 import type { GuestPortfolioMemoryAdapter } from "@/lib/guest-portfolio-memory";
 import { buildPortfolioDocumentPlan, parsePortfolioCv, readPortfolioCv, getMinimalDesign, getMinimalDesignLabel, type MinimalDesign } from "@artboard/portfolio-document-plan";
 import { PortfolioCollectionsWorkspace } from "./portfolio-collections-workspace";
@@ -283,6 +285,13 @@ export function PortfolioBuilderEditorShell({ project, adapter = backendPortfoli
     designConfig: designConfig.mode === "CUSTOM" ? designConfig : createPresetDesignConfig(selectedTemplate, designConfig.minimal), includeCv,
     ...(cvEdited ? { cvSections: cvDraft } : {}) };
   const hasUnsavedMetadata = Object.keys(artworkDrafts).length > 0 || Object.entries(liveDraft).some(([key,value]) => comparableJson(value ?? "") !== comparableJson(key === "designConfig" ? normalizeDesignConfig(currentProject, currentProject.template) : (currentProject as unknown as Record<string,unknown>)[key] ?? ""));
+  const checkoutValidation = useEditorValidation(step => setActiveStep(step as BuilderStep));
+  function validateCheckout(requireEmail = true) {
+    const issues = portfolioCheckoutIssues({ artistName, email, behanceUrl }, parseBirthDateInput(birthDateInput) === null, requireEmail);
+    if (!documentPlan.pages.length) issues.push({ step: documentPlan.documentSelection.scope === "CV" ? "cv" : "export", field: "Strane u PDF-u", message: documentPlan.documentSelection.scope === "CV" ? "Dodaj sadržaj u CV prije izvoza." : "Izaberi najmanje jednu stranu za PDF." });
+    if (!issues.length && !isMemoryEditor && hasUnsavedMetadata) issues.push({ step: "export", field: "Sačuvaj draft", message: "Sačuvaj izmjene drafta prije plaćanja ili generisanja PDF-a." });
+    return !checkoutValidation.reject(issues);
+  }
   function adoptCollectionsProject(next: PortfolioProject) {
     setCurrentProject(next); setProfileImageUrl(next.profileImageUrl ?? "");
     setCollectionCoverUrl(next.collectionCoverUrl ?? "");
@@ -566,6 +575,7 @@ export function PortfolioBuilderEditorShell({ project, adapter = backendPortfoli
 
   async function generatePdfVersion() {
     if (isMemoryGuest) return;
+    if (!validateCheckout(false)) return;
     setIsGeneratingPdf(true);
     setSaveMessage(null);
     setSaveError(null);
@@ -586,6 +596,7 @@ export function PortfolioBuilderEditorShell({ project, adapter = backendPortfoli
 
   async function generateAndOpenCleanPdf() {
     if (isMemoryGuest) return;
+    if (!validateCheckout(false)) return;
     setIsGeneratingPdf(true);
     setSaveMessage(null);
     setSaveError(null);
@@ -635,6 +646,7 @@ export function PortfolioBuilderEditorShell({ project, adapter = backendPortfoli
 
   function openPaymentPage() {
     if (isMemoryGuest) return;
+    if (!validateCheckout()) return;
     router.push(`/portfolio-builder/${currentProject.id}/payment`);
   }
 
@@ -649,6 +661,7 @@ export function PortfolioBuilderEditorShell({ project, adapter = backendPortfoli
 
   return (
     <main className={styles.studio} data-theme={studioTheme} inert={isMemoryProfile && isSaving ? true : undefined}>
+      {checkoutValidation.notice}
       <UiLoadingOverlay active={isGeneratingPdf || (isMemoryProfile && isSaving)} label={isGeneratingPdf ? "Generišemo tvoj PDF" : "Čuvamo portfolio"} detail={isGeneratingPdf ? "Pripremamo izabrane stranice i slike za preuzimanje." : "Sačekaj da draft bude sačuvan."} />
       {themeError ? <p role="alert">{themeError}</p> : null}
       <StudioTopbar
@@ -792,6 +805,7 @@ export function PortfolioBuilderEditorShell({ project, adapter = backendPortfoli
 
             {activeStep === "export" ? (
               <PortfolioExportWorkspace
+                onValidate={validateCheckout}
                 isMemoryProfile={isMemoryProfile}
                 onTestExport={() => void downloadEditorPdf(true)}
                 guestAdapter={isMemoryGuest ? adapter as GuestPortfolioMemoryAdapter : undefined}

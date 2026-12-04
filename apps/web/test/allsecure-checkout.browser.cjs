@@ -144,12 +144,17 @@ const context = {
     };
   ` }));
   await page.goto(base);
-  await expect(page.getByRole('button', { name: 'Simuliraj uspješnu uplatu · 4,90 €' })).toBeVisible();
-  await page.getByRole('button', { name: 'AllSecure sandbox', exact: true }).click();
+  await expect(page.getByRole('button', { name: /Simuliraj|Mock/ })).toHaveCount(0);
   await expect(page.getByRole('button', { name: /Simuliraj uspješnu/ })).toHaveCount(0);
   const pay = page.getByRole('button', { name: 'Plati testnom karticom · 4,90 €' });
   await expect(pay).toBeDisabled();
-  check('Sandbox and mock actions are separate; consent is required');
+  check('Legacy mock flag cannot show simulation controls; direct AllSecure checkout requires consent');
+  for (const operation of ['mock/premium', 'mock/generator', `purchases/${id}/mock-payment`]) {
+    const response = await browserContext.request.post(`${base}/api/portfolio-commerce/${operation}`, { data: { outcome: 'success' } });
+    assert.equal(response.status(), 404);
+    assert.equal(await response.text(), '');
+  }
+  check('Retired Next mock routes return 404 locally without forwarding a simulated confirmation');
   await page.getByRole('checkbox').check();
   await expect(pay).toBeEnabled();
   await pay.click();
@@ -279,8 +284,9 @@ const context = {
   check('Generator Next routes protect session-only status, context and debit and reject forged return origin');
   await page.goto(base + '/?product=premium');
   await expect(page.getByRole('button', { name: 'AllSecure sandbox', exact: true })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: /Simuliraj uspješnu uplatu/ })).toBeVisible();
-  check('Premium remains on its existing explicit mock flow');
+  await expect(page.getByRole('button', { name: /Simuliraj uspješnu uplatu/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Plaćanje trenutno nije dostupno' })).toBeDisabled();
+  check('Premium cannot fall back to mock when the bank checkout is unavailable');
   await page.goto(base+'/?product=premium&recurring=1');
   const premiumPay=page.getByRole('button',{name:/Plati testnom karticom/});
   await expect(premiumPay).toBeVisible();await expect(premiumPay).toBeDisabled();
@@ -314,7 +320,7 @@ const context = {
   // Synthetic bank redirect and return: never contacts a real bank or writes a real purchase.
   state={status:'PENDING',allsecureStarted:false};redirectDebit=true;
   await page.route('https://bank-confirmation.example.invalid/**',route=>route.fulfill({contentType:'text/html',body:'<h1>Test bank confirmation</h1>'}));
-  await page.goto(base);await page.getByRole('button',{name:'AllSecure sandbox',exact:true}).click();await page.getByRole('checkbox').check();
+  await page.goto(base);await page.getByRole('checkbox').check();
   await page.getByPlaceholder('Ime i prezime',{exact:true}).fill('Test Guest');await page.getByPlaceholder('MM',{exact:true}).fill('12');await page.getByPlaceholder('GGGG',{exact:true}).fill(String(new Date().getFullYear()+2));
   const beforeRedirect=calls;
   await page.getByRole('button',{name:/Plati testnom karticom/}).click();

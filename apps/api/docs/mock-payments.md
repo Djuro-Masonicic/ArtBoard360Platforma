@@ -1,3 +1,5 @@
+> **4. decembar 2026: mock simulacija je ukinuta.** Stara env zastavica više ne omogućava nove simulirane uplate. Istorija ostaje sačuvana; koristi se postojeća AllSecure sandbox forma. Aktuelni tok: [allsecure-payment-flow.md](allsecure-payment-flow.md). Bilješke ispod opisuju raniju implementaciju.
+
 # Testno plaćanje — lokalno i u produkciji
 
 Implementirano 1. novembra 2026, prošireno na produkciju po odobrenju 2. novembra. Nema bankarske integracije, kartičnih podataka ni stvarne naplate.

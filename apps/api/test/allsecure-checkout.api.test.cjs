@@ -473,13 +473,14 @@ test('expired or revoked delivery access is never revived by sending a mail', as
   assert.equal(mails.length, 0);
 });
 
-test('mock portfolio confirmation uses the same mail flow once, with a test notice', async () => {
+test('retired mock confirmation cannot settle a purchase or send mail', async () => {
   const o = await order();
   const proof = { purchaseId: o.p.id, provider: 'mock', eventId: `mock:${o.p.id}`, paymentRef: `mock:${o.p.id}`,
     amountCents: 490, currency: 'EUR', payloadHash: 'a'.repeat(64) };
-  await actualCommerce.confirmVerifiedPayment(proof);
-  await actualCommerce.confirmVerifiedPayment(proof);
-  assert.equal(mails.length, 1); assert(mails[0].body.subject.startsWith('[TEST]'));
+  await assert.rejects(actualCommerce.confirmVerifiedPayment(proof), /Neispravna potvrda procesora/);
+  assert.equal((await commerce.status(o.p.id, o.secret)).status, 'PENDING');
+  assert.equal(mails.length, 0);
+  assert.equal(await prisma.portfolioPaymentEvent.count({ where: { purchaseId: o.p.id } }), 0);
 });
 test('amount, currency and transaction mismatch fail without granting access', async () => {
   const o = await order(); await debit(o);

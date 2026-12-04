@@ -1,0 +1,11 @@
+.toast { position: fixed; right: 24px; bottom: 24px; z-index: 1200; display: flex; align-items: flex-start; gap: 12px; width: min(450px, calc(100vw - 32px)); max-height: min(50dvh, 420px); overflow: auto; padding: 20px 18px 24px; border: 1px solid #e0e3ed; border-radius: 20px; background: #fff; color: #20232d; box-shadow: 0 8px 30px #11131812; font-family: Alcyone, system-ui, sans-serif; }
+.toast strong { display: block; font-size: 14px; font-weight: 700; }
+.toast ul { margin: 8px 0 0; padding: 0 0 0 16px; font-size: 13px; font-weight: 400; line-height: 1.6; }
+.toast li + li { margin-top: 4px; }
+.icon { flex-shrink: 0; color: #ed3155; }
+.toast button { display: grid; place-items: center; flex-shrink: 0; margin-left: auto; padding: 3px; border: 0; border-radius: 50%; background: transparent; color: #6b7184; cursor: pointer; }
+.toast button:focus-visible { outline: 2px solid #1677ff; outline-offset: 3px; }
+.progress { position: absolute; bottom: 0; left: 0; right: 0; height: 4px; transform-origin: left; background: var(--artboard-gradient, linear-gradient(90deg, #1677ff, #8548ff, #ff2341, #ffcf22)); animation: dismissProgress 8s linear forwards; }
+@keyframes dismissProgress { to { transform: scaleX(0); } }
+@media (max-width: 600px) { .toast { right: 16px; bottom: max(16px, env(safe-area-inset-bottom)); } }
+@media (prefers-reduced-motion: reduce) { .progress { animation: none; } }

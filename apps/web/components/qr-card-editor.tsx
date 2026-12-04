@@ -1,6 +1,8 @@
 "use client";
 import { UiLoader, UiLoaderMark } from "./ui-loader";
 import { UiLoadingOverlay } from "./ui-loading-overlay";
+import { useEditorValidation } from './editor-validation-notice';
+import { qrCheckoutIssues } from '@/lib/editor-validation';
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
@@ -105,6 +107,7 @@ export function QrCardEditor({ initial }: { initial: QrCardState }) {
     >(null),
     [error, setError] = useState(""),
     [notice, setNotice] = useState("");
+  const validation = useEditorValidation(step => navigate(Number(step)));
   const {
       theme,
       changeTheme,
@@ -228,7 +231,15 @@ export function QrCardEditor({ initial }: { initial: QrCardState }) {
     }, 30000);
   }
   async function generate() {
-    if (busy || !ready || !right.available || !data.storageAvailable) return;
+    if (busy) return;
+    const issues = qrCheckoutIssues(config, data.publicAvailable);
+    for (const key of config.selectedContacts) {
+      if ((key === "instagram" || key === "behance") && config.contacts[key].trim()) {
+        if (normalizeCardSocialContact(key, config.contacts[key]) === null) issues.push({ step: "0", field: contactLabels[key], message: `Ispravi ${contactLabels[key]}: unesi @korisničko_ime ili puni link profila.` });
+      }
+    }
+    if (validation.reject(issues)) return;
+    if (!right.available || !data.storageAvailable) return;
     setBusy("export");
     setError("");
     setNotice("");
@@ -333,7 +344,6 @@ export function QrCardEditor({ initial }: { initial: QrCardState }) {
       className={s.primary}
       disabled={
         Boolean(busy) ||
-        !ready ||
         !right.available ||
         right.processing ||
         !data.storageAvailable
@@ -393,6 +403,7 @@ export function QrCardEditor({ initial }: { initial: QrCardState }) {
 
   return (
     <div className={s.root} data-theme={theme}>
+      {validation.notice}
       <UiLoadingOverlay active={busy === "export" || busy === "download"} label={busy === "download" ? "Preuzimamo tvoju vizit kartu" : "Pripremamo tvoju vizit kartu"} detail="Generišemo PDF i PNG fajlove za preuzimanje." />
       <header className={s.toolbar}>
         <div className={s.toolbarRow}>
@@ -530,6 +541,7 @@ export function QrCardEditor({ initial }: { initial: QrCardState }) {
                 <label>
                   Ime i prezime na kartici
                   <input
+                    data-editor-field="Ime i prezime na kartici"
                     value={config.name}
                     maxLength={80}
                     required
@@ -537,7 +549,7 @@ export function QrCardEditor({ initial }: { initial: QrCardState }) {
                   />
                 </label>
               </section>
-              <section className={s.panel}>
+              <section className={s.panel} data-editor-field="Kontakt na poleđini">
                 <div>
                   <h2>Kontakt na poleđini</h2>
                   <p>
@@ -557,6 +569,7 @@ export function QrCardEditor({ initial }: { initial: QrCardState }) {
                         <label>
                           {contactLabels[key]}
                           <input
+                            data-editor-field={contactLabels[key]}
                             type={
                               key === "email"
                                 ? "email"
@@ -677,7 +690,7 @@ export function QrCardEditor({ initial }: { initial: QrCardState }) {
                 ) : null}
               </section>
               <section className={s.panel}>
-                <h2>QR kod</h2>
+                <h2 data-editor-field="QR destinacija" tabIndex={-1}>QR kod</h2>
                 <div className={s.qrInfo}>
                   <div
                     className={s.qr}

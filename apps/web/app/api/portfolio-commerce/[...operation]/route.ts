@@ -5,18 +5,9 @@ export const runtime = "nodejs";
 export async function POST(request: Request, { params }: { params: Promise<{ operation: string[] }> }) {
   const operation = (await params).operation.join("/");
   const owned = /^projects\/[a-f0-9-]{36}\/purchase$/i.test(operation);
-  const mockOwner = ['mock/premium','mock/generator'].includes(operation),mockPurchase = /^purchases\/([a-f0-9-]{36})\/mock-payment$/i.exec(operation);
-  if (!owned && !mockOwner && !mockPurchase && !["guest/preview", "guest/purchase"].includes(operation)) return new Response(null, { status: 404 });
+  if (!owned && !["guest/preview", "guest/purchase"].includes(operation)) return new Response(null, { status: 404 });
   const origin = request.headers.get("origin");
   if (origin && origin !== new URL(request.url).origin) return new Response(null, { status: 403 });
-  if (mockOwner || mockPurchase) {
-    const headers = new Headers({ 'Content-Type':'application/json' });
-    if (mockOwner) { const token=await getArtistSessionToken();if(!token)return Response.json({message:'Potrebna je prijava.'},{status:401});headers.set('Authorization',`Bearer ${token}`); }
-    else { const secret=(await cookies()).get(`portfolio_delivery_${mockPurchase![1]}`)?.value;if(!secret)return Response.json({message:'Narudžbina nije dostupna.'},{status:404});headers.set('X-Portfolio-Delivery',secret); }
-    const body=await request.text();if(body.length>2048)return new Response(null,{status:413});
-    const response=await fetch(`${serverEnv.apiBaseUrl}/portfolio-commerce/${operation}`,{method:'POST',headers,body,cache:'no-store'});
-    return new Response(await response.arrayBuffer(),{status:response.status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});
-  }
   if (owned) {
     const token = await getArtistSessionToken(); if (!token) return new Response(null, { status: 401 });
     let body: { operationKey?: string; deliverySecret?: string };

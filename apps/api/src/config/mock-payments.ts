@@ -1,7 +1,5 @@
-import { env } from './env';
-
-// Temporary test mode is also available in production by explicit product decision.
-// Keep the same server-side switch for checkout visibility and settlement.
+// Retired now that checkout uses AllSecure. Old environment flags must never
+// reactivate simulated payments; historical mock purchases remain readable.
 export function mockPaymentsEnabled() {
-  return env.mockPaymentsEnabled;
+  return false;
 }
