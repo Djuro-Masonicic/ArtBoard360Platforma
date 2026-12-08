@@ -6,6 +6,7 @@ export async function proxyAllSecurePayment(
   request: Request,
   id: string,
   product: "portfolio" | "generator" | "premium",
+  action: "debit" | "retry" = "debit",
 ) {
 
   if (
@@ -82,16 +83,17 @@ export async function proxyAllSecurePayment(
   try {
     const data: unknown = JSON.parse(body);
     if (!data || typeof data !== "object" || Array.isArray(data) || "returnOrigin" in data) throw Error("Invalid body");
+    if (action === "retry" && Object.keys(data).length) throw Error("Invalid retry body");
     // Derived from the verified same-origin request, never a browser form value.
     // The API independently checks this against its configured origin allowlist.
-    forwardedBody = JSON.stringify({ ...data, returnOrigin: new URL(request.url).origin });
+    forwardedBody = action === "retry" ? "{}" : JSON.stringify({ ...data, returnOrigin: new URL(request.url).origin });
   } catch {
     return Response.json({ message: "Neispravan zahtjev za plaćanje." }, { status: 400, headers: { "Cache-Control": "no-store" } });
   }
 
   try {
     const response = await fetch(
-      `${serverEnv.apiBaseUrl}/payments/allsecure/${product === "premium" ? `premium/attempts/${id}` : `${product === "generator" ? "generator/" : ""}purchases/${id}`}/debit`,
+      `${serverEnv.apiBaseUrl}/payments/allsecure/${product === "premium" ? `premium/attempts/${id}` : `${product === "generator" ? "generator/" : ""}purchases/${id}`}/${action}`,
       {
         method: "POST",
         headers: {
@@ -105,6 +107,19 @@ export async function proxyAllSecurePayment(
       },
     );
 
+    if (action === "retry" && response.ok) {
+      const data = await response.json();
+      if (!/^[a-f0-9-]{36}$/i.test(data.id) || (product === "portfolio" && !/^[a-f0-9]{64}$/.test(data.deliverySecret))) throw Error("Invalid retry response");
+      if (product === "portfolio") (await cookies()).set(`portfolio_delivery_${data.id}`, data.deliverySecret, {
+        httpOnly: true, sameSite: "strict", secure: process.env.NODE_ENV === "production",
+        path: `/api/portfolio-commerce/purchases/${data.id}`, maxAge: 7 * 86400,
+      });
+      // The renewed capability is server-to-server only, never client JSON.
+      return Response.json({ id: data.id, status: data.status, amountCents: data.amountCents, allsecureStarted: data.allsecureStarted }, {
+        headers: { "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" },
+      });
+    }
+
     return new Response(await response.arrayBuffer(), {
       status: response.status,
       headers: {
@@ -116,9 +131,8 @@ export async function proxyAllSecurePayment(
   } catch {
     return Response.json(
       {
-        message:
-          "Odgovor o naplati nije primljen. " +
-          "Provjeri status narudžbine prije ponovnog pokušaja.",
+        message: action === "retry" ? "Priprema ponovnog pokušaja nije potvrđena. Osvježi stranicu i pokušaj ponovo; nova uplata nije poslata ovim zahtjevom."
+          : "Odgovor o naplati nije primljen. Provjeri status narudžbine prije ponovnog pokušaja.",
       },
       {
         status: 503,

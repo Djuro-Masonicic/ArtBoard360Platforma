@@ -1,19 +1,21 @@
 "use client";
 import { UiLoadingOverlay } from "./ui-loading-overlay";
-import { useRef, useState } from "react";
+import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { newDeliverySecret } from "@/lib/portfolio-guest-transport";
 import styles from "./portfolio-export-workspace.module.css";
 export function PortfolioAccountPurchase({ id, disabled, onValidate }: { id: string; disabled: boolean; onValidate?: () => boolean }) {
   const router = useRouter();
+  const [isNavigating, startNavigation] = useTransition();
   const [busy, setBusy] = useState(false), [error, setError] = useState(""), [purchase, setPurchase] = useState<string | null>(null);
+  const processing = busy || isNavigating;
   const sending = useRef(false);
   const attempt = useRef<{ operationKey: string; deliverySecret: string } | null>(null);
   async function prepare() {
-    if (sending.current) return;
+    if (sending.current || isNavigating) return;
     if (onValidate && !onValidate()) return;
     if (purchase) {
-      router.push(`/pretplata/placanje?proizvod=portfolio&narudzbina=${purchase}`);
+      startNavigation(() => router.push(`/pretplata/placanje?proizvod=portfolio&narudzbina=${purchase}`));
       return;
     }
     sending.current = true;
@@ -23,10 +25,10 @@ export function PortfolioAccountPurchase({ id, disabled, onValidate }: { id: str
       const response = await fetch(`/api/portfolio-commerce/projects/${id}/purchase`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(attempt.current) });
       const result = await response.json(); if (!response.ok) { if (response.status < 500) attempt.current = null; throw Error(result.message || "Narudžbina nije pripremljena."); }
       setPurchase(result.id);
-      router.push(`/pretplata/placanje?proizvod=portfolio&narudzbina=${result.id}`);
+      startNavigation(() => router.push(`/pretplata/placanje?proizvod=portfolio&narudzbina=${result.id}`));
     } catch (failure) { setError(failure instanceof Error ? failure.message : "Narudžbina nije pripremljena."); }
     finally { sending.current = false; setBusy(false); }
   }
-  return <div><UiLoadingOverlay active={busy} label="Pripremamo plaćanje" detail="Otvaramo detalje dodatnog izvoza." /><button type="button" className={styles.outline} disabled={busy || disabled} onClick={() => void prepare()}>{busy ? "Priprema…" : "Plati dodatni izvoz"}</button>
+  return <div><UiLoadingOverlay active={processing} label="Pripremamo plaćanje" detail="Otvaramo detalje dodatnog izvoza." /><button type="button" className={styles.outline} disabled={processing || disabled} onClick={() => void prepare()}>{processing ? "Priprema…" : "Plati dodatni izvoz"}</button>
     {error ? <p className={styles.error} role="alert">{error}</p> : null}</div>;
 }

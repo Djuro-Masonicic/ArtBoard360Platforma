@@ -22,8 +22,10 @@ export class PromotionStorage {
     if(key.startsWith('local-private:')){
       const prefix=`local-private:promotions/${id}/`,name=key.slice(prefix.length);
       if(env.nodeEnv!=='development'||!key.startsWith(prefix)||!/^[-a-f0-9]{36}-\d{1,2}\.png$/i.test(name))throw new ServiceUnavailableException();
-      return readFile(resolve(this.root,id,name));
+      try{return await readFile(resolve(this.root,id,name));}
+      catch(error:any){if(error?.code==='ENOENT')throw new ServiceUnavailableException('Fajl je generisan lokalno i nije dostupan na ovom serveru.');throw error;}
     }
+    if(!env.r2PrivatePdfBucketName||env.r2PrivatePdfBucketName===env.r2BucketName)throw new ServiceUnavailableException('Privatni storage za preuzimanje nije podešen. Nakon podešavanja R2_PRIVATE_PDF_BUCKET_NAME restartuj backend.');
     return this.r2.readPromotionArtifact(id,key);
   }
 }

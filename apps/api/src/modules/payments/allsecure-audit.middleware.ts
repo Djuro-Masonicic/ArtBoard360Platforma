@@ -8,9 +8,9 @@ export class AllSecureAuditMiddleware implements NestMiddleware {
   constructor(private readonly audit: AllSecureAuditService) {}
   use(request: Request, response: Response, next: NextFunction) {
     const started = Date.now(), path = request.originalUrl.split("?")[0]!;
-    const matched = /^\/payments\/allsecure\/(?:(?:generator\/)?purchases|premium\/attempts)\/([^/]+)\/debit$/.exec(path);
+    const matched = /^\/payments\/allsecure\/(?:(?:generator\/)?purchases|premium\/attempts)\/([^/]+)\/(?:debit|retry)$/.exec(path);
     const endpoint = matched && isAuditUuid(matched[1]) ? path : path === "/payments/allsecure/webhook" ? path : "/payments/allsecure/[INVALID_PATH]";
-    const operation = path === "/payments/allsecure/webhook" ? "WEBHOOK" : "CHECKOUT";
+    const operation = path === "/payments/allsecure/webhook" ? "WEBHOOK" : path.endsWith("/retry") ? "CHECKOUT_RETRY" : "CHECKOUT";
     const body = request.body && typeof request.body === "object" ? request.body : {};
     const claimed = matched?.[1] ?? body.merchantTransactionId;
     this.audit.context.run({ correlationId: randomUUID(), identity: {}, token: typeof body.transactionToken === "string" ? body.transactionToken : undefined }, () => {

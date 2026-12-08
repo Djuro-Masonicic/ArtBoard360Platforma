@@ -4,6 +4,27 @@ const {catalog,graphicHTML,selected}=require('@artboard/promotion-renderer');
 let h;before(async()=>{h=await promotionHarness();});after(async()=>{await h?.close();});
 const config=async a=>(await h.request('',a)).data.draft.config;
 const generate=(a,c,key=randomUUID())=>h.request('/generations',a,'POST',{config:c,operationKey:key});
+
+test('generation uses the submitted content without requiring or creating a saved draft',async()=>{
+  const a=await h.artist(),c={...await config(a),name:'Ime samo za generisanu objavu'},restore=await fastRenderer();
+  try{
+    const r=await generate(a,c);assert.equal(r.status,201);await work();
+    const row=await h.prisma.promotionGeneration.findUniqueOrThrow({where:{id:r.data.id}});
+    assert.equal(row.status,'READY');assert.equal(row.snapshot.config.name,c.name);
+    assert.equal(await h.prisma.promotionDraft.count({where:{artistAccountId:a.account.id}}),0);
+    assert.equal((await h.prisma.artist.findUniqueOrThrow({where:{id:a.id}})).name,'Test Umjetnica');
+    assert.equal((await h.service.get(a.account.id)).usage.used,1);
+  }finally{restore();}
+});
+
+test('missing private download configuration returns a specific recoverable storage error',async()=>{
+  const {env}=require('../src/config/env'),{PromotionStorage}=require('../src/modules/promotions/promotion.storage');
+  const bucket=env.r2PrivatePdfBucketName,id=randomUUID();
+  try{
+    env.r2PrivatePdfBucketName=undefined;
+    await assert.rejects(h.app.get(PromotionStorage).read(id,`promotions/${id}/test.png`),e=>e.getStatus()===503&&e.message.includes('R2_PRIVATE_PDF_BUCKET_NAME'));
+  }finally{env.r2PrivatePdfBucketName=bucket;}
+});
 async function sliderConfig(a){const c=await config(a),w=await h.prisma.artwork.create({data:{artistId:a.id,title:'Second',description:'Second description',imageUrl:'https://storage.invalid/second-'+randomUUID()+'.png'}});return {...c,template:6,publicationTitle:'Test publication',artworkIds:[a.work.id,w.id]};}
 
 async function work(){h.service.stopped=false;try{for(let i=0;i<60;i++){await h.service.tick();if(!await h.prisma.promotionGeneration.count({where:{OR:[{status:'QUEUED'},{status:'PROCESSING',leaseUntil:{lt:new Date()}}]}}))return;}throw Error('Test queue did not drain');}finally{h.service.stopped=true;}}

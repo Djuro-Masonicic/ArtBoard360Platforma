@@ -1,5 +1,23 @@
 const {test,before,after,beforeEach}=require('node:test'),assert=require('node:assert/strict'),{randomUUID}=require('node:crypto');const{dashboardHarness}=require('./artist-dashboard.fixture.cjs');let h,a,b;
 before(async()=>h=await dashboardHarness());beforeEach(async()=>{a=await h.artist();b=await h.artist(true);h.storage.fail=false;h.provider.fail=false;h.storage.calls.length=0;h.storage.deferred.length=0;h.provider.calls.length=0});after(async()=>{if(h)await h.close()});
+
+test('dashboard waits for a busy database pool without failing the entire account page',async()=>{
+  let acquired=0;
+  const blockers=Array.from({length:10},()=>h.prisma.$transaction(async tx=>{
+    acquired++;
+    await tx.$queryRawUnsafe('SELECT 1::int AS waited FROM pg_sleep(2.6)');
+  },{maxWait:10000,timeout:10000}));
+  try{
+    const deadline=Date.now()+2000;
+    while(acquired<10&&Date.now()<deadline)await new Promise(resolve=>setTimeout(resolve,10));
+    assert.equal(acquired,10,'Pool is occupied before the dashboard request');
+    const response=await h.request('/artist/dashboard',a);
+    assert.equal(response.status,200);
+    assert.equal(response.data.artist.id,a.id);
+    assert.equal(response.data.subscription.effectivePlan,'FREE');
+    assert.equal(response.data.payments.meta.total,0);
+  }finally{await Promise.all(blockers);}
+});
 test('private dashboard requires a verified session and exposes only the current account',async()=>{assert.equal((await h.request('/artist/dashboard')).status,401);const r=await h.request('/artist/dashboard',a);assert.equal(r.status,200);assert.equal(r.data.artist.id,a.id);assert.equal(r.data.subscription.effectivePlan,'FREE');assert.equal(r.data.preferences.theme,'light');assert(!JSON.stringify(r.data).includes('passwordHash'));assert(!JSON.stringify(r.data).includes(b.account.email));assert.equal((await h.request('/artist/dashboard',b)).data.subscription.effectivePlan,'PREMIUM')});
 test('existing profile and avatar mutations reject anonymous and foreign actors',async()=>{assert.equal((await h.request('/artists/'+a.id,null,'PATCH',{bio:'Attack'})).status,401);assert.equal((await h.request('/artists/'+a.id,b,'PATCH',{bio:'Attack'})).status,404);assert.equal((await h.request('/artists/'+a.id+'/profile-image',b,'POST',h.form())).status,404);assert.equal(h.storage.calls.length,0);assert.equal((await h.prisma.artist.findUnique({where:{id:a.id}})).bio,a.bio)});
 test('profile saves statement, presentation and disciplines without changing login email',async()=>{const r=await h.request('/artists/'+a.id,a,'PATCH',{artistStatement:'Moj rad istražuje svjetlo i prostor.',presentationForm:'FEMININE',email:'contact@example.invalid',disciplines:['Slikarstvo','Fotografija']});assert.equal(r.status,200);assert.equal(r.data.presentationForm,'FEMININE');assert.equal(r.data.artistStatement,'Moj rad istražuje svjetlo i prostor.');assert.equal(r.data.disciplines.length,2);assert.equal((await h.prisma.artistAccount.findUnique({where:{id:a.account.id}})).email,a.account.email);assert.equal((await h.request('/artists/'+a.slug)).data.artistStatement,r.data.artistStatement)});

@@ -1,7 +1,7 @@
 "use client";
 import { UiLoader } from "./ui-loader";
 import { UiLoadingOverlay } from "./ui-loading-overlay";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import type { PortfolioProject } from "@/types/api";
 import type { GuestPortfolioMemoryAdapter } from "@/lib/guest-portfolio-memory";
@@ -11,7 +11,9 @@ import { formatPaymentAmount } from "@/lib/payment-context";
 
 export function PortfolioGuestCheckout({ project, adapter, onPreview, disabled = false, onValidate }: { project: PortfolioProject; adapter: GuestPortfolioMemoryAdapter; onPreview: (url: string) => void; disabled?: boolean; onValidate?: () => boolean }) {
   const router = useRouter();
+  const [isNavigating, startNavigation] = useTransition();
   const [busy, setBusy] = useState(false), [error, setError] = useState(""), [purchase, setPurchase] = useState<string | null>(null);
+  const processing = busy || isNavigating;
   const sending = useRef(false);
   const attempt = useRef<{ operationKey: string; secret: string; project: PortfolioProject } | null>(null), preview = useRef("");
   const [operation, setOperation] = useState<"preview" | "purchase" | null>(null);
@@ -26,10 +28,10 @@ export function PortfolioGuestCheckout({ project, adapter, onPreview, disabled =
   }, []);
   useEffect(() => () => { if (preview.current) URL.revokeObjectURL(preview.current); }, []);
   async function send(action: "preview" | "purchase") {
-    if (sending.current) return;
+    if (sending.current || isNavigating) return;
     if (onValidate && !onValidate()) return;
     if (action === "purchase" && purchase) {
-      router.push(`/pretplata/placanje?proizvod=portfolio&narudzbina=${purchase}`);
+      startNavigation(() => router.push(`/pretplata/placanje?proizvod=portfolio&narudzbina=${purchase}`));
       return;
     }
     sending.current = true;
@@ -45,19 +47,20 @@ export function PortfolioGuestCheckout({ project, adapter, onPreview, disabled =
         setPurchase(result.id);
         // The proxy has set the HttpOnly delivery cookie before navigation.
         // Opening checkout does not submit a payment or mark the order paid.
-        router.push(`/pretplata/placanje?proizvod=portfolio&narudzbina=${result.id}`);
+        // Keep feedback visible until Next commits the checkout route, too.
+        startNavigation(() => router.push(`/pretplata/placanje?proizvod=portfolio&narudzbina=${result.id}`));
       }
       else { const url = URL.createObjectURL(await response.blob()); if (preview.current) URL.revokeObjectURL(preview.current); preview.current = url; onPreview(url); }
     } catch (failure) { setError(failure instanceof Error ? failure.message : "Zahtjev nije uspio."); }
     finally { sending.current = false; setBusy(false); setOperation(null); }
   }
   return <section className={styles.card} aria-label="Guest kupovina">
-    <UiLoadingOverlay active={busy && operation === "purchase"} label="Pripremamo plaćanje" detail="Čuvamo sadržaj narudžbine i otvaramo stranicu za plaćanje." />
+    <UiLoadingOverlay active={isNavigating || (busy && operation === "purchase")} label="Pripremamo plaćanje" detail="Čuvamo sadržaj narudžbine i otvaramo stranicu za plaćanje." />
     {busy && operation === "preview" ? <UiLoader label="Pripremamo tvoj PDF pregled" detail="Slike i stranice se obrađuju bez čuvanja drafta." /> : null}
     <h2>Guest PDF{price !== null ? ` · ${formatPaymentAmount(price)}` : ""}</h2>
     <p className={styles.help}>Uređivanje je privremeno. Refresh briše nezavršeni rad. Pregled ima watermark i ne čuva draft.</p>
-    <button className={styles.outline} disabled={busy || disabled} onClick={() => void send("preview")} type="button">PDF preview</button>
-    <button className={styles.primary} disabled={busy || disabled || price === null} onClick={() => void send("purchase")} type="button">{busy ? "Obrada…" : price === null ? "Učitavam cijenu…" : `Plati · ${formatPaymentAmount(price)}`}</button>
+    <button className={styles.outline} disabled={processing || disabled} onClick={() => void send("preview")} type="button">PDF preview</button>
+    <button className={styles.primary} disabled={processing || disabled || price === null} onClick={() => void send("purchase")} type="button">{processing ? "Obrada…" : price === null ? "Učitavam cijenu…" : `Plati · ${formatPaymentAmount(price)}`}</button>
     {error ? <p role="alert" className={styles.error}>{error}</p> : null}
     {disabled ? <p className={styles.help}>Provjeri podatke forme prije PDF pregleda ili pripreme narudžbine.</p> : null}
   </section>;

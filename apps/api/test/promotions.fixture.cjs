@@ -2,12 +2,13 @@ const fs = require("fs"),
   path = require("path"),
   { randomUUID } = require("crypto");
 const root = path.resolve(__dirname, "../../.."),
-  env = require("dotenv").parse(fs.readFileSync(path.join(root, ".env"))),
-  url = new URL(env.DATABASE_URL),
-  database = JSON.parse(
+  explicit = process.env.ARTBOARD_PROMOTION_TEST_DATABASE_URL,
+  env = explicit ? {} : require("dotenv").parse(fs.readFileSync(path.join(root, ".env"))),
+  url = new URL(explicit || env.DATABASE_URL),
+  database = explicit ? url.pathname.slice(1) : JSON.parse(
     fs.readFileSync(path.join(root, ".tmp/promotion/isolated.json")),
   ).database;
-if (!/^artboard_promotion_test_[a-f0-9]{32}$/.test(database))
+if (!['localhost','127.0.0.1'].includes(url.hostname) || !/^artboard_promotion_test_[a-f0-9]{32}$/.test(database))
   throw Error("Isolated Generator database required");
 url.pathname = "/" + database;
 Object.assign(process.env, {

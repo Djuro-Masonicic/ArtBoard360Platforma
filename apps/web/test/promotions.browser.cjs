@@ -13,7 +13,7 @@ const root = path.resolve(__dirname, "../../.."),
   errors = [],
   metrics = [];
 fs.mkdirSync(out,{recursive:true});
-let h, server, browser, page;
+let h, server, browser, page, worker;
 const check = (name, ok = true) => {
     assert(ok, name);
     checks.push(name);
@@ -34,11 +34,19 @@ async function gotoStep(n) {
     .click();
   await settle();
 }
+async function assertGenerationRejected() {
+  const before=await h.prisma.promotionGeneration.count();
+  await gotoStep(3);await page.locator('[data-ab="promo-gen"]').click();
+  await expect(page.getByRole('alert').first()).toBeVisible();
+  assert.equal(await h.prisma.promotionGeneration.count(),before,'Invalid content must not create a job');
+}
 // Preserve the helpers' semantic indices while checking the new UI order.
 const steps = ["Radovi", "Šablon", "Prilagodi", "Preuzmi"];
 (async () => {
   h = await require("../../api/test/promotions.fixture.cjs").promotionHarness();
   const a = await h.artist("PREMIUM");
+  const pack=await h.prisma.portfolioPurchase.create({data:{artistAccountId:a.account.id,product:'GENERATOR_PACK',status:'PAID',amountCents:490,currency:'EUR',paidAt:new Date(),snapshot:{credits:10},snapshotHash:'a'.repeat(64)}});
+  await h.prisma.promotionCreditLedger.create({data:{artistAccountId:a.account.id,purchaseId:pack.id,credits:10}});
   const names=['Tiha mjesta I','Tiha mjesta II','Koral','Pustinja','Tišina','Sfera','Pijesak','Figura','68d0081842859c129d2d88a8a8cabeffed029568248fa081242ed compressed 10'];
   await h.prisma.artist.update({where:{id:a.id},data:{name:'Ime Prezime',presentationForm:'FEMININE'}});
   await h.prisma.artwork.update({where:{id:a.work.id},data:{title:names[0],description:'Opis '+names[0]}});
@@ -192,7 +200,13 @@ const steps = ["Radovi", "Šablon", "Prilagodi", "Preuzmi"];
   });
   page = await context.newPage();
   page.on('pageerror',e=>errors.push(e.message));
-  page.on('console',m=>{if(m.type()==='error')errors.push(m.text()+' '+m.location().url);});
+  const expectedDeliveryErrors = new Set();
+  page.on('console',m=>{
+    if(m.type()!=='error')return;
+    const url=m.location().url;
+    if(m.text().includes('503')&&expectedDeliveryErrors.delete(url))return;
+    errors.push(m.text()+' '+url);
+  });
   await page.goto(base+'/generator');await settle();
   await expect(page.getByRole('heading',{name:'Izaberi šablon',exact:true})).toBeVisible();check('Template is the first step',await page.getByRole('navigation',{name:'Koraci'}).getByRole('button').first().textContent().then(t=>t.includes('01')&&t.includes('Šablon')));
   check('Opening does not create a draft',await h.prisma.promotionDraft.count({where:{artistAccountId:a.account.id}})===0);
@@ -247,7 +261,7 @@ const steps = ["Radovi", "Šablon", "Prilagodi", "Preuzmi"];
   await gotoStep(1);const choices=page.locator('[data-ab="promo-panel"] button[aria-pressed]');check('10 template choices exist',await page.getByText('Panorama Carousel',{exact:true}).count()>0);
   await page.getByText('Slider Carousel',{exact:true}).first().click();await settle();
   const pickerMarkup=async()=>({templates:await page.getByText('Artist Card',{exact:true}).first().locator('xpath=ancestor::button[1]/..').locator('[data-ab-stage]').evaluateAll(nodes=>nodes.map(el=>el.outerHTML)),versions:await page.locator('[data-ab="promo-versions"] [data-ab-stage]').evaluateAll(nodes=>nodes.map(el=>el.outerHTML))});
-  await expect(preview).toContainText('Lorem ipsum');await expect(page.locator('[data-ab="promo-gen"],[data-ab="promo-download"]')).toBeDisabled();check('Slider placeholder cannot be generated');await page.getByLabel('Naslov objave',{exact:true}).fill('Series from browser');await expect(preview).toContainText('Series from browser');
+  await expect(preview).toContainText('Lorem ipsum');await assertGenerationRejected();check('Slider placeholder cannot be generated');await page.getByLabel('Naslov objave',{exact:true}).fill('Series from browser');await expect(preview).toContainText('Series from browser');
   const sliderPicker=await pickerMarkup();
   await expect(nav).toContainText('Slajd 1 od 6');await expect(preview.locator('img')).toHaveCount(4);check('Slider always starts with its opening page');
   await nextSlide.click();await expect(nav).toContainText('Slajd 2 od 6');await expect(preview.getByText('01',{exact:true})).toBeVisible();
@@ -284,10 +298,30 @@ const steps = ["Radovi", "Šablon", "Prilagodi", "Preuzmi"];
   await page.reload();await gotoStep(2);check('Saved draft reloads',(await page.getByLabel('Ime na objavi',{exact:true}).inputValue())==='Ime samo u objavi');
   await gotoStep(1);await page.getByText('Grid Carousel',{exact:true}).first().click();await settle();
   await expect(page.getByLabel('Naziv kolekcije',{exact:true})).toHaveValue('Noćne skice');check('Collection title survives saving and reopening a draft');
+  await gotoStep(2);await page.getByLabel('Ime na objavi',{exact:true}).fill('Nesačuvana objava za izvoz');
+  const savedBeforeGeneration=(await realGet(a.account.id)).draft;
   await gotoStep(3);
-  h.service.stopped=false;const worker=setInterval(()=>void h.service.tick(),300);
-  const download=page.waitForEvent('download',{timeout:45000});await page.getByRole('button',{name:'Generiši objavu',exact:true}).click();
+  await expect(page.getByText('Kupljene dodatne objave: 10 preostalo · ne ističu',{exact:true})).toBeVisible();
+  await expect(page.getByText(/Prvo trošiš uključene objave, pa kupljene/)).toBeVisible();
+  check('Included quota and ten non-expiring purchased posts have separate explanations');
+  h.service.stopped=false;worker=setInterval(()=>void h.service.tick(),300);
+  let failDelivery=true;await context.route('**/api/artist/promotions/generations/*/download/bundle',route=>{
+    if(failDelivery){failDelivery=false;expectedDeliveryErrors.add(route.request().url());return route.fulfill({status:503,json:{message:'Izolovana greška privatnog storagea.'}});}return route.continue();
+  });
+  await page.getByRole('button',{name:'Generiši objavu',exact:true}).click();
+  const feedback=page.locator('[data-ab="promo-feedback"]');await expect(feedback).toContainText('Izolovana greška privatnog storagea.');
+  await expect(feedback).toHaveAttribute('role','alert');
+  const feedbackTheme=await page.locator('.promotion-root').getAttribute('data-theme');await expect(feedback).toHaveCSS('color',feedbackTheme==='dark'?'rgb(255, 113, 135)':'rgb(181, 29, 54)');
+  await feedback.scrollIntoViewIfNeeded();await page.screenshot({path:path.join(out,'delivery-error.png')});
+  await expect(page.locator('[data-ab="promo-gen"]')).toContainText('Preuzmi ponovo');
+  await expect(page.locator('[data-ab="promo-saved"]')).toContainText('Nije sačuvano');
+  assert.deepEqual((await realGet(a.account.id)).draft,savedBeforeGeneration);
+  check('Unsaved content generates without saving a draft; failed delivery remains a red alert with the backend reason and an immediate free retry');
+  const generationsBeforeRetry=await h.prisma.promotionGeneration.count({where:{artistAccountId:a.account.id}});
+  const download=page.waitForEvent('download',{timeout:45000});await page.locator('[data-ab="promo-gen"]').click();
   const file=await download;await file.saveAs(path.join(out,file.suggestedFilename()));clearInterval(worker);h.service.stopped=true;
+  assert.equal(await h.prisma.promotionGeneration.count({where:{artistAccountId:a.account.id}}),generationsBeforeRetry);
+  check('Retry after delivery failure downloads the same immutable version without a second job');
   check('Four selected works automatically download a ZIP',file.suggestedFilename().endsWith('.zip'));const zip=fs.readFileSync(path.join(out,file.suggestedFilename()));check('ZIP contains four PNG slides plus their combined PNG',zip.readUInt16LE(zip.length-12)===5);
   let offset=0,joined;while(zip.readUInt32LE(offset)===0x04034b50){const size=zip.readUInt32LE(offset+18),nameLength=zip.readUInt16LE(offset+26),start=offset+30+nameLength+zip.readUInt16LE(offset+28),name=zip.subarray(offset+30,offset+30+nameLength).toString();if(name.endsWith('-svi-slajdovi.png'))joined=zip.subarray(start,start+size);offset=start+size;}
   assert(joined);const joinedMeta=await require('sharp')(joined).metadata();check('Browser download contains a native-resolution 4320 by 1440 joined image',joinedMeta.width===4320&&joinedMeta.height===1440);fs.writeFileSync(path.join(out,'joined-grid-export.png'),joined);
@@ -338,11 +372,11 @@ const steps = ["Radovi", "Šablon", "Prilagodi", "Preuzmi"];
   const panoramaOutput=await h.prisma.promotionGeneration.findFirst({where:{artistAccountId:a.account.id},orderBy:{createdAt:'desc'}});check('Panorama export stores a revised immutable snapshot with one source artwork',[6,7].includes(panoramaOutput.snapshot.rendererVersion)&&panoramaOutput.snapshot.config.template===9&&panoramaOutput.snapshot.config.artworkIds.length===1);
   check('Three Panorama images consume one export entitlement',(await realGet(a.account.id)).usage.used===used+1);
   await gotoStep(1);await page.getByText('Slider Carousel',{exact:true}).first().click();await expect(nav).toContainText('Slajd 1 od 3');
-  await expect(page.locator('[data-ab="promo-gen"],[data-ab="promo-download"]')).toBeDisabled();check('One-work Slider cannot generate');await gotoStep(0);const sliderTiles=page.locator('[data-ab="promo-panel"] button[aria-pressed]');await sliderTiles.nth(1).click();await page.getByLabel('Naslov objave',{exact:true}).fill('Two artwork series');await gotoStep(3);await expect(overview.locator('[data-slide]')).toHaveCount(4);
+  await assertGenerationRejected();check('One-work Slider cannot generate');await gotoStep(0);const sliderTiles=page.locator('[data-ab="promo-panel"] button[aria-pressed]');await sliderTiles.nth(1).click();await page.getByLabel('Naslov objave',{exact:true}).fill('Two artwork series');await gotoStep(3);await expect(overview.locator('[data-slide]')).toHaveCount(4);
   await page.screenshot({path:path.join(out,'slider-two-works.png')});h.service.stopped=false;const sliderWorker=setInterval(()=>void h.service.tick(),300);const sliderDownload=page.waitForEvent('download',{timeout:45000});await page.getByRole('button',{name:'Generiši objavu',exact:true}).click();const sliderFile=await sliderDownload;await sliderFile.saveAs(path.join(out,sliderFile.suggestedFilename()));clearInterval(sliderWorker);h.service.stopped=true;
   check('Two Slider works export opening, two artworks, closing and one combined PNG',fs.readFileSync(path.join(out,sliderFile.suggestedFilename())).readUInt16LE(fs.statSync(path.join(out,sliderFile.suggestedFilename())).size-12)===5);
   const sliderOutput=await h.prisma.promotionGeneration.findFirst({where:{artistAccountId:a.account.id},orderBy:{createdAt:'desc'}});check('Slider opening and closing use renderer version 8',sliderOutput.snapshot.rendererVersion===8&&sliderOutput.snapshot.config.template===6);
-  await gotoStep(1);await page.getByText('Gallery',{exact:true}).first().click();await gotoStep(0);const galleryTiles=page.locator('[data-ab="promo-panel"] button[aria-pressed]');await expect(page.locator('[data-ab="promo-gen"],[data-ab="promo-download"]')).toBeDisabled();
+  await gotoStep(1);await page.getByText('Gallery',{exact:true}).first().click();await gotoStep(0);const galleryTiles=page.locator('[data-ab="promo-panel"] button[aria-pressed]');await assertGenerationRejected();
   for(let i=0;i<7;i++){
     if(await galleryTiles.nth(i).getAttribute('aria-pressed')!=='true')await galleryTiles.nth(i).click();
     if(i>=4){await expect(nav).toContainText(`od ${Math.ceil((i+1)/3)}`);check(`Gallery ${i+1} works has ${Math.ceil((i+1)/3)} slides`);}
@@ -390,4 +424,4 @@ const steps = ["Radovi", "Šablon", "Prilagodi", "Preuzmi"];
   await page.setViewportSize({width:390,height:956});check('Free exhausted mobile has no overflow',await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth));await page.screenshot({path:path.join(out,'free-used-390.png')});
   check('No browser runtime errors',errors.length===0);
   fs.writeFileSync(path.join(out,'results.json'),JSON.stringify({checks,errors,metrics},null,2));console.log(JSON.stringify({checks:checks.length,errors,metrics:metrics.length}));
-})().catch(async e=>{console.error(e);if(page)await page.screenshot({path:path.join(out,'failure.png')}).catch(()=>{});fs.writeFileSync(path.join(out,'failure.json'),JSON.stringify({error:String(e),errors,metrics},null,2));process.exitCode=1;}).finally(async()=>{await browser?.close();if(server)server.kill();await h?.close();});
+})().catch(async e=>{console.error(e);if(page)await page.screenshot({path:path.join(out,'failure.png')}).catch(()=>{});fs.writeFileSync(path.join(out,'failure.json'),JSON.stringify({error:String(e),errors,metrics},null,2));process.exitCode=1;}).finally(async()=>{clearInterval(worker);await browser?.close();if(server)server.kill();await h?.close();});

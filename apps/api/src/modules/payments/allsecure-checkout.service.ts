@@ -10,7 +10,7 @@ import type { Prisma } from "@prisma/client";
 
 import { env } from "../../config/env";
 import { PrismaService } from "../../prisma/prisma.service";
-import { PortfolioCommerceService } from "../portfolio-projects/portfolio-commerce.service";
+import { PortfolioCommerceService, contentHash } from "../portfolio-projects/portfolio-commerce.service";
 import { AllSecureGatewayService } from "./allsecure-gateway.service";
 import { AllSecureAuditService } from "./allsecure-audit.service";
 
@@ -41,6 +41,69 @@ export class AllSecureCheckoutService {
     return this.audit.run(async () => {
       try { return await this.startAuthorized(purchaseId, { owner }, transactionToken, returnOrigin); }
       catch (error) { await this.audit.failure("CHECKOUT", error); throw error; }
+    });
+  }
+
+  /** A retry is a new immutable purchase, never a reset of a bank transaction. */
+  async retry(purchaseId: string, access: CheckoutAccess) {
+    return this.audit.run(async () => {
+      try {
+        this.gateway.assertConfigured();
+        await this.authorize(purchaseId, access);
+        const result = await this.prisma.$transaction(async tx => {
+          await tx.$queryRaw`SELECT id FROM "PortfolioPurchase" WHERE id=${purchaseId}::uuid FOR UPDATE`;
+          const original = await this.authorize(purchaseId, access, tx);
+          const verified = await tx.portfolioPaymentEvent.findFirst({ where: {
+            purchaseId, provider: "allsecure", status: "VERIFIED", verifiedAt: { not: null },
+          } });
+          if (original.status !== "FAILED" || original.paidAt || original.provider !== "allsecure" || !verified ||
+              !("owner" in access ? original.product === "GENERATOR_PACK" : ["PORTFOLIO", "CV"].includes(original.product))) {
+            throw new ConflictException("Ponovni pokušaj je dostupan tek nakon provjereno neuspjele naplate. Prvo provjeri status.");
+          }
+          // A unique event links the old purchase to exactly one successor.
+          // Repeated clicks/tabs and lost responses resume that successor.
+          const key = { provider: "artboard-retry", deduplicationKey: `retry:${purchaseId}` };
+          const previous = await tx.portfolioPaymentEvent.findUnique({ where: { provider_deduplicationKey: key } });
+          let purchase;
+          if (previous) purchase = await tx.portfolioPurchase.findUniqueOrThrow({ where: { id: previous.purchaseId } });
+          else {
+            purchase = await tx.portfolioPurchase.create({ data: {
+              artistAccountId: original.artistAccountId, portfolioId: original.portfolioId,
+              product: original.product, amountCents: original.amountCents, currency: original.currency,
+              snapshot: original.snapshot as Prisma.InputJsonValue, snapshotHash: original.snapshotHash,
+              buyerEmail: original.buyerEmail, provider: "allsecure-pending",
+            } });
+            await tx.portfolioPaymentEvent.create({ data: {
+              ...key, purchaseId: purchase.id, status: "RECEIVED",
+              payloadHash: createHash("sha256").update(JSON.stringify([purchaseId, purchase.id])).digest("hex"),
+            } });
+          }
+          let deliverySecret: string | undefined;
+          if ("deliverySecret" in access) {
+            const oldGrant = await tx.portfolioDeliveryGrant.findFirstOrThrow({ where: {
+              purchaseId, tokenHash: contentHash(access.deliverySecret),
+              revokedAt: null, expiresAt: { gt: new Date() },
+            } });
+            // Deterministic per authorized capability, so retrying this HTTP
+            // request neither adds grants nor extends the seven-day expiry.
+            deliverySecret = createHash("sha256").update(`retry:${purchase.id}:${access.deliverySecret}`).digest("hex");
+            const tokenHash = contentHash(deliverySecret);
+            const grant = await tx.portfolioDeliveryGrant.findUnique({ where: { tokenHash } });
+            if (grant && (grant.purchaseId !== purchase.id || grant.revokedAt || grant.expiresAt <= new Date())) {
+              throw new NotFoundException("Pristup narudžbini nije dostupan.");
+            }
+            if (!grant) await tx.portfolioDeliveryGrant.create({ data: {
+              purchaseId: purchase.id, tokenHash, expiresAt: oldGrant.expiresAt, maximumDownloads: oldGrant.maximumDownloads,
+            } });
+          }
+          return { id: purchase.id, status: purchase.status, amountCents: purchase.amountCents,
+            allsecureStarted: purchase.provider === "allsecure", deliverySecret };
+        });
+        await this.audit.bindPurchase(result.id);
+        await this.audit.record({ direction: "INTERNAL", operation: "CHECKOUT_RETRY", stage: "PREPARED",
+          metadata: { retryOf: purchaseId }, statusBefore: "FAILED", statusAfter: result.status });
+        return result;
+      } catch (error) { await this.audit.failure("CHECKOUT_RETRY", error); throw error; }
     });
   }
 
@@ -76,6 +139,16 @@ export class AllSecureCheckoutService {
 
       const row = await this.authorize(purchaseId, access, tx);
       const generator = "owner" in access;
+
+      // A late success on an earlier order must block starting its successor.
+      let parentLink = await tx.portfolioPaymentEvent.findFirst({ where: { purchaseId: row.id, provider: "artboard-retry" } });
+      while (parentLink) {
+        const parentId = parentLink.deduplicationKey.slice("retry:".length);
+        await tx.$queryRaw`SELECT id FROM "PortfolioPurchase" WHERE id=${parentId}::uuid FOR UPDATE`;
+        const parent = await tx.portfolioPurchase.findUniqueOrThrow({ where: { id: parentId } });
+        if (parent.status !== "FAILED" || parent.paidAt) throw new ConflictException("Prethodna uplata zahtijeva provjeru. Nova naplata nije pokrenuta.");
+        parentLink = await tx.portfolioPaymentEvent.findFirst({ where: { purchaseId: parentId, provider: "artboard-retry" } });
+      }
 
       if (
         row.status !== "PENDING" ||

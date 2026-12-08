@@ -28,6 +28,12 @@
 .infoButton{line-height:1}
 
 .logoutForm{margin:12px 0 0;padding-top:12px;border-top:1px solid var(--dash-line)}
+.planUsage > .usageDetails{flex:1}
+.planUsage > .usageExtra{margin-top:auto}
+.planUsage .segments{min-height:8px;align-items:center;flex-wrap:nowrap}
+.planUsage .segments span{flex:1;min-width:0;width:auto}
+.planUsage .segments span[data-unlimited="true"]{background:linear-gradient(90deg,#0d74ff,#8a3bf2)}
+.planUsage .usageExtra > a{margin-top:4px;max-width:100%;font-weight:700;letter-spacing:.3px}
 .logoutItem{color:#c22640}.logoutItem .navIcon{color:inherit}
 .root[data-theme="dark"] .logoutItem{color:#ff8295}
 @media(max-width:900px){

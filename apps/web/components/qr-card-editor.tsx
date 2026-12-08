@@ -2,6 +2,7 @@
 import { UiLoader, UiLoaderMark } from "./ui-loader";
 import { UiLoadingOverlay } from "./ui-loading-overlay";
 import { useEditorValidation } from './editor-validation-notice';
+import { EditorFeedbackNotice } from './editor-feedback-notice';
 import { qrCheckoutIssues } from '@/lib/editor-validation';
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -513,16 +514,7 @@ export function QrCardEditor({ initial }: { initial: QrCardState }) {
             <h1>{titles[step]}</h1>
             <p>{descriptions[step]}</p>
           </div>
-          {error || themeError ? (
-            <div className={s.error} role="alert">
-              {error || themeError}
-            </div>
-          ) : null}
-          {notice ? (
-            <div className={s.notice} role="status">
-              {notice}
-            </div>
-          ) : null}
+          <EditorFeedbackNotice message={error || themeError || notice} tone={error || themeError ? "error" : "success"} theme={theme} />
           {!data.publicAvailable ? (
             <div className={s.error}>
               Profil još nije javno dostupan. Draft možeš urediti i sačuvati;

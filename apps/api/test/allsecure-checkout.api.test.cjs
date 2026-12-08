@@ -672,6 +672,94 @@ async function generatorDebit(a,o,body={transactionToken:'synthetic-test-token'}
 }
 async function generatorLedger(o){return prisma.promotionCreditLedger.findMany({where:{purchaseId:o.p.id}});}
 
+async function retryOrder(o, secret = o.secret, body = {}) {
+  const r = await fetch(`${base}/payments/allsecure/purchases/${o.p.id}/retry`, {
+    method: 'POST', headers: {'Content-Type':'application/json','X-Portfolio-Delivery':secret}, body:JSON.stringify(body),
+  });
+  return { status:r.status, body:await r.json() };
+}
+
+test('retry requires a live capability and a verified final failure, never just a browser or gateway error', async()=>{
+  const o=await order();
+  assert.equal((await retryOrder(o,'')).status,404);
+  assert.equal((await retryOrder(o,'f'.repeat(64))).status,404);
+  assert.equal((await retryOrder(o)).status,409);
+  reply={success:false,returnType:'ERROR',uuid:randomUUID()};await debit(o);
+  assert.equal((await retryOrder(o)).status,409);
+  await prisma.portfolioPurchase.update({where:{id:o.p.id},data:{status:'FAILED'}});
+  assert.equal((await retryOrder(o)).status,409); // no verified webhook
+  await notify(payload(o,'ERROR'));
+  for(const body of [{amountCents:1},{artistAccountId:randomUUID()},{snapshot:{}}])assert.equal((await retryOrder(o,o.secret,body)).status,400);
+  await prisma.portfolioDeliveryGrant.update({where:{id:o.grant.id},data:{revokedAt:new Date()}});
+  assert.equal((await retryOrder(o)).status,404);
+  assert.equal(await prisma.portfolioPurchase.count({where:{snapshotHash:o.p.snapshotHash,buyerEmail:o.p.buyerEmail}})>=1,true);
+  assert.equal(await prisma.portfolioPaymentEvent.count({where:{provider:'artboard-retry',deduplicationKey:`retry:${o.p.id}`}}),0);
+  assert.equal(calls.length,1);
+});
+
+test('parallel retry preparation preserves frozen content, price and failure history and creates one successor without charging',async()=>{
+  const o=await order({amountCents:890,product:'CV'});await debit(o);
+  assert.equal((await notify(payload(o,'ERROR',{amount:'8.90'}))).status,200);
+  const old=await prisma.portfolioPurchase.findUniqueOrThrow({where:{id:o.p.id}});
+  const count=calls.length;
+  const results=await Promise.all([retryOrder(o),retryOrder(o)]);
+  assert.deepEqual(results.map(r=>r.status),[200,200]);assert.equal(results[0].body.id,results[1].body.id);
+  assert.equal(results[0].body.deliverySecret,results[1].body.deliverySecret);
+  const child=await prisma.portfolioPurchase.findUniqueOrThrow({where:{id:results[0].body.id}});
+  for(const k of ['product','amountCents','currency','snapshotHash','buyerEmail','artistAccountId','portfolioId'])assert.deepEqual(child[k],old[k]);
+  assert.deepEqual(child.snapshot,old.snapshot);assert.equal(child.status,'PENDING');assert.equal(child.providerPaymentRef,null);
+  assert.deepEqual(await prisma.portfolioPurchase.findUniqueOrThrow({where:{id:o.p.id}}),old);
+  const grants=await prisma.portfolioDeliveryGrant.findMany({where:{purchaseId:child.id}});
+  assert.equal(grants.length,1);assert.equal(grants[0].expiresAt.getTime(),o.grant.expiresAt.getTime());
+  assert.equal(calls.length,count);assert.equal(mails.length,0);
+  assert.equal((await commerce.status(child.id,results[0].body.deliverySecret)).status,'PENDING');
+  await assert.rejects(commerce.status(child.id,o.secret),e=>e.getStatus()===404);
+});
+
+test('retry successor requires a fresh explicit debit and verified success for PDF; the old failure cannot settle it',async()=>{
+  const o=await order();await debit(o);await notify(payload(o,'ERROR'));
+  const failedUuid=reply.uuid, prepared=await retryOrder(o);
+  const child={p:await prisma.portfolioPurchase.findUniqueOrThrow({where:{id:prepared.body.id}}),secret:prepared.body.deliverySecret};
+  assert.equal((await debit(o)).status,409);
+  reply={success:true,returnType:'FINISHED',uuid:randomUUID()};
+  const attempts=await Promise.all([debit(child),debit(child)]);
+  assert.deepEqual(attempts.map(r=>r.status).sort(),[200,409]);assert.equal(calls.length,2);
+  await notify(payload(o,'ERROR',{uuid:failedUuid}));
+  assert.equal((await commerce.status(child.p.id,child.secret)).status,'PENDING');
+  assert.equal((await notify(payload(child,'OK'))).status,200);
+  await notify(payload(child,'OK'));
+  assert.equal((await commerce.status(child.p.id,child.secret)).status,'PAID');
+  assert.equal((await retryOrder(child)).status,409);assert.equal(mails.length,1);
+});
+
+test('late verified success on an earlier failed order prevents a fresh debit on its prepared successor',async()=>{
+  const o=await order();await debit(o);await notify(payload(o,'ERROR'));
+  const r=await retryOrder(o);
+  const child={p:await prisma.portfolioPurchase.findUniqueOrThrow({where:{id:r.body.id}}),secret:r.body.deliverySecret};
+  await notify(payload(o,'OK'));
+  assert.equal((await debit(child)).status,409);assert.equal(calls.length,1);
+  assert.equal((await retryOrder(o)).status,409);
+});
+
+test('Generator retries preserve session ownership and grant exactly ten credits only on the new verified purchase',async()=>{
+  const a=await generatorAccount(),b=await generatorAccount(),o=await generatorOrder(a);
+  const route='/payments/allsecure/generator/purchases/'+o.p.id+'/retry';
+  assert.equal((await generatorRequest(null,'POST',route,{})).status,401);
+  assert.equal((await generatorRequest(b,'POST',route,{})).status,404);
+  assert.equal((await generatorRequest(a,'POST',route,{})).status,409);
+  await generatorDebit(a,o);await notify(payload(o,'ERROR'));
+  const results=await Promise.all([generatorRequest(a,'POST',route,{}),generatorRequest(a,'POST',route,{})]);
+  assert.deepEqual(results.map(r=>r.status),[200,200]);assert.equal(results[0].body.id,results[1].body.id);
+  const child={p:await prisma.portfolioPurchase.findUniqueOrThrow({where:{id:results[0].body.id}})};
+  assert.equal(child.p.artistAccountId,a.id);assert.equal(child.p.snapshot.credits,10);assert.equal(child.p.amountCents,490);
+  assert.equal((await generatorLedger(child)).length,0);assert.equal(await prisma.portfolioDeliveryGrant.count({where:{purchaseId:child.p.id}}),0);
+  assert.equal((await generatorDebit(b,child)).status,404);
+  reply={success:true,returnType:'FINISHED',uuid:randomUUID()};await generatorDebit(a,child);
+  await notify(payload(child,'OK'));await notify(payload(child,'OK'));
+  assert.equal((await generatorLedger(child)).length,1);assert.equal((await generatorLedger(o)).length,0);
+  assert.equal(calls.length,2);
+});
+
 test('Generator requires a session for intent, debit and status; rejected operations change nothing',async()=>{
   const a=await generatorAccount(),o=await generatorOrder(a);
   assert.equal((await generatorRequest(null,'POST','/artist/promotions/purchases',{operationKey:randomUUID()})).status,401);

@@ -47,6 +47,6 @@ export class SubscriptionOverviewService {
       limitations: bank ? ["Kartica je registrovana kod AllSecure; broj kartice i CVV se ne cuvaju u ArtBoardu.", ...(!generatorReady ? ["Instagram potrosnja trenutno nije dostupna."] : [])]
         : ["Promjena iznosa i kartice dostupna je za AllSecure pretplate.", ...(!generatorReady ? ["Instagram potrosnja trenutno nije dostupna."] : [])],
     };
-    }, { isolationLevel: "RepeatableRead" });
+    }, { isolationLevel: "RepeatableRead", maxWait: 10_000, timeout: 15_000 });
   }
 }

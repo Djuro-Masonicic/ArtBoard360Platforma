@@ -2,7 +2,8 @@
 import { UiLoader, UiLoaderMark } from "./ui-loader";
 import { UiLoadingOverlay } from "./ui-loading-overlay";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { newDeliverySecret } from "@/lib/portfolio-guest-transport";
 import {
   amountToPercent,
@@ -134,6 +135,19 @@ function AmountSlider({
   );
 }
 export function PaymentWorkspace({ context }: { context: PaymentContext }) {
+  const router = useRouter();
+  const [retryNavigating, startRetryNavigation] = useTransition();
+  const summaryRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const node = summaryRef.current;
+    if (!node) return;
+    // Longer Premium summaries can exceed the viewport. Let their top scroll
+    // normally, then keep the bottom visible rather than trapping the links.
+    const resize = () => node.style.setProperty("--payment-summary-top", `${Math.min(104, window.innerHeight - node.offsetHeight - 24)}px`);
+    const observer = new ResizeObserver(resize);
+    observer.observe(node); window.addEventListener("resize", resize); resize();
+    return () => { observer.disconnect(); window.removeEventListener("resize", resize); };
+  }, []);
   const [c, setContext] = useState(context),
     [busy, setBusy] = useState(false);
   const attempt = useRef<{
@@ -179,6 +193,8 @@ export function PaymentWorkspace({ context }: { context: PaymentContext }) {
   const bankStarted = bankAttempted || Boolean(c.purchase?.allsecureStarted);
   const sandbox = sandboxAvailable || bankStarted;
   const bankTerminal = ["PAID", "FAILED", "CANCELED"].includes(c.purchase?.status ?? "");
+  const canRetry = sandboxAvailable && c.checkoutAvailable && Boolean(c.purchase) &&
+    (c.purchase?.status === "FAILED" || (isPremium && c.purchase?.status === "CANCELED"));
   const progress = bankPhase !== "idle" && !bankTerminal ? progressCopy[bankPhase] : null;
   const verificationTitle = paid ? "Plaćanje je uspješno"
     : c.purchase?.status === "FAILED" ? "Plaćanje nije uspjelo"
@@ -295,9 +311,34 @@ export function PaymentWorkspace({ context }: { context: PaymentContext }) {
       if (!redirecting) { setBusy(false); setBankPhase("idle"); }
     }
   }
+  async function retryPayment() {
+    if (!canRetry || busy || retryNavigating || bankLock.current) return;
+    setError("");
+    if (isPremium) {
+      // Existing billing intents enforce ownership, amount and unresolved
+      // attempts on the server; only a new explicit card submission pays.
+      attempt.current = null;
+      setContext(old => ({ ...old, purchase: null, status: "UNAVAILABLE", amountLocked: true }));
+      setBankAttempted(false); setBankMessage(""); setBankPhase("idle"); setConsent(false);
+      window.history.replaceState(null, "", "/pretplata/placanje?proizvod=premium");
+      return;
+    }
+    bankLock.current = true; setBusy(true);
+    try {
+      const prefix = generator ? "/api/artist/promotions" : "/api/portfolio-commerce";
+      const response = await fetch(`${prefix}/purchases/${c.purchase!.id}/retry`, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: "{}",
+        cache: "no-store", signal: AbortSignal.timeout(15000),
+      });
+      const result = await response.json();
+      if (!response.ok) throw Error(result.message || "Ponovni pokušaj trenutno nije dostupan.");
+      startRetryNavigation(() => router.replace(`/pretplata/placanje?proizvod=${c.product}&narudzbina=${result.id}`));
+    } catch (e) { setError(e instanceof Error ? e.message : "Priprema ponovnog pokušaja nije uspjela."); }
+    finally { bankLock.current = false; setBusy(false); }
+  }
   return (
     <div className={styles.frame}>
-      <UiLoadingOverlay active={Boolean(progress) || busy} label={progress?.[0] || "Obrađujemo testno plaćanje"}
+      <UiLoadingOverlay active={Boolean(progress) || busy || retryNavigating} label={progress?.[0] || (canRetry ? "Pripremamo ponovni pokušaj" : "Obrađujemo testno plaćanje")}
         detail={progress?.[1] || "Sačekaj potvrdu. Ne pokreći novu uplatu."} dataAttributes={progress ? { "data-payment-progress": bankPhase } : undefined} />
       <section className={styles.page} aria-labelledby="payment-title" inert={Boolean(progress)}>
         <div className={styles.inner}>
@@ -312,7 +353,7 @@ export function PaymentWorkspace({ context }: { context: PaymentContext }) {
                 : "Nazad u Portfolio Builder"}
           </Link>
           <div className={styles.grid}>
-            <div className={styles.left}>
+            <div className={styles.left} ref={summaryRef}>
               <h1 id="payment-title" className={styles.title}>
                 {isPremium ? (
                   <>
@@ -679,7 +720,10 @@ export function PaymentWorkspace({ context }: { context: PaymentContext }) {
                     : "Pregledaj testno Premium članstvo"}
                 </Link>
               )}
-              {isPremium && c.purchase?.status === "FAILED" && <a className={styles.upgrade} href="/pretplata/placanje?proizvod=premium">Pokušaj ponovo drugom testnom karticom</a>}
+              {canRetry && <div className={styles.retry}>
+                <p>Sadržaj i iznos ostaju isti. Ponovo unesi karticu i potvrdi plaćanje; klik na ovo dugme ne pokreće naplatu.</p>
+                <button className={styles.submit} type="button" disabled={busy || retryNavigating} onClick={() => void retryPayment()}>Pokušaj ponovo</button>
+              </div>}
               {c.product === "portfolio" && c.purchase?.status === "PAID" ? (
                 <a
                   className={styles.download}

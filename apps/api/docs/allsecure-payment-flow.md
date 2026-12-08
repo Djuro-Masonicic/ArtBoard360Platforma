@@ -2,6 +2,25 @@
 
 # AllSecure plaćanje u ArtBoard projektu
 
+## Dopuna 8. decembra 2026: ponovni pokušaj nakon odbijanja
+
+Na stranici plaćanja Portfolio/CV, Generator i Premium imaju dugme **Pokušaj ponovo** nakon neuspjele naplate. Klik samo priprema novi unos kartice; naplata zahtijeva novu korisnikovu potvrdu. `PENDING` ili nepoznat ishod ne dozvoljavaju novi pokušaj, a `PAID` nudi postojeću isporuku.
+
+Za Portfolio/CV i Generator nova kupovina zadržava isti serverski iznos, valutu, vlasnika, email i zamrznuti sadržaj. Stara kupovina i bankarski događaji ostaju netaknuti. Veza je postojeći `PortfolioPaymentEvent`, sa providerom `artboard-retry` i jedinstvenim ključem `retry:<prethodni-id>`; nova tabela ili migracija nijesu potrebne. Zaključavanje prethodne kupovine obezbjeđuje da ponovljeni/paralelni klikovi vrate istog nasljednika.
+
+| Browser ruta | API ruta | Pristup |
+| --- | --- | --- |
+| `POST /api/portfolio-commerce/purchases/:id/retry` | `POST /payments/allsecure/purchases/:id/retry` | Važeći HttpOnly delivery cookie |
+| `POST /api/artist/promotions/purchases/:id/retry` | `POST /payments/allsecure/generator/purchases/:id/retry` | Provjerena sesija i vlasništvo |
+
+Obje rute prihvataju samo prazno JSON tijelo. API zahtijeva `FAILED`, bez `paidAt`, sa provjerenim AllSecure webhook događajem. Odgovor gatewaya ili tvrdnja browsera nijesu dovoljni. Next posrednik provjerava origin; novu tajnu isporuke postavlja samo u cookie ograničen na novu kupovinu i ne vraća je u browser JSON. Server zadržava prvobitni rok važenja pristupa. Prije novog DEBIT zahtjeva API provjerava i prethodne kupovine: naknadno potvrđena stara uplata blokira novu naplatu.
+
+Premium koristi postojeće billing intents i pokušaje: dugme uklanja završeni pokušaj iz prikaza, zadržava iznos i traži novi unos kartice i saglasnost. Postojeće serverske provjere vlasništva i neriješenih pokušaja ostaju obavezne. Dozvoljen je i novi pokušaj nakon potvrđeno otkazanog Premium pokušaja.
+
+Lijevi sažetak zajedničke stranice je sticky od širine 1024 px za sve proizvode i statuse. Visoki sažeci mogu prvo da se pomjere dok im dno ne postane vidljivo; na telefonu ostaje normalan raspored. Loader pri prelasku iz Portfolio Buildera ostaje prisutan do završetka navigacije.
+
+Provjere ove dopune: **57/57 API testova** sa izolovanim PostgreSQL-om i zamjenskim gateway/mail servisima, **32 checkout browser provjere**, **17 navigacionih provjera**, **24 provjere rasporeda** kroz šest varijanti stranice na računaru i telefonu; API i web TypeScript prolaze. Nema stvarne naplate, slanja maila ili izmjene zajedničke testne baze u ovim provjerama. Ovi rezultati ne potvrđuju deploy javnog Vercel/Railway okruženja.
+
 Stanje implementacije: 4. decembar 2026.
 
 Ovaj vodič objašnjava kako su povezani stranica plaćanja, Payment.js, Next.js posrednik, NestJS backend, baza, AllSecure webhook i isporuka PDF-a. Na kraju su koraci za prvi test i postupak traženja greške.

@@ -15,6 +15,41 @@ const catalog = { currency: 'EUR', guestExportCents: 490, extraExportCents: 490,
 let api, next, browser, page, rejectNext = false, loseNextResponse = false;
 const write = (file, text) => { const p = path.join(dir, file); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, text); };
 const check = name => checks.push(name);
+// Hold the real App Router response after purchase preparation succeeds.
+// The old bug closed the modal in this gap, exposing an enabled editor again.
+async function navigateWithLoader(trigger, button, screenshot) {
+  let release, arrived;
+  const gate = new Promise(resolve => { release = resolve; });
+  const navigation = new Promise(resolve => { arrived = resolve; });
+  const match = url => url.pathname === '/pretplata/placanje';
+  await page.route(match, async route => { arrived(); await gate; await route.continue(); });
+  try {
+    await trigger();
+    await Promise.race([navigation, new Promise((_, reject) => {
+      const timer = setTimeout(() => reject(Error('Checkout navigation did not start')), 30000);
+      timer.unref();
+    })]);
+    const overlay = page.getByRole('dialog', { name: 'Pripremamo plaćanje' });
+    await expect(overlay).toBeVisible();
+    await expect(button).toBeDisabled();
+    // Observe several painted frames while the route is held, not just the
+    // click's optimistic render. No overlay-free frame may reveal the builder.
+    const keptOpen = await page.evaluate(async () => {
+      for (let n = 0; n < 20; n++) {
+        await new Promise(requestAnimationFrame);
+        if (!document.querySelector('dialog[open][aria-label="Pripremamo plaćanje"]')) return false;
+      }
+      return true;
+    });
+    assert(keptOpen, 'Checkout loader disappeared before navigation committed');
+    await page.screenshot({ path: path.join(out, screenshot) });
+  } finally {
+    release();
+    await page.unrouteAll({ behavior: 'wait' });
+  }
+  await expect(page).toHaveURL(/\/pretplata\/placanje\?proizvod=portfolio&narudzbina=/);
+  await expect(page.getByRole('dialog', { name: 'Pripremamo plaćanje' })).toHaveCount(0);
+}
 function checkout(p) {
   return { product: 'portfolio', variant: p.owner ? 'PORTFOLIO_FREE' : 'PORTFOLIO_GUEST',
     amountCents: 490, catalog, checkoutAvailable: true, status: p.status,
@@ -111,12 +146,15 @@ function checkout(p) {
   assert.equal(purchases.size, 0); check('Watermark preview remains independent of checkout');
   rejectNext = true; await pay.click();
   await expect(page.locator('p[role="alert"]')).toHaveText('Provjeri podatke prije plaćanja.');
+  await expect(page.getByRole('dialog', { name: 'Pripremamo plaćanje' })).toHaveCount(0);
+  await expect(pay).toBeEnabled();
   assert(page.url().endsWith('/portfolio-builder/new')); assert.equal(purchases.size, 0);
   check('Validation failure stays in the editor without an order');
   loseNextResponse = true; await pay.click();
   await expect(page.locator('p[role="alert"]')).toHaveText('Privremena greška.');
   assert.equal(purchases.size, 1);
-  await pay.evaluate(el => { el.click(); el.click(); });
+  await navigateWithLoader(() => pay.evaluate(el => { el.click(); el.click(); }), page.getByRole('button', { name: 'Obrada…', exact: true }), 'guest-navigation-loader.png');
+  check('Guest loader stays modal and payment stays disabled after preparation until delayed checkout navigation commits');
   await expect(page).toHaveURL(/\/pretplata\/placanje\?proizvod=portfolio&narudzbina=/);
   await expect(page.getByRole('form', { name: 'Detalji plaćanja' })).toBeVisible();
   assert.equal(purchases.size, 1); check('Retry and double click reuse one order and open checkout automatically');
@@ -150,7 +188,7 @@ function checkout(p) {
   check('Mobile checkout has no horizontal overflow');
   const anonymous = await browser.newContext(), other = await anonymous.newPage();
   await other.goto(base + `/portfolio-purchase/${p.id}`);
-  await expect(other.locator('p[role="alert"]')).toContainText('Pristup narudžbini nije dostupan');
+  await expect(other.locator('p[role="alert"]')).toContainText('Detalji trenutno nijesu dostupni');
   await expect(other.getByRole('form', { name: 'Detalji plaćanja' })).toHaveCount(0);
   check('UUID alone does not reveal checkout or delivery data');
   const pdfCalls = () => calls.filter(c => c.url.endsWith('/pdf')).length;
@@ -177,7 +215,8 @@ function checkout(p) {
   await anonymous.close();
   await context.addCookies([{ name: 'artboard_artist_session', value: 'fixture-session', domain: 'localhost', path: '/', httpOnly: true }]);
   await page.goto(base + '/portfolio-builder/owner');
-  await page.getByRole('button', { name: 'Plati dodatni izvoz', exact: true }).click();
+  await navigateWithLoader(() => page.getByRole('button', { name: 'Plati dodatni izvoz', exact: true }).click(), page.getByRole('button', { name: 'Priprema…', exact: true }), 'owner-navigation-loader.png');
+  check('Owner additional-export loader also spans preparation and delayed navigation');
   await expect(page).toHaveURL(/\/pretplata\/placanje\?proizvod=portfolio&narudzbina=/);
   await expect(page.getByRole('form', { name: 'Detalji plaćanja' })).toBeVisible();
   assert.equal(purchases.size, 2); check('Authenticated additional export also opens checkout in one click');

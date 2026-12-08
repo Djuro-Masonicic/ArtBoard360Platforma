@@ -31,7 +31,7 @@ const steps=['profile','collections','works','cv','design','export'];
  server=spawn(process.execPath,[require.resolve('next/dist/bin/next'),'dev','--webpack','-p','3136'],{cwd:dir,env:{...process.env,NEXT_TELEMETRY_DISABLED:'1'},windowsHide:true,stdio:['ignore',fs.openSync(path.join(out,'server.log'),'w'),fs.openSync(path.join(out,'server.err.log'),'w')]});
  for(let i=0;i<100;i++){try{if((await fetch(base)).ok)break}catch{}await new Promise(r=>setTimeout(r,300));}
  browser=await chromium.launch({channel:'chrome',headless:true});const context=await browser.newContext({viewport:{width:1536,height:1000},deviceScaleFactor:1.25,permissions:['clipboard-read','clipboard-write']});page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));
- let state=structuredClone(initial);const respond=(route,json)=>route.fulfill({json});
+ let state=structuredClone(initial),rejectSave=false,loseGenerate=false;const respond=(route,json)=>route.fulfill({json});
  await context.route('**/fixture',route=>respond(route,state));await context.route('**/version-*.pdf',route=>route.fulfill({body:pdf,contentType:'application/pdf'}));
  await context.route('**/api/artist/dashboard/**',route=>respond(route,{theme:'light'}));
  await context.route('**/api/portfolio-projects/**',async route=>{
@@ -42,15 +42,42 @@ const steps=['profile','collections','works','cv','design','export'];
   const data=req.postData()?req.postDataJSON():{};requests.push({method,op,data});
   if(op.endsWith('/commands')){if(data.action==='select')state.artworks.forEach(w=>{if(data.artworkIds.includes(w.id))w.isSelected=data.selected});if(data.action==='toggle')state.collections.find(c=>c.id===data.collectionId).isIncluded=data.included;state.revision++;return respond(route,state);}
   if(op.endsWith('/share'))return respond(route,{token:'a'.repeat(64)});
-  if(op.endsWith('/generate-pdf')){state.versions.unshift({...state.versions[0],id:uuid(83),versionNumber:3});state.counts.versions=3;return respond(route,state);}
-  if(method==='PATCH'){if(op.includes('/artworks/'))Object.assign(state.artworks.find(w=>op.endsWith(w.id)),data);else Object.assign(state,data);state.revision++;return respond(route,state);}
+  if(op.endsWith('/generate-pdf')){if(loseGenerate){loseGenerate=false;return route.fulfill({status:503,json:{message:'Izolovan prekid odgovora.'}});}state.versions.unshift({...state.versions[0],id:uuid(83),versionNumber:3});state.counts.versions=3;return respond(route,state);}
+  if(method==='PATCH'){if(rejectSave)return route.fulfill({status:409,json:{message:'Izolovan konflikt čuvanja.'}});if(op.includes('/artworks/'))Object.assign(state.artworks.find(w=>op.endsWith(w.id)),data);else Object.assign(state,data);state.revision++;return respond(route,state);}
   return respond(route,state);
  });
- async function settle(){await page.getByRole('heading',{name:'Uredi podatke za PDF',exact:true}).waitFor();if(page.url().includes('mode=guest'))await page.getByRole('button',{name:'Svijetla tema',exact:true}).click();else await expect(page.locator('main[data-theme]')).toHaveAttribute('data-theme','light');await page.evaluate(()=>document.fonts.ready);await page.addStyleTag({content:'*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}'});await page.mouse.move(0,0);}
+ async function settle(){await page.getByRole('heading',{name:'Uredi podatke za PDF',exact:true}).waitFor();if(page.url().includes('mode=guest'))await page.getByRole('button',{name:'Svijetla tema',exact:true}).click();else await expect(page.locator('main[data-theme]')).toHaveAttribute('data-theme','light');await page.evaluate(()=>document.fonts.ready);if(!process.argv.includes('--generation'))await page.addStyleTag({content:'*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}'});await page.mouse.move(0,0);}
  async function open(){state=structuredClone(initial);await page.goto(base);await settle();}
  async function step(id){const nav=page.locator('nav [data-step="'+id+'"]');if(await nav.isVisible())await nav.click();else await page.getByRole('button',{name:new RegExp('^'+(steps.indexOf(id)+1)+'\\. ')}).click();await page.waitForTimeout(150);if(!baseline&&page.viewportSize().width<=640&&id!=='export'){await expect(page.getByRole('complementary',{name:'PDF pregled uživo'}).locator('canvas')).toHaveCount(10,{timeout:20000});}}
  async function metrics(width,id){const m=await page.evaluate(()=>{const rect=el=>{if(!el)return null;const r=el.getBoundingClientRect(),s=getComputedStyle(el);return {x:r.x,y:r.y,width:r.width,height:r.height,display:s.display,position:s.position,fontSize:s.fontSize,gap:s.gap}};return {viewport:innerWidth,client:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth,header:rect(document.querySelector('main>header')),sidebar:rect(document.querySelector('aside')),avatar:rect(document.querySelector('[class*="sidebarAvatar"]')),navigation:rect(document.querySelector('nav[aria-label="Koraci izrade portfolija"]')),heading:rect(document.querySelector('section h1')),input:rect(document.querySelector('section input:not([type=file])')),cover:rect(document.querySelector('canvas')),preview:rect(document.querySelector('aside[aria-label="PDF pregled uživo"],section[aria-label="PDF pregled za izvoz"]'))}});measurements.push({width,step:id,...m});return m;}
  await open();
+ if(process.argv.includes('--generation')){
+  await page.getByRole('textbox',{name:'Ime i prezime',exact:true}).fill('Izmijenjeno ime za PDF');await step('export');
+  const before=requests.length;await page.getByRole('button',{name:'Generiši portfolio PDF',exact:true}).click();
+  await expect(page.getByText('Verzija 3 · posljednja',{exact:true})).toBeVisible();
+  const calls=requests.slice(before);check('Unsaved metadata is persisted before the PDF request',calls.findIndex(c=>c.method==='PATCH')>=0&&calls.findIndex(c=>c.op.endsWith('/generate-pdf'))>calls.findIndex(c=>c.method==='PATCH')&&state.artistName==='Izmijenjeno ime za PDF');
+  check('Generation stays in the export step',await page.getByRole('heading',{name:'Izvoz i dijeljenje',exact:true}).isVisible());
+  await step('profile');await page.getByRole('textbox',{name:'Ime i prezime',exact:true}).fill('Zadržani unos nakon konflikta');await step('export');rejectSave=true;
+  const count=requests.filter(r=>r.op.endsWith('/generate-pdf')).length;await page.getByRole('button',{name:'Generiši portfolio PDF',exact:true}).click();await expect(page.getByText('Izolovan konflikt čuvanja.',{exact:true})).toBeVisible();
+  check('Failed persistence never starts a PDF job',requests.filter(r=>r.op.endsWith('/generate-pdf')).length===count);rejectSave=false;
+  await step('profile');await expect(page.getByRole('textbox',{name:'Ime i prezime',exact:true})).toHaveValue('Zadržani unos nakon konflikta');await step('export');loseGenerate=true;
+  const keys=[];page.on('request',r=>{if(r.url().endsWith('/generate-pdf'))keys.push(r.headers()['idempotency-key']);});
+  await page.getByRole('button',{name:'Generiši portfolio PDF',exact:true}).click();await expect(page.getByText('Izolovan prekid odgovora.',{exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'Generiši portfolio PDF',exact:true}).click();await expect(page.getByText('Nova PDF verzija je generisana i sacuvana.',{exact:true})).toBeVisible();
+  check('Unknown generation outcome retries with the same persisted revision and idempotency key',keys.length===2&&keys[0]===keys[1]&&Boolean(keys[0]));
+  const toast=page.getByRole('status').filter({hasText:'Nova PDF verzija je generisana i sacuvana.'});
+  await expect(toast).toBeVisible();
+  await expect(toast).toHaveCSS('opacity','1');
+  check('Success toast is outside the editor layout and fixed in the upper right',await toast.evaluate(el=>{const rect=el.getBoundingClientRect();return el.parentElement===document.body&&getComputedStyle(el).position==='fixed'&&rect.top>=80&&rect.top<130&&Math.abs(innerWidth-rect.right-24)<2;}));
+  check('Toast enters with a short animation',await toast.evaluate(el=>getComputedStyle(el).animationDuration==='0.24s'));
+  await page.screenshot({path:path.join(out,'toast-desktop.png')});
+  await page.setViewportSize({width:390,height:844});await expect(toast).toBeVisible();
+  check('Mobile toast stays within the viewport',await toast.evaluate(el=>{const r=el.getBoundingClientRect();return r.left>=15&&r.right<=innerWidth-15&&r.top>=80&&r.top<100;}));
+  await page.screenshot({path:path.join(out,'toast-mobile.png')});
+  await page.emulateMedia({reducedMotion:'reduce'});await expect(toast).toHaveCSS('animation-name','none');check('Reduced motion disables the entrance animation');
+  await toast.getByRole('button',{name:'Zatvori poruku'}).click();await expect(toast).toHaveCount(0);check('Toast can be dismissed without losing editor content');
+  check('No runtime errors',errors.length===0);console.log(JSON.stringify({checks,errors}));return;
+ }
  for(const id of steps){await step(id);if(id==='export')await expect(page.locator('canvas')).toHaveCount(10);await page.evaluate(()=>scrollTo(0,0));await page.waitForTimeout(800);await page.screenshot({path:path.join(out,`${baseline?'before':'after'}-desktop-${id}.png`),mask:[page.locator('iframe')]});await metrics(1536,id);}
  if(baseline){await page.setViewportSize({width:440,height:894});await open();for(const id of steps){await step(id);await page.evaluate(()=>scrollTo(0,0));await page.screenshot({path:path.join(out,`before-mobile-${id}.png`)});await metrics(440,id);}fs.writeFileSync(path.join(out,'before-metrics.json'),JSON.stringify(measurements,null,2));return;}
  // Pixel equality is enforced, including header, sidebar and the sticky preview.

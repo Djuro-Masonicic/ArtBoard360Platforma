@@ -1,6 +1,8 @@
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),{randomUUID}=require('node:crypto');
-const root=path.resolve(__dirname,'../../..'),config=require('dotenv').parse(fs.readFileSync(path.join(root,'.env'))),url=new URL(config.DATABASE_URL);
-const database=JSON.parse(fs.readFileSync(path.join(root,'.tmp/dashboard-analysis/isolated.json'))).database;
+const root=path.resolve(__dirname,'../../..'),explicit=process.env.ARTBOARD_DASHBOARD_TEST_DATABASE_URL,
+  config=explicit?{}:require('dotenv').parse(fs.readFileSync(path.join(root,'.env'))),url=new URL(explicit||config.DATABASE_URL);
+const database=explicit?url.pathname.slice(1):JSON.parse(fs.readFileSync(path.join(root,'.tmp/dashboard-analysis/isolated.json'))).database;
+assert(['localhost','127.0.0.1'].includes(url.hostname),'Local isolated database required');
 assert.match(database,/^artboard_dashboard_test_[a-f0-9]{32}$/);url.pathname='/'+database;
 Object.assign(process.env,{NODE_ENV:'test',DATABASE_URL:url.href,DIRECT_URL:url.href,ARTIST_COLLECTIONS_ENABLED:'true',RESEND_API_KEY:'',RESEND_FROM_EMAIL:'ArtBoard <verified@example.invalid>',EMAIL_TEST_RECIPIENT:'',ADMIN_NOTIFICATION_EMAIL:'admin@example.invalid',ADMIN_SEED_EMAIL:'',ADMIN_SEED_PASSWORD:'',ADMIN_AUTH_SECRET:'isolated-dashboard-tests-only',R2_ACCOUNT_ID:'unused',R2_ACCESS_KEY_ID:'unused',R2_SECRET_ACCESS_KEY:'unused',R2_BUCKET_NAME:'unused',R2_PUBLIC_URL:'https://storage.invalid',MAX_UPLOAD_FILE_SIZE_BYTES:'10485760'});
 require('ts-node').register({project:path.join(root,'apps/api/tsconfig.json'),transpileOnly:true});require('reflect-metadata');

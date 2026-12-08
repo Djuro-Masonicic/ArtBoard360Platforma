@@ -99,7 +99,7 @@ export function PortfolioExportWorkspace({ project, collectionsMode, isMemoryGue
         <div className={styles.actions}><div className={styles.actionRow}>
           {!isMemoryGuest ? <><button className={styles.outline} disabled={isSaving} onClick={onSave} type="button">{isSaving ? "Čuvanje…" : "Sačuvaj draft"}</button>
           <button className={styles.primary} onClick={onOpenPreview} type="button"><Eye size={15} /> Detaljni pregled</button></> : null}
-        </div><p className={styles.saved}>{isMemoryGuest ? "Privremeni rad se ne čuva kao draft." : isMemoryProfile ? "Portfolio nije sačuvan. Draft nastaje tek kada klikneš Sačuvaj draft." : hasUnsavedChanges ? "Imaš nesačuvane izmjene. Sačuvaj ih prije izvoza." : `Draft: sačuvano ${date(project.updatedAt)}`}</p>
+        </div><p className={styles.saved}>{isMemoryGuest ? "Privremeni rad se ne čuva kao draft." : isMemoryProfile ? "Portfolio nije sačuvan. Draft nastaje tek kada klikneš Sačuvaj draft." : hasUnsavedChanges ? "Imaš nesačuvane izmjene. Generisanje PDF-a će ih prvo sačuvati." : `Draft: sačuvano ${date(project.updatedAt)}`}</p>
           {temporaryContent ? <p className={styles.help}>Novi prikaz dizajna ostaje privremen. Ovdje je aktuelni PDF iz sačuvanih podataka.</p> : null}</div>
       </section>
 
@@ -108,7 +108,7 @@ export function PortfolioExportWorkspace({ project, collectionsMode, isMemoryGue
           <div className={styles.entitlement}><span className={styles.membership}><Check size={15} className={styles.gradientCheck} />{premium ? "Premium članstvo" : canExport ? "PDF je otključan" : "PDF izvoz"}</span>
             <strong className={styles.allowance}>{quota ? `${quota.used} od ${quota.limit} iskorišćeno` : canExport ? "PDF je uključen" : "Otključaj svoj PDF"}</strong>
             <p className={styles.muted}>{isMemoryGuest ? "Checkout čeka narednu funkcionalnu fazu." : canExport ? "Čist PDF bez vodenog žiga." : "Pregled je dostupan sa ArtBoard vodenim žigom."}</p></div>
-          <button className={styles.primary} disabled={isGeneratingPdf || isMemoryGuest || isMemoryProfile || (!canExport && quota?.checkoutAvailable === false) || (canExport && ((!onValidate && hasUnsavedChanges) || project.access.privatePdfStorageReady === false))} onClick={canExport ? onGeneratePdf : onOpenPayment} type="button"><Download size={15} />{isGeneratingPdf ? "Generišem…" : canExport ? (selection.scope === "CV" ? "Generiši CV PDF" : "Generiši portfolio PDF") : quota?.checkoutAvailable ? "Plati dodatni izvoz · 4,90 €" : "Dodatni izvoz · 4,90 € · uskoro"}</button>
+          <button className={styles.primary} disabled={isGeneratingPdf || isSaving || isMemoryGuest || isMemoryProfile || (!canExport && quota?.checkoutAvailable === false) || (canExport && ((!onValidate && hasUnsavedChanges) || project.access.privatePdfStorageReady === false))} onClick={canExport ? onGeneratePdf : onOpenPayment} type="button"><Download size={15} />{isGeneratingPdf ? "Generišem…" : canExport ? (selection.scope === "CV" ? "Generiši CV PDF" : "Generiši portfolio PDF") : quota?.checkoutAvailable ? "Plati dodatni izvoz · 4,90 €" : "Dodatni izvoz · 4,90 € · uskoro"}</button>
           {project.access.localTestExportAvailable && onTestExport ? <>
             <button className={styles.outline} disabled={isGeneratingPdf || isSaving} onClick={onTestExport} type="button"><Download size={15} />Preuzmi testni PDF</button>
             <p className={styles.help}>Razvojni izvoz bez vodenog žiga. Ne čuva draft i ne troši kvotu.</p>

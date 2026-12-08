@@ -18,11 +18,15 @@ export class ArtistDashboardService {
     private readonly mail: ResendMailService) {}
 
   async get(accountId: string, artistId: string) {
-    const [artist, preferences, subscription, payments, deletion, disciplines] = await Promise.all([
+    const [artist, preferences, subscription, deletion, disciplines] = await Promise.all([
       this.artists.getOwnedArtist(artistId), this.preferences(accountId), this.subscriptions.get(accountId),
-      this.payments(accountId, 1), this.prisma.artistDeletionRequest.findFirst({ where: { artistAccountId: accountId, status: { in: ["PENDING", "IN_REVIEW"] } }, orderBy: { createdAt: "desc" } }),
+      this.prisma.artistDeletionRequest.findFirst({ where: { artistAccountId: accountId, status: { in: ["PENDING", "IN_REVIEW"] } }, orderBy: { createdAt: "desc" } }),
       this.prisma.discipline.findMany({ select: { id: true, name: true, slug: true }, orderBy: { name: "asc" } }),
     ]);
+    // Finish the subscription snapshot before opening the payment snapshot.
+    // Competing read transactions could exhaust Prisma's 2s acquisition window
+    // over the remote test database, making the whole dashboard fail with P2028.
+    const payments = await this.payments(accountId, 1);
     return { artist, preferences, subscription, payments, deletionRequest: deletion ? this.publicRequest(deletion) : null, disciplines };
   }
 
@@ -57,11 +61,12 @@ export class ArtistDashboardService {
 
   async payments(accountId: string, page: number) {
     const pageSize = 20, where = { artistAccountId: accountId, status: { in: ["PAID", "REFUNDED"] } };
-    const [items, total] = await this.prisma.$transaction([
-      this.prisma.portfolioPurchase.findMany({ where, orderBy: [{ paidAt: "desc" }, { id: "desc" }], skip: (page - 1) * pageSize, take: pageSize,
-        select: { id: true, product: true, amountCents: true, currency: true, status: true, paidAt: true, createdAt: true } }),
-      this.prisma.portfolioPurchase.count({ where }),
-    ]);
+    const [items, total] = await this.prisma.$transaction(async tx => {
+      const items = await tx.portfolioPurchase.findMany({ where, orderBy: [{ paidAt: "desc" }, { id: "desc" }], skip: (page - 1) * pageSize, take: pageSize,
+        select: { id: true, product: true, amountCents: true, currency: true, status: true, paidAt: true, createdAt: true } });
+      const total = await tx.portfolioPurchase.count({ where });
+      return [items, total] as const;
+    }, { isolationLevel: "RepeatableRead", maxWait: 10_000, timeout: 15_000 });
     return { items: items.map(p => ({ ...p, receiptUrl: null })), meta: { page, pageSize, total, totalPages: Math.max(1, Math.ceil(total / pageSize)) } };
   }
 

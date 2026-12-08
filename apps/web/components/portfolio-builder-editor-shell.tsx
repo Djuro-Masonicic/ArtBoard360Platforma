@@ -7,6 +7,7 @@ import Image from "next/image";
 import { editorRequest, profileMemoryPreview, type ProfileMemoryAdapter } from "@/lib/portfolio-profile-memory";
 import { PortfolioExportWorkspace } from "./portfolio-export-workspace";
 import { useEditorValidation } from "./editor-validation-notice";
+import { EditorFeedbackNotice } from "./editor-feedback-notice";
 import { portfolioCheckoutIssues } from "@/lib/editor-validation";
 import type { GuestPortfolioMemoryAdapter } from "@/lib/guest-portfolio-memory";
 import { buildPortfolioDocumentPlan, parsePortfolioCv, readPortfolioCv, getMinimalDesign, getMinimalDesignLabel, type MinimalDesign } from "@artboard/portfolio-document-plan";
@@ -243,8 +244,8 @@ export function PortfolioBuilderEditorShell({ project, adapter = backendPortfoli
   const [isUploadingCoverImage, setIsUploadingCoverImage] = useState(false);
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
   const exportAttempt = useRef<{ signature: string; key: string } | null>(null);
-  function exportKey() {
-    const signature = JSON.stringify({ id: currentProject.id, revision: currentProject.revision, liveDraft, artworks: artworksWithDrafts });
+  function exportKey(exportProject: PortfolioProject) {
+    const signature = JSON.stringify({ id: exportProject.id, revision: exportProject.revision, updatedAt: exportProject.updatedAt });
     if (exportAttempt.current?.signature !== signature) exportAttempt.current = { signature, key: crypto.randomUUID() };
     return exportAttempt.current.key;
   }
@@ -286,10 +287,10 @@ export function PortfolioBuilderEditorShell({ project, adapter = backendPortfoli
     ...(cvEdited ? { cvSections: cvDraft } : {}) };
   const hasUnsavedMetadata = Object.keys(artworkDrafts).length > 0 || Object.entries(liveDraft).some(([key,value]) => comparableJson(value ?? "") !== comparableJson(key === "designConfig" ? normalizeDesignConfig(currentProject, currentProject.template) : (currentProject as unknown as Record<string,unknown>)[key] ?? ""));
   const checkoutValidation = useEditorValidation(step => setActiveStep(step as BuilderStep));
-  function validateCheckout(requireEmail = true) {
+  function validateCheckout(requireEmail = true, allowUnsaved = false) {
     const issues = portfolioCheckoutIssues({ artistName, email, behanceUrl }, parseBirthDateInput(birthDateInput) === null, requireEmail);
     if (!documentPlan.pages.length) issues.push({ step: documentPlan.documentSelection.scope === "CV" ? "cv" : "export", field: "Strane u PDF-u", message: documentPlan.documentSelection.scope === "CV" ? "Dodaj sadržaj u CV prije izvoza." : "Izaberi najmanje jednu stranu za PDF." });
-    if (!issues.length && !isMemoryEditor && hasUnsavedMetadata) issues.push({ step: "export", field: "Sačuvaj draft", message: "Sačuvaj izmjene drafta prije plaćanja ili generisanja PDF-a." });
+    if (!issues.length && !allowUnsaved && !isMemoryEditor && hasUnsavedMetadata) issues.push({ step: "export", field: "Sačuvaj draft", message: "Sačuvaj izmjene drafta prije plaćanja." });
     return !checkoutValidation.reject(issues);
   }
   function adoptCollectionsProject(next: PortfolioProject) {
@@ -574,14 +575,16 @@ export function PortfolioBuilderEditorShell({ project, adapter = backendPortfoli
   }
 
   async function generatePdfVersion() {
-    if (isMemoryGuest) return;
-    if (!validateCheckout(false)) return;
+    if (isMemoryGuest || isGeneratingPdf || isSaving) return;
+    if (!validateCheckout(false, true)) return;
     setIsGeneratingPdf(true);
     setSaveMessage(null);
     setSaveError(null);
 
     try {
-      const generatedProject = await generatePublicPortfolioPdf(currentProject.id, exportKey());
+      const exportProject = hasUnsavedMetadata ? await saveProject() : currentProject;
+      if (!exportProject) return;
+      const generatedProject = await generatePublicPortfolioPdf(exportProject.id, exportKey(exportProject));
       exportAttempt.current = null;
 
       setCurrentProject(generatedProject);
@@ -595,14 +598,16 @@ export function PortfolioBuilderEditorShell({ project, adapter = backendPortfoli
   }
 
   async function generateAndOpenCleanPdf() {
-    if (isMemoryGuest) return;
-    if (!validateCheckout(false)) return;
+    if (isMemoryGuest || isGeneratingPdf || isSaving) return;
+    if (!validateCheckout(false, true)) return;
     setIsGeneratingPdf(true);
     setSaveMessage(null);
     setSaveError(null);
 
     try {
-      const generatedProject = await generatePublicPortfolioPdf(currentProject.id, exportKey());
+      const exportProject = hasUnsavedMetadata ? await saveProject() : currentProject;
+      if (!exportProject) return;
+      const generatedProject = await generatePublicPortfolioPdf(exportProject.id, exportKey(exportProject));
       exportAttempt.current = null;
 
       setCurrentProject(generatedProject);
@@ -695,9 +700,8 @@ export function PortfolioBuilderEditorShell({ project, adapter = backendPortfoli
           <MobileSteps activeStep={activeStep} setActiveStep={setActiveStep} project={currentProject} />
 
           <div className={`${styles.editorContent} ${activeStep === "profile" || activeStep === "collections" || activeStep === "works" || activeStep === "cv" || activeStep === "design" ? styles.profileEditorContent : ""}`}>
-            <SaveNotice error={saveError} message={saveMessage ?? (isMemoryGuest
-              ? "Privremeni rad u otvorenoj stranici. Refresh briše nezavršeni rad. PDF pregled i priprema narudžbine dostupni su u Izvozu."
-              : null)} />
+            <EditorFeedbackNotice message={saveError || saveMessage} tone={saveError ? "error" : "success"} theme={studioTheme} />
+            {isMemoryGuest ? <div className="rounded-2xl border border-[#35d07f]/35 bg-[#effbf4] px-4 py-3 text-[12px] font-semibold text-[#147a42] shadow-[0_16px_42px_rgba(17,19,24,0.08)]">Privremeni rad u otvorenoj stranici. Refresh briše nezavršeni rad. PDF pregled i priprema narudžbine dostupni su u Izvozu.</div> : null}
 
             {!isMemoryProfile && collectionsMode && currentProject.collectionSchemaVersion === 2 ? <PortfolioSourceChanges project={currentProject} theme={studioTheme} onProject={adoptReviewedProject}
               onPrepare={() => hasUnsavedMetadata ? saveProject() : Promise.resolve(currentProject)} /> : null}
@@ -3518,24 +3522,6 @@ function MiniSalesFooter({ artistName }: { artistName: string }) {
         <span className="ml-1">Portfolio</span>
       </span>
     </footer>
-  );
-}
-
-function SaveNotice({ error, message }: { error: string | null; message: string | null }) {
-  if (!error && !message) {
-    return null;
-  }
-
-  return (
-    <div
-      className={`rounded-2xl border px-4 py-3 text-[12px] font-semibold shadow-[0_16px_42px_rgba(17,19,24,0.08)] ${
-        error
-          ? "border-[#ff4f73]/35 bg-[#fff1f4] text-[#b51638]"
-          : "border-[#35d07f]/35 bg-[#effbf4] text-[#147a42]"
-      }`}
-    >
-      {error || message}
-    </div>
   );
 }
 

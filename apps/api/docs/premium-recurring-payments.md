@@ -2,6 +2,20 @@
 
 Implementacija: 2. decembar 2026. **Migracija je primijenjena na zajedničku Railway testnu bazu. Stvarni AllSecure sandbox INITIAL i RECURRING prošli su, uključujući potpisani javni webhook i mail potvrde. Lokalni Windows job ostaje zakazan za 18:30; cloud job nije aktiviran, po odluci korisnika.**
 
+## Ponovljeni sandbox test, 8. decembar 2026.
+
+Na zahtjev korisnika ponovljen je cijeli recurring tok na novom testnom nalogu **Mila Testović (TEST)**. Taj nalog je prethodno kroz Payment.js imao potvrđen `INITIAL` i registrovanu sandbox referencu; nije korišćena tuđa kartica niti produkcioni bankarski konektor.
+
+- Privatni backup pretplate, prvog računa i pokušaja sačuvan je prije izmjene. Isključivo radi ubrzanog testa, prvi plaćeni period pomjeren je na 8. novembar–8. decembar 2026, a dospijeće na 8. decembar u 18:30 Europe/Podgorica. `paidAt`, početni bankarski rezultat i registrovana referenca nijesu mijenjani. Razlog i stari/novi datumi evidentirani su u `AllSecureLog` kao `PREMIUM_SANDBOX_TEST / USER_APPROVED_ACCELERATED_RENEWAL`.
+- Read-only provjera prije obrade: `due: 1, unresolved: 0`. Provjereno je da nema drugih dospjelih pretplata.
+- Svježi API build i postojeći `node scripts/run-billing-test-job.cjs` obradili su jednu pretplatu: `processed: 1, reconciled: 0`. Poslat je tačno jedan `RECURRING` DEBIT od **8,90 EUR**, uz `withRegister: false`.
+- Javni Railway webhook provjerio je potpis, postavio pokušaj na `SUCCEEDED`, račun na `PAID` i pretplatu na `ACTIVE`. Novi period traje **8. decembar 2026–8. januar 2027. u 18:30 Europe/Podgorica**. Nalog ima dva plaćena računa: prethodni INITIAL i ovu obnovu.
+- Resend read-only provjera poruke koja sadrži ID novog računa potvrđuje `last_event=delivered` na adresu tog testnog naloga. To potvrđuje dostavu, ne otvaranje poruke.
+- Ponovno pokretanje istog joba: `processed: 0, reconciled: 0`; konačna provjera `due: 0, unresolved: 0`. Ostali su tačno dva računa i jedan outbound DEBIT za ovaj test, bez duple naplate.
+- Ponovljeno je **28/28 izolovanih Premium API testova**, uključujući retry/suspenziju, paralelne workere, ponovljene webhookove i obradu više od 100 pretplata. API build prolazi.
+
+Backup, rezultat i potvrda dostave nalaze se u ignorisanom `.data/premium-renewal-20261208/` folderu; runner log je `.data/billing-test-job/2026-12-08.log`. Novi test nije zahtijevao migraciju niti promjenu bankarskog koda. Lokalni raspored ostaje dnevno u 18:30; cloud worker nije aktiviran.
+
 ## Potvrđeni sandbox test, 2. decembar 2026.
 
 Testiran je samo izričito odobreni postojeći testni nalog. Njegovo prethodno mock stanje privatno je sačuvano u ignorisanom `.backups/recurring-20261202/` folderu prije izmjene.

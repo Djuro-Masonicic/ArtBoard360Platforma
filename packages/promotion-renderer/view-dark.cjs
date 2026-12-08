@@ -137,18 +137,18 @@ exports.buildView=function(state,source,update,actions,usage){
       usedPct: `${Math.round(Math.min(S.used, P.limit) / P.limit * 100)}%`, segs: Array.from({ length: P.limit }, (_, i) => ({ bg: i < Math.min(S.used, P.limit) ? 'linear-gradient(90deg,#0D74FF 0%,#8A3BF2 24%,#FE171D 50%,#FF8A1F 74%,#FFD31B 100%)' : 'rgba(255,255,255,.12)', size: `${P.limit * 100}% 100%`, pos: P.limit > 1 ? `${(i / (P.limit - 1) * 100).toFixed(3)}% 0` : '0 0' })),
       gen: actions.generate,
       hasFlash: !!S.flash, flashText: S.flash,
-      rules: ['Objava se računa samo kad generišeš novu objavu; karusel sa više slajdova je jedna objava.', 'Pregled, izmjene i ponovno preuzimanje su besplatni, a neuspješno generisanje se ne računa.', 'Neiskorišćene mjesečne objave se ne prenose; objave iz kupljenog seta ne ističu.', 'Free: 1 besplatna objava, zatim set od 10 za 4,90 €.', 'Premium: 10 objava mjesečno, set od 10 dodatnih 4,90 €.', 'Set se plaća na stranici Plaćanje, samo uz tvoju potvrdu.'],
+      rules: ['Objava se računa samo kad generišeš novu objavu; karusel sa više slajdova je jedna objava.', 'Pregled, izmjene i ponovno preuzimanje su besplatni, a neuspješno generisanje se ne računa.', 'Neiskorišćene mjesečne objave se ne prenose; objave iz kupljenog seta ne ističu.', 'Free: 1 besplatna objava, zatim set od 10 za 4,90 €.', 'Prvo se troše uključene Free/Premium objave, a zatim kupljene dodatne objave. Svaka kupovina dodaje još 10 objava za 4,90 €.', 'Set se plaća na stranici Plaćanje, samo uz tvoju potvrdu.'],
       log: log.map(([tt, m, d]) => ({ t: tt, m, bg: d ? '#101219' : '#f7f7f9' })), logEmpty: log.length === 0, logCount: log.length ? `${log.length}` : '',
     };
     const u=usage;
     Object.assign(result,{changeTheme:actions.changeTheme,busy:actions.busy,hasMore:actions.hasMore,moreHistory:actions.moreHistory,
       works:result.works, year:source.year||new Date().getFullYear(), savedTxt:actions.savedText, isPremium:u.plan==="PREMIUM",isFree:u.plan!=="PREMIUM",
       counterLine:u.plan==="PREMIUM"?`Instagram objave: ${u.used} od 10 iskorišćeno · obnova ${new Date(u.periodEnd).toLocaleDateString("sr-Latn-ME")}`:`Besplatna objava: ${u.used} od 1 iskorišćeno · jednom po nalogu`,
-      hasExtra:u.purchased>0,extraLine:`Dodatne objave iz seta: ${u.purchased} preostalo`,
+      hasExtra:u.purchased>0,extraLine:`Kupljene dodatne objave: ${u.purchased} preostalo · ne ističu`,
       log:actions.history,logEmpty:actions.history.length===0,logCount:String(actions.historyTotal||""),
       genText:actions.generating?"Generisanje…":actions.same?"Preuzmi ponovo · besplatno":u.remaining>0?"Generiši objavu":"Kupi set od 10 objava · 4,90 €",
       genBg:actions.error?"#c8213d":actions.success?"#1a8a4a":"#111318",genFg:"#fff",genSh:"none",
-      hasFlash:Boolean(actions.message),flashText:actions.message,
+      hasFlash:Boolean(actions.message),flashText:actions.message,feedbackTone:actions.error?"error":actions.success?"success":"info",
       fmtOpts:result.fmtOpts?.slice(0,1), fileOpts:result.fileOpts?.slice(0,1)});
     return result;
 

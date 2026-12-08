@@ -14,7 +14,12 @@
 .promotion-root button:disabled{cursor:wait;opacity:.55}
 .promotion-root [data-ab-name]{white-space:normal;overflow-wrap:anywhere}
 .promotion-root [data-ab-name]::first-line{line-height:1.12}
-.promotion-root[data-status="error"] [data-ab="promo-saved"]{color:#c8213d!important}
+.promotion-root [data-ab="promo-feedback"][data-tone="error"]{color:#b51d36!important}
+.promotion-root [data-ab="promo-feedback"][data-tone="success"]{color:#1a8a4a!important}
+.promotion-root [data-ab="promo-feedback"][data-tone="info"]{color:#555d70!important}
+.promotion-root[data-theme="dark"] [data-ab="promo-feedback"][data-tone="error"]{color:#ff7187!important}
+.promotion-root[data-theme="dark"] [data-ab="promo-feedback"][data-tone="success"]{color:#4fd18b!important}
+.promotion-root[data-theme="dark"] [data-ab="promo-feedback"][data-tone="info"]{color:#c4c8d4!important}
 .promotion-root[data-status="success"] [data-ab="promo-gen"]{background:#1a8a4a!important;color:#fff!important}
 .promotion-root [data-ab="promo-gen"]{white-space:normal!important;text-align:center;line-height:1.2!important}
 .promotion-root [data-ab="promo-swipe"]{width:100%;min-width:0;touch-action:pan-y;outline-offset:4px}

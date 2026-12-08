@@ -2,6 +2,7 @@
 import { UiLoader } from "./ui-loader";
 import { UiLoadingOverlay } from "./ui-loading-overlay";
 import { useEditorValidation } from './editor-validation-notice';
+import { EditorFeedbackNotice } from './editor-feedback-notice';
 import { promotionCheckoutIssues } from '@/lib/editor-validation';
 import { createElement,Fragment,useEffect,useMemo,useRef,useState } from 'react';
 import { generationIssues,editorPatch,configFromState,configKey,contentKey,initialState,renderGraphic,renderUi,selected,view } from '@artboard/promotion-renderer';
@@ -62,7 +63,11 @@ export function PromotionEditor({initial}:{initial:PromotionData}){
   },[data.history,generating]);
   async function download(version:PromotionVersion){
     const r=await fetch(`/api/artist/promotions/generations/${version.id}/download/bundle`,{cache:'no-store'});
-    if(!r.ok)throw new Error('Preuzimanje nije uspjelo. Generisana objava ostaje u istoriji; pokušaj ponovo besplatno.');
+    if(!r.ok){
+      const details=await r.json().catch(()=>null);
+      const reason=typeof details?.message==='string'?details.message:'Preuzimanje trenutno nije dostupno.';
+      throw new Error(`${reason} Generisana objava ostaje u istoriji; ponovno preuzimanje ne troši novu objavu.`);
+    }
     const url=URL.createObjectURL(await r.blob()),a=document.createElement('a');a.href=url;a.download=version.design.slides>1?`ArtBoard-objava-${version.versionNumber}.zip`:`ArtBoard-objava-${version.versionNumber}.png`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
   }
   async function save(){
@@ -88,15 +93,24 @@ export function PromotionEditor({initial}:{initial:PromotionData}){
         }
         if(v.status!=='READY'){operation.current=null;throw new Error('Generisanje nije uspjelo. Pravo nije potrošeno; pokušaj ponovo.');}
       }
+      // Keep the completed version before delivery: a failed download must not
+      // leave stale quota/history or make the next click look like a new export.
+      const ready=v;
+      setData(old=>({...old,history:{...old.history,items:[ready,...old.history.items.filter(item=>item.id!==ready.id)],
+        total:old.history.items.some(item=>item.id===ready.id)?old.history.total:old.history.total+1}}));
       await download(v);if(!alive.current)return;
       setSuccess(true);setMessage('Preuzimanje je pokrenuto. Objava je sačuvana u istoriji.');
-      const next=await promotionRequest<PromotionData>();if(alive.current)setData(next);
-    }catch(e){if(alive.current){setError(true);setMessage((e as Error).message);}}
-    finally{if(alive.current){setBusy(false);setGenerating(false);}}
+    }catch(e){if(alive.current){setSuccess(false);setError(true);setMessage((e as Error).message);}}
+    finally{
+      // Delivery can fail after a successful render. Refresh the quota/history
+      // in either case, without replacing the original outcome with a GET error.
+      await promotionRequest<PromotionData>().then(next=>{if(alive.current)setData(next);}).catch(()=>{});
+      if(alive.current){setBusy(false);setGenerating(false);}
+    }
   }
   const history=data.history.items.map(v=>({t:`${v.design.template} · ${v.design.version} · ${v.design.color==='dark'?'Tamna':'Svijetla'}`,m:`${new Date(v.createdAt).toLocaleDateString('sr-Latn-ME')} · ${v.design.slides} slajd${v.design.slides===1?'':'a'} · 3:4 · PNG${v.status==='FAILED'?' · Neuspješno':v.status!=='READY'?' · U obradi':''}`,bg:'#eef0f4',thumbnail:v.status==='READY'?`/api/artist/promotions/generations/${v.id}/download/thumbnail`:undefined,download:async()=>{if(v.status!=='READY'||busy)return;setBusy(true);try{await download(v);setMessage('Preuzimanje je pokrenuto.');setSuccess(true);setError(false);}catch(e){setMessage((e as Error).message);setError(true);}finally{setBusy(false);}},ready:v.status==='READY'}));
   async function moreHistory(){if(busy)return;setBusy(true);try{const next=await promotionRequest<PromotionData>(`?page=${data.history.page+1}`);setData(d=>({...d,history:{...next.history,items:[...d.history.items,...next.history.items]}}));}catch(e){setMessage((e as Error).message);setError(true);}finally{setBusy(false);}}
-  const actions={save,generate,changeTheme,busy,generating,error,success,same:Boolean(same),message:themeError||message,history,historyTotal:data.history.total,hasMore:data.history.page<data.history.totalPages,moreHistory,savedText:!savedSignature?'Nije sačuvano':savedAt?`Draft: sačuvano ${new Date(savedAt).toLocaleString('sr-Latn-ME')}`:'Nije sačuvano'};
+  const actions={save,generate,changeTheme,busy,generating,error,success,same:Boolean(same),message:themeError||message,history,historyTotal:data.history.total,hasMore:data.history.page<data.history.totalPages,moreHistory,savedText:!savedSignature?'Nije sačuvano — generisanje koristi trenutne izmjene.':savedAt?`Sačuvano ${new Date(savedAt).toLocaleString('sr-Latn-ME')}`:'Nije sačuvano — generisanje koristi trenutne izmjene.'};
   const v=view(theme,{...state,plan:data.usage.plan==='PREMIUM'?'premium':data.usage.used?'free0':'free1',used:data.usage.used,extra:data.usage.purchased},data.source,update,actions,data.usage);
   // Keep the action clickable so validation can open the missing field's panel.
   v.generationBlocked=false;
@@ -135,6 +149,8 @@ export function PromotionEditor({initial}:{initial:PromotionData}){
       <p className="promotion-overview-note">ZIP sadrži pojedinačne slajdove i spojenu PNG sliku svih slajdova u punoj rezoluciji.</p>
     </section>;
   }
+  // Operation feedback lives outside the scrollable preview, in a body portal.
+  v.hasFlash=false;
   if(!data.available){v.hasFlash=true;v.flashText='Generisanje nije dostupno dok se ne podese privatni storage i Chrome. Draft i pregled su dostupni.';}
-  return <div ref={root} className="promotion-root" data-theme={theme} data-busy={busy?'true':'false'} data-status={error?'error':success?'success':'idle'}>{validation.notice}<UiLoadingOverlay active={generating} label="Pripremamo tvoju objavu" detail="Generišemo slajdove i fajlove za preuzimanje." />{busy && !generating ? <UiLoader className="promotion-loading-state" variant="inline" label="Obrađujemo zahtjev…" /> : null}{renderUi(theme,v,createElement,Fragment)}</div>;
+  return <div ref={root} className="promotion-root" data-theme={theme} data-busy={busy?'true':'false'} data-status={error?'error':success?'success':'idle'}>{validation.notice}<EditorFeedbackNotice message={themeError||message} tone={themeError||error?'error':success?'success':'info'} theme={theme} marker="promo-feedback" /><UiLoadingOverlay active={generating} label="Pripremamo tvoju objavu" detail="Generišemo slajdove i fajlove za preuzimanje." />{busy && !generating ? <UiLoader className="promotion-loading-state" variant="inline" label="Obrađujemo zahtjev…" /> : null}{renderUi(theme,v,createElement,Fragment)}</div>;
 }

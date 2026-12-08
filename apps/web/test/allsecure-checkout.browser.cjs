@@ -11,6 +11,9 @@ const base = 'http://localhost:3135', checks = [], errors = [];
 const productionBuild = process.env.ARTBOARD_CHECKOUT_BUILD === '1';
 const id = randomUUID(), generatorId = randomUUID(), secret = 'e'.repeat(64);
 const premiumId = randomUUID();
+const retryId = randomUUID(), generatorRetryId = randomUUID(), retrySecret = 'd'.repeat(64);
+let retryState = {status:'PENDING',allsecureStarted:false}, generatorRetryState = {status:'PENDING',allsecureStarted:false};
+let retries = 0, generatorRetries = 0;
 let premiumState = { status: 'PENDING', allsecureStarted: false }, premiumCalls = 0, premiumIntents = 0, premiumAmount = 890;
 let generatorState = { status: 'PENDING', allsecureStarted: false }, generatorCalls = 0, generatorIntents = 0;
 let browser, next, api, page, state, calls = 0, tokenizations = 0, statusReads = 0, statusFailure = false, redirectDebit = false, pdfDownloads = 0;
@@ -28,6 +31,33 @@ const context = {
   state = { status: 'PENDING', allsecureStarted: false };
   api = http.createServer(async (req, res) => {
     res.setHeader('Content-Type', 'application/json');
+    const retryProduct = req.url.includes(generatorRetryId) ? 'generator' : req.url.includes(retryId) ? 'portfolio' : null;
+    if (retryProduct) {
+      const owned = retryProduct === 'generator', current = owned ? generatorRetryState : retryState, currentId = owned ? generatorRetryId : retryId;
+      if (owned ? req.headers.authorization !== 'Bearer synthetic-artist-session' : req.headers['x-portfolio-delivery'] !== retrySecret) {
+        res.writeHead(404);res.end('{}');return;
+      }
+      if(req.url.endsWith('/checkout-context')){
+        res.end(JSON.stringify({...context,product:retryProduct,variant:owned?'GENERATOR_FREE':'PORTFOLIO_GUEST',
+          account:owned?{name:'Test Artist',email:'artist@example.invalid'}:null,portfolio:owned?null:context.portfolio,
+          status:current.status,purchase:{id:currentId,...current}}));return;
+      }
+      if(req.method==='POST' && req.url.endsWith('/debit')){
+        let raw='';for await(const c of req)raw+=c;const body=JSON.parse(raw);
+        assert.equal(body.transactionToken,'synthetic-payment-js-token');assert.equal(body.returnOrigin,base);
+        current.allsecureStarted=true;if(owned)generatorCalls++;else calls++;
+        res.end(JSON.stringify({success:true,returnType:'PENDING'}));return;
+      }
+      res.end(JSON.stringify({id:currentId,...current}));return;
+    }
+    if (req.method==='POST' && req.url.endsWith('/retry')) {
+      const owned=req.url.includes('/generator/'), old=owned?generatorState:state;
+      if(owned ? req.headers.authorization !== 'Bearer synthetic-artist-session' : req.headers['x-portfolio-delivery'] !== secret){res.writeHead(404);res.end('{}');return;}
+      let raw='';for await(const c of req)raw+=c;assert.deepEqual(JSON.parse(raw),{});
+      if(old.status!=='FAILED'){res.writeHead(409);res.end(JSON.stringify({message:'Prvo provjeri status.'}));return;}
+      if(owned)generatorRetries++;else retries++;
+      res.end(JSON.stringify({id:owned?generatorRetryId:retryId,...(owned?generatorRetryState:retryState),amountCents:490,...(!owned?{deliverySecret:retrySecret}:{})}));return;
+    }
     if (req.url.includes('/artist-subscriptions/') || req.url.includes('/allsecure/premium/')) {
       if (req.headers.authorization !== 'Bearer synthetic-artist-session') { res.writeHead(401);res.end('{}');return; }
       if(req.method==='POST' && req.url==='/artist-subscriptions/billing/intents') {
@@ -107,6 +137,8 @@ const context = {
   write('app/page.tsx', `import {PaymentWorkspace} from '@/components/payment-workspace';import {PaymentPurchaseLoader} from '@/components/payment-purchase-loader';export default async function Page({searchParams}:{searchParams:Promise<Record<string,string>>}){const q=await searchParams;const c:any=${JSON.stringify(context)};const product=q.product||q.proizvod;if(product==='generator'){if(q.narudzbina)return <PaymentPurchaseLoader id={q.narudzbina} product="generator"/>;c.product='generator';c.variant='GENERATOR_FREE';c.purchase=null;c.portfolio=null;c.account={name:'Test Artist',email:'artist@example.invalid'};c.quota={plan:'FREE',limit:1,used:1,remaining:0,reserved:0};c.catalog.mockPaymentsEnabled=false;}if(product==='premium'){c.product='premium';c.variant='PREMIUM';c.purchase=null;c.amountCents=890;if(q.recurring||q.narudzbina){c.account={name:'Test Artist',email:'artist@example.invalid'};c.catalog.premiumRecurringEnabled=true;}if(q.narudzbina)return <PaymentPurchaseLoader id={q.narudzbina} product="premium"/>;}if(q.started){c.purchase.allsecureStarted=true;}return <PaymentWorkspace context={c}/> }`);
   write('app/api/artist/subscription/billing/[...path]/route.ts', `export const runtime='nodejs';export {GET,POST} from '@/app/api/artist/subscription/billing/[...path]/route';`);
   write('app/api/artist/promotions/purchases/[id]/allsecure-payment/route.ts', `export const runtime='nodejs';export {POST} from '@/app/api/artist/promotions/purchases/[id]/allsecure-payment/route';`);
+  write('app/api/artist/promotions/purchases/[id]/retry/route.ts', `export {POST} from '@/app/api/artist/promotions/purchases/[id]/retry/route';`);
+  write('app/api/portfolio-commerce/purchases/[id]/retry/route.ts', `export {POST} from '@/app/api/portfolio-commerce/purchases/[id]/retry/route';`);
   write('app/pretplata/placanje/page.tsx', `import Page from '../../page';import {PaymentPurchaseLoader} from '@/components/payment-purchase-loader';export default async function PaymentPage({searchParams}:{searchParams:Promise<Record<string,string>>}){const q=await searchParams;if(q.narudzbina&&q.proizvod==='portfolio')return <PaymentPurchaseLoader id={q.narudzbina} product="portfolio"/>;return <Page searchParams={Promise.resolve(q)}/>}`);
   write('app/portfolio-delivery/[id]/page.tsx', `export {default} from '@/app/portfolio-delivery/[id]/page';`);
   write('app/api/portfolio-commerce/purchases/[id]/email-access/route.ts', `export {POST} from '@/app/api/portfolio-commerce/purchases/[id]/email-access/route';`);
@@ -308,7 +340,11 @@ const context = {
   await page.screenshot({path:path.join(out,'premium-paid-mobile.png'),fullPage:true});await page.setViewportSize({width:1440,height:1000});
   check('Server-confirmed Premium activation has responsive success UI and membership action');
   premiumState.status='FAILED';await page.reload();await expect(page.locator('p[role="status"]')).toContainText('Premium nije aktiviran');
-  await expect(page.getByRole('link',{name:/ponovo drugom testnom karticom/})).toHaveCount(1);
+  await expect(page.getByRole('button',{name:'Pokušaj ponovo',exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'Pokušaj ponovo',exact:true}).click();
+  await expect(premiumPay).toBeVisible();await expect(premiumPay).toBeDisabled();
+  await expect(page.getByRole('checkbox')).not.toBeChecked();
+  assert.equal(premiumCalls,1);assert.equal(premiumIntents,1);
   check('Definitive Premium failure offers a new explicit card payment without claiming activation');
   const premiumOperation=`/api/artist/subscription/billing/attempts/${premiumId}/allsecure-payment`;
   assert.equal((await browserContext.request.post(base+premiumOperation,{headers:{Origin:'https://forged.invalid'},data:{transactionToken:'x'}})).status(),403);
@@ -368,6 +404,49 @@ const context = {
   const foreignAccess = await browserContext.request.post(`${base}/api/portfolio-commerce/purchases/${id}/email-access`, { headers: { Origin: 'https://foreign.example.invalid' }, data: { token: secret } });
   assert.equal(foreignAccess.status(), 403);
   check('Wrong email token, unpaid purchase, missing cookie and foreign origin cannot unlock or consume a PDF');
+  // Repeat payment preparation uses the actual new Next routes and fresh scoped
+  // cookies. No real API, gateway, mailbox, database or storage is involved.
+  state={status:'FAILED',allsecureStarted:true};statusFailure=false;redirectDebit=false;
+  await browserContext.addCookies([{name:`portfolio_delivery_${id}`,value:secret,domain:'localhost',path:`/api/portfolio-commerce/purchases/${id}`,httpOnly:true,sameSite:'Strict'}]);
+  await page.goto(base+`/pretplata/placanje?proizvod=portfolio&narudzbina=${id}`);
+  await expect(page.getByRole('button',{name:'Pokušaj ponovo',exact:true})).toBeVisible();
+  const beforeRetry=calls;
+  await page.getByRole('button',{name:'Pokušaj ponovo',exact:true}).click();
+  await expect(page).toHaveURL(base+`/pretplata/placanje?proizvod=portfolio&narudzbina=${retryId}`);
+  await expect(page.getByRole('button',{name:/Plati testnom karticom/})).toBeVisible();
+  assert.equal(calls,beforeRetry);assert.equal(retries,1);
+  const retryCookie=(await browserContext.cookies()).find(c=>c.name===`portfolio_delivery_${retryId}`);
+  assert(retryCookie?.httpOnly && retryCookie.path===`/api/portfolio-commerce/purchases/${retryId}`);
+  assert(!(await page.content()).includes(retrySecret));
+  const retryPath=base+`/api/portfolio-commerce/purchases/${id}/retry`;
+  const retryResponse=await browserContext.request.post(retryPath,{headers:{Origin:base},data:{}});
+  assert.equal(retryResponse.status(),200);assert(!JSON.stringify(await retryResponse.json()).includes(retrySecret));
+  assert.equal((await browserContext.request.post(retryPath,{headers:{Origin:'https://forged.invalid'},data:{}})).status(),403);
+  assert.equal((await browserContext.request.post(retryPath,{headers:{Origin:base},data:{amountCents:1}})).status(),400);
+  check('Portfolio failure offers retry; real proxy installs a private successor cookie without exposing its secret or submitting a debit');
+  await page.getByRole('checkbox').check();
+  await page.getByPlaceholder('Ime i prezime',{exact:true}).fill('Retry Guest');await page.getByPlaceholder('MM',{exact:true}).fill('12');await page.getByPlaceholder('GGGG',{exact:true}).fill(String(new Date().getFullYear()+2));
+  await page.getByRole('button',{name:/Plati testnom karticom/}).click();
+  await expect.poll(()=>calls).toBe(beforeRetry+1);
+  await expect(page.getByRole('button',{name:'Provjeri status',exact:true})).toBeVisible();
+  await expect(page.getByRole('button',{name:'Pokušaj ponovo',exact:true})).toHaveCount(0);
+  retryState.status='PAID';await page.getByRole('button',{name:'Provjeri status',exact:true}).click();
+  await expect(page.getByRole('link',{name:'Preuzmi PDF',exact:true})).toBeVisible();
+  await page.screenshot({path:path.join(out,'retry-paid-portfolio.png'),fullPage:true});
+  check('Retry requires fresh consent and card submission; pending cannot retry and only confirmed successor success unlocks PDF');
+  await browserContext.addCookies([{name:'artboard_artist_session',value:'synthetic-artist-session',domain:'localhost',path:'/',httpOnly:true}]);
+  generatorState={status:'FAILED',allsecureStarted:true};
+  await page.goto(base+`/pretplata/placanje?proizvod=generator&narudzbina=${generatorId}`);
+  const beforeGeneratorRetry=generatorCalls;
+  await page.getByRole('button',{name:'Pokušaj ponovo',exact:true}).click();
+  await expect(page).toHaveURL(base+`/pretplata/placanje?proizvod=generator&narudzbina=${generatorRetryId}`);
+  await expect(page.getByRole('button',{name:/Plati testnom karticom/})).toBeVisible();
+  assert.equal(generatorCalls,beforeGeneratorRetry);assert.equal(generatorRetries,1);
+  const anonRetry=await browser.newContext();
+  assert.equal((await anonRetry.request.post(base+`/api/artist/promotions/purchases/${generatorId}/retry`,{headers:{Origin:base},data:{}})).status(),401);
+  assert.equal((await anonRetry.request.post(retryPath,{headers:{Origin:base},data:{}})).status(),404);
+  await anonRetry.close();
+  check('Generator failure also opens a new explicit checkout; retry routes preserve owner/capability authorization');
   assert.deepEqual(errors, []);
   check('No browser runtime errors');
   fs.writeFileSync(path.join(out, 'results.json'), JSON.stringify({ checks, errors }, null, 2));
