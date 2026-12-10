@@ -1,7 +1,7 @@
 "use client";
 
 import { CircleAlert } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/ui-link";
 import { useActionState, useEffect } from "react";
 
 import { loginArtistAction } from "@/app/artist/login/actions";

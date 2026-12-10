@@ -39,8 +39,17 @@
 .details h2 { margin: 0; font-size: clamp(22px, 2.2vw, 28px); font-weight: 800; line-height: 1.15; letter-spacing: -.03em; }
 .summary { margin-top: 18px; display: flex; flex-direction: column; gap: 12px; font-size: 14.5px; }
 .row { display: flex; justify-content: space-between; gap: 12px; font-size: 14.5px; line-height: 1.5; }
-.row > span { min-width: 0; color: #4a4f60; }
-.row strong { min-width: 0; max-width: 65%; font-weight: 700; text-align: right; overflow-wrap: anywhere; }
+.row > span { flex: 1; min-width: 0; color: #4a4f60; }
+.row strong { flex: 0 0 auto; min-width: 0; max-width: 65%; font-weight: 700; text-align: right; overflow-wrap: anywhere; }
+.orderSummary { display: grid; gap: 16px; margin: 28px 0 0; padding: 22px 0; border-block: 1px solid #eceef3; }
+.orderSummary > div { display: grid; grid-template-columns: minmax(100px, 1fr) minmax(0, 1.6fr); align-items: baseline; gap: 12px 20px; }
+.orderSummary dt { color: #6b7184; font-size: 12px; line-height: 1.5; }
+.orderSummary dd { margin: 0; color: #2c313f; font-size: 13px; line-height: 1.55; font-weight: 600; text-align: right; overflow-wrap: anywhere; }
+.orderSummary .orderNumber { color: #6b7184; font-size: 11px; font-weight: 400; font-family: ui-monospace, monospace; }
+@media (max-width: 440px) {
+  .orderSummary > div { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .orderSummary dd { text-align: left; }
+}
 .total { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; border-top: 1px solid #eceef3; padding-top: 20px; margin-top: 20px; font-size: 14.5px; color: #4a4f60; }
 .total strong { flex-shrink: 0; white-space: nowrap; font-size: 30px; color: #111318; font-weight: 800; font-variant-numeric: tabular-nums; }
 .priceRows { margin-top: 26px; display: flex; flex-direction: column; gap: 16px; }

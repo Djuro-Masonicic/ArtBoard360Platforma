@@ -16,6 +16,7 @@ const fields = new Set([
   "transactionIndicator", "withRegister", "description", "customer", "email",
   "success", "returnType", "errors", "errorCode", "code", "adapterCode",
   "callbackUrl", "successUrl", "cancelUrl", "errorUrl", "redirectUrl",
+  "consent", "termsVersion",
 ]);
 const urlFields = new Set(["callbackUrl", "successUrl", "cancelUrl", "errorUrl", "redirectUrl"]);
 export const isAuditUuid = (value: unknown): value is string => typeof value === "string" && /^[a-f\d]{8}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{12}$/i.test(value);

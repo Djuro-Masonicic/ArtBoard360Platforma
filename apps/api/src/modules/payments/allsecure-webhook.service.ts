@@ -17,6 +17,7 @@ import { Prisma } from "@prisma/client";
 import { PortfolioPurchaseMailService } from "../portfolio-projects/portfolio-purchase-mail.service";
 import { PremiumBillingService } from "./premium-billing.service";
 import { AllSecureAuditService } from "./allsecure-audit.service";
+import { buildPaymentReceipt, storePaymentReceipt } from "./payment-receipt";
 
 @Injectable()
 export class AllSecureWebhookService {
@@ -155,6 +156,10 @@ export class AllSecureWebhookService {
             : {}),
         },
       });
+
+      if (payload.result !== "PENDING" && purchase.status !== "PAID") {
+        await storePaymentReceipt(tx, buildPaymentReceipt(value, purchase.id, status === "PAID" ? "PAID" : "FAILED", purchase.amountCents, new Date(), purchase.product as "PORTFOLIO" | "CV" | "GENERATOR_PACK"), payload.uuid, { purchaseId: purchase.id });
+      }
 
       if (payload.result === "OK" && purchase.product === "GENERATOR_PACK") {
         await creditPromotionPurchase(tx, purchase.id);

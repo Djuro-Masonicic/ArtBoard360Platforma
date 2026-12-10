@@ -1,3 +1,5 @@
+import type { PaymentReceipt } from "../../api/src/modules/payments/payment-receipt";
+export type { PaymentReceipt };
 export type PaymentContext = {
   product: "premium" | "portfolio" | "generator";
   variant: "PREMIUM" | "PORTFOLIO_FREE" | "PORTFOLIO_GUEST" | "PORTFOLIO_PREMIUM" | "GENERATOR_FREE" | "GENERATOR_PREMIUM";
@@ -6,7 +8,7 @@ export type PaymentContext = {
   account: { name: string; email: string } | null;
   quota: { plan: "FREE" | "PREMIUM"; used: number; limit: number; remaining: number; reserved: number; periodEnd: string | null } | null;
   portfolio: { id: string | null; title: string; style: string; format: string; language: string; pageCount: number } | null;
-  purchase: { id: string; status: string; allsecureStarted?: boolean } | null;
+  purchase: { id: string; status: string; allsecureStarted?: boolean; receipt?: PaymentReceipt | null } | null;
   paymentMethod: { brand: string; last4: string } | null;
   buyerEmail?: string; amountLocked?: boolean; billingRecovery?: boolean;
 };

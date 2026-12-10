@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui-link";
 
 import { ArtBoardLogo } from "@/components/artboard-logo";
 import { siteRoutes } from "@/lib/site-routes";

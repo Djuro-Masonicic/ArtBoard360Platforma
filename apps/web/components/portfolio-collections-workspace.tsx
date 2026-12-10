@@ -155,7 +155,7 @@ function PublishCollection({ project, collectionId, busy, onSubmit }: { project:
   const [plan, setPlan] = useState<PublishPlan | null>(null), [confirmed, setConfirmed] = useState(false), [error, setError] = useState("");
   useEffect(() => { let active = true; getPortfolioPublishPlan(project.id, collectionId).then(p => { if (active) setPlan(p); }).catch(e => { if (active) setError(e instanceof Error ? e.message : "Plan nije dostupan."); }); return () => { active = false; }; }, [project.id, collectionId]);
   if (error) return <p role="alert">{error}</p>;
-  if (!plan) return <p role="status">Provjera profila…</p>;
+  if (!plan) return <UiLoader label="Provjeravamo profil" detail="Pripremamo pregled kolekcije prije objavljivanja." />;
   return <div className={styles.dialogForm}><p>Na profilu će biti kreirana kolekcija „{plan.title}”. Portfolio ostaje nezavisan. Prenosi se članstvo svih njenih radova, nezavisno od PDF checkboxova.</p>
     {plan.alreadyPublished ? <p>Kolekcija je već povezana sa profilom. Ponovno objavljivanje nije automatska sinhronizacija.</p> : null}
     {plan.unsupported.length ? <div className={styles.error}>Ovi radovi nemaju postojeći izvor na tvom profilu i ne mogu se automatski objaviti:<ul>{plan.unsupported.map(w => <li key={w.id}>{w.title || "Bez naziva"}</li>)}</ul></div> : null}

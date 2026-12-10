@@ -3,8 +3,11 @@ const {test}=require('node:test'),ts=require('typescript');
 function load(file,globals={}){const exports={};vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(__dirname,'../lib',file),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports,Date,JSON,decodeURIComponent,encodeURIComponent,require:name=>{assert.equal(name,'./legal-policy');return load('legal-policy.ts')},...globals});return exports;}
 const policy=load('legal-policy.ts'),consent=load('cookie-consent.ts');
 const value=(item)=>consent.COOKIE_CONSENT_NAME+'='+encodeURIComponent(JSON.stringify(item));
-test('policy keeps the supplied effective date and exactly fourteen unique article targets',()=>{
-  assert.equal(policy.LEGAL_POLICY.version,'2026-10-10');assert.equal(policy.LEGAL_POLICY.effectiveDateLabel,'10. oktobra 2026.');assert.equal(policy.LEGAL_ARTICLES.length,14);assert.equal(new Set(policy.LEGAL_ARTICLES.map(x=>x.id)).size,14);
+test('policy keeps the supplied effective date and seventeen unique article targets across three parts',()=>{
+  assert.equal(policy.LEGAL_POLICY.version,'2026-10-10');assert.equal(policy.LEGAL_POLICY.effectiveDateLabel,'10. oktobra 2026.');assert.equal(policy.LEGAL_ARTICLES.length,17);assert.equal(new Set(policy.LEGAL_ARTICLES.map(x=>x.id)).size,17);
+  assert.equal(policy.LEGAL_ARTICLES.filter(x=>x.part==='terms').length,12);
+  assert.equal(policy.LEGAL_ARTICLES.filter(x=>x.part==='purchase').length,3);
+  assert.equal(policy.LEGAL_ARTICLES.filter(x=>x.part==='privacy').length,2);
 });
 test('missing, malformed, mismatched-version and non-boolean preferences deny optional analytics',()=>{
   for(const cookie of ['',consent.COOKIE_CONSENT_NAME+'=%invalid',value(null),value({}),value({version:'old',analytics:true,updatedAt:new Date().toISOString()}),value({version:policy.LEGAL_POLICY.version,analytics:'true',updatedAt:new Date().toISOString()}),value({version:policy.LEGAL_POLICY.version,analytics:true,updatedAt:'invalid'})]){assert.equal(consent.readCookieConsent(cookie),null);assert.equal(consent.analyticsAllowed(cookie),false);}

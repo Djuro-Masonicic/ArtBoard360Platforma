@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/ui-link";
 import { ArtBoardLogo } from "@/components/artboard-logo";
 import { LegalPolicyDocument } from "@/components/legal-policy-document";
 import { siteRoutes } from "@/lib/site-routes";

@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowUpRight, BriefcaseBusiness, Camera, ChevronRight, FileText, LayoutDashboard, LogOut, QrCode, UserRound } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/ui-link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { AccountLogoutForm } from "./account-logout-form";

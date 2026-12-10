@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/ui-link";
 import { ImageOff, Search } from "lucide-react";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 

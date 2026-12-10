@@ -15,7 +15,9 @@ const root = path.resolve(__dirname, '../../..'), out = path.join(root, '.tmp/ui
       import GeneratorLoading from './apps/web/app/generator/loading';
       import QrLoading from './apps/web/app/qr-vizit-karta/loading';
       import PortfolioLoading from './apps/web/app/portfolio-builder/loading';
-      const routes=[DashboardLoading,SubscriptionLoading,GeneratorLoading,QrLoading,PortfolioLoading];
+      import PageLoading from './apps/web/app/loading';
+      import PaymentLoading from './apps/web/app/pretplata/loading';
+      const routes=[DashboardLoading,SubscriptionLoading,GeneratorLoading,QrLoading,PortfolioLoading,PageLoading,PaymentLoading];
       function App(){const[route,R]=useState(-1),[modal,M]=useState(false),[panel,P]=useState(false),[count,C]=useState(0),[a,A]=useState(false),[b,B]=useState(false);useUiLoadingState(a);useUiLoadingState(b);const RouteLoader=routes[route];
         return <><h1>ArtBoard · Učitavanje</h1><nav><button id="outside" onClick={()=>C(count+1)}>Druga radnja: {count}</button>
         <button id="panel" onClick={()=>{P(true);setTimeout(()=>P(false),1300)}}>Osvježi pregled</button>
@@ -29,8 +31,14 @@ const root = path.resolve(__dirname, '../../..'), out = path.join(root, '.tmp/ui
       bundle: true, write: false, outdir: path.join(out, 'bundle'), format: 'esm', jsx: 'automatic',
       tsconfig: path.join(root, 'apps/web/tsconfig.json') });
     const js = bundle.outputFiles.find(f => f.path.endsWith('.js')).contents, css = bundle.outputFiles.find(f => f.path.endsWith('.css')).contents;
+    const ssr = await build({ stdin: {resolveDir:root,loader:'tsx',contents:`import{renderToString}from'react-dom/server';import{UiLoadingOverlay}from'./apps/web/components/ui-loading-overlay';export const html=renderToString(<UiLoadingOverlay active label="Serversko učitavanje" detail="Vidljivo prije JavaScripta."/>);`},bundle:true,write:false,outdir:path.join(out,'ssr'),platform:'node',format:'cjs',jsx:'automatic',external:['react','react-dom','react-dom/server'],tsconfig:path.join(root,'apps/web/tsconfig.json')});
+    const ssrFile=path.join(out,'ssr.cjs');fs.writeFileSync(ssrFile,ssr.outputFiles.find(f=>f.path.endsWith('.js')).contents);
+    const initialHtml=require(ssrFile).html;
+    assert(initialHtml.includes('data-ui-loading-fallback'), 'Active loader is visible in server HTML instead of returning null');
+    assert(initialHtml.includes('data-ui-loader-mark="comet"'));
     server = http.createServer((req, res) => {
-      if (req.url === '/app.js') { res.setHeader('Content-Type', 'text/javascript'); res.end(js); }
+      if (req.url === '/ssr') {res.setHeader('Content-Type','text/html');res.end('<!DOCTYPE html><html><head><link rel="stylesheet" href="/app.css"></head><body>'+initialHtml+'</body></html>');}
+      else if (req.url === '/app.js') { res.setHeader('Content-Type', 'text/javascript'); res.end(js); }
       else if (req.url === '/app.css') { res.setHeader('Content-Type', 'text/css'); res.end(css); }
       else { res.setHeader('Content-Type', 'text/html'); res.end('<!DOCTYPE html><html lang="sr"><head><link rel="stylesheet" href="/app.css"><style>*{box-sizing:border-box}body{margin:0;padding:32px;background:#f7f7f9;font:16px Arial;color:#111318;overflow:scroll}h1{font-size:26px}h2{font-size:18px}nav{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:28px}button{padding:10px 16px;border:1px solid #dce0eb;border-radius:24px;background:white;color:#111318;font:inherit;cursor:pointer}.cards{display:grid;grid-template-columns:1fr 1fr;gap:22px;max-width:1000px}section{background:white;padding:24px;border-radius:24px}.dark{background:#111318;color:white}.sample{height:240px;display:grid;place-items:center;background:#eef0f6;border-radius:16px}@media(max-width:640px){body{padding:16px}.cards{grid-template-columns:1fr}}</style></head><body><div id="root"></div><script type="module" src="/app.js"></script></body></html>'); }
     });
@@ -39,6 +47,11 @@ const root = path.resolve(__dirname, '../../..'), out = path.join(root, '.tmp/ui
     const page = await browser.newPage({ viewport: { width: 1200, height: 850 } }), errors = [];
     page.on('pageerror', e => errors.push(e.message));
     await page.goto(`http://127.0.0.1:${server.address().port}`);
+    const noJs=await browser.newContext({javaScriptEnabled:false,viewport:{width:1200,height:850}}),initialPage=await noJs.newPage();
+    await initialPage.goto(`http://127.0.0.1:${server.address().port}/ssr`);
+    await expect(initialPage.getByRole('status')).toBeVisible();
+    await expect(initialPage.locator('[data-ui-loading-artwork]')).toHaveCount(0);
+    await initialPage.screenshot({path:path.join(out,'server-before-hydration.png')});await noJs.close();
     await page.locator('#panel').click();
     await expect(page.getByRole('status').filter({ hasText: 'Pripremamo PDF pregled' })).toBeVisible();
     const panelMark = page.getByRole('status').filter({ hasText: 'Pripremamo PDF pregled' }).locator('[data-ui-loader-mark="comet"]');
@@ -57,6 +70,8 @@ const root = path.resolve(__dirname, '../../..'), out = path.join(root, '.tmp/ui
     await expect(modal.locator('[data-ui-loader="fullscreen"]')).toBeVisible();
     assert.equal(await modal.locator('[data-ui-loader-mark="comet"] > span').evaluate(el => getComputedStyle(el).animationName), animation);
     assert.equal(await modal.locator('[data-ui-loader="panel"]').count(), 0, 'Fullscreen does not reuse the panel/card loader');
+    await expect(modal.locator('[data-ui-loading-artwork]')).toHaveCount(0);
+    assert.equal(await page.locator('[data-ui-loader="panel"] [data-ui-loading-artwork]').count(),0,'Small scoped loaders stay compact');
     assert.equal(await modal.evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(247, 247, 250)');
     assert.equal(await page.evaluate(() => document.body.style.overflow), 'hidden');
     await assert.rejects(() => page.locator('#outside').click({ timeout: 200 }));
@@ -71,6 +86,7 @@ const root = path.resolve(__dirname, '../../..'), out = path.join(root, '.tmp/ui
     await page.locator('#modal').click(); await expect(modal).toBeVisible();
     const box = await modal.boundingBox(); assert(box.width <= 390 && box.height === 844);
     await page.screenshot({ path: path.join(out, 'fullscreen-mobile.png') });
+    assert.equal(await modal.evaluate(el=>el.scrollWidth>el.clientWidth),false,'Mobile loader has no horizontal overflow');
     await expect(modal).toHaveCount(0);
     await page.setViewportSize({ width: 320, height: 568 });
     const compactButton = await page.locator('#compact').boundingBox(); assert(compactButton.x >= 0 && compactButton.x + compactButton.width <= 320);
@@ -79,6 +95,7 @@ const root = path.resolve(__dirname, '../../..'), out = path.join(root, '.tmp/ui
     const status = modal.locator('[data-ui-loader="fullscreen"]');
     const statusBox = await status.boundingBox(); assert(statusBox.x >= 0 && statusBox.x + statusBox.width <= 320);
     assert.equal(await status.locator('> span:first-child > span').evaluate(el => getComputedStyle(el).animationName), 'none');
+    await expect(modal.locator('svg')).toHaveCount(0);
     await page.screenshot({ path: path.join(out, 'fullscreen-small-reduced-motion.png') });
     await expect(modal).toHaveCount(0);
     await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -87,7 +104,7 @@ const root = path.resolve(__dirname, '../../..'), out = path.join(root, '.tmp/ui
     await page.screenshot({ path: path.join(out, 'panel-mobile-reduced-motion.png') });
     await page.setViewportSize({ width: 1200, height: 850 });
     await page.emulateMedia({ reducedMotion: 'no-preference' });
-    const routeLabels = ['Učitavamo tvoj nalog', 'Učitavamo plan i potrošnju', 'Pripremamo Generator', 'Pripremamo tvoju QR vizit kartu', 'Pripremamo Portfolio Builder'];
+    const routeLabels = ['Učitavamo tvoj nalog', 'Učitavamo plan i potrošnju', 'Pripremamo Generator', 'Pripremamo tvoju QR vizit kartu', 'Pripremamo Portfolio Builder', 'Učitavamo stranicu', 'Pripremamo podatke o pretplati'];
     for (const [i, label] of routeLabels.entries()) {
       await page.locator('#route-' + i).click();
       const routeDialog = page.getByRole('dialog', { name: label, exact: true });
@@ -100,6 +117,6 @@ const root = path.resolve(__dirname, '../../..'), out = path.join(root, '.tmp/ui
       assert.equal(await page.evaluate(() => document.body.style.overflow), '');
     }
     assert.deepEqual(errors, []);
-    console.log(JSON.stringify({ passed: 25, routeLoadersVerified: routeLabels.length, sharedComet: ['panel-light', 'panel-dark', 'inline', 'button', 'payment-pending', 'fullscreen'], errors, screenshots: out }));
+    console.log(JSON.stringify({ status:'passed', serverRendered:true,routeLoadersVerified: routeLabels.length, creativeIllustrations:0,reducedMotion:true,sharedComet: ['panel-light', 'panel-dark', 'inline', 'button', 'payment-pending', 'fullscreen'], errors, screenshots: out }));
   } finally { await browser?.close(); if (server) await new Promise(resolve => server.close(resolve)); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

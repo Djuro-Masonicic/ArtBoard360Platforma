@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/ui-link";
 import type { CSSProperties } from "react";
 import { useEffect, useRef } from "react";
 

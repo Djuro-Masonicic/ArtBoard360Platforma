@@ -7,6 +7,7 @@ import type { PortfolioProject } from "@/types/api";
 import { createPortfolioShareLink, revokePortfolioShareLink, getPortfolioVersions, getPortfolioLivePreviewUrl } from "@/services/portfolio-projects";
 import styles from "./portfolio-export-workspace.module.css";
 import { PortfolioExportPdfPages } from "./portfolio-export-pdf-pages";
+import { UiLoader } from "./ui-loader";
 import { PortfolioGuestCheckout } from "./portfolio-guest-checkout";
 import type { GuestPortfolioMemoryAdapter } from "@/lib/guest-portfolio-memory";
 import { editorRequest } from "@/lib/portfolio-profile-memory";
@@ -147,7 +148,7 @@ export function PortfolioExportWorkspace({ project, collectionsMode, isMemoryGue
               <p>{version.template === "INSTITUTIONAL_MINIMAL" ? getMinimalDesignLabel(version.manifest ?? {}) : templateNames[version.template]} · {date(version.createdAt)}{version.documentScope ? ` · ${version.documentScope === "CV" ? "CV" : "Portfolio"}` : ""}{version.pageCount != null ? ` · ${version.pageCount} strana` : ""}{version.artworkCount != null ? ` · ${version.artworkCount} radova` : ""}</p>
               <button className={styles.outline} disabled={isMemoryGuest} onClick={() => window.open(version.pdfUrl, "_blank", "noopener,noreferrer")} type="button">Preuzmi ponovo · besplatno</button></div>
           </article>) : <p className={styles.help}>Još nema verzija. Prva će se pojaviti nakon generisanja PDF-a.</p>}
-          {versions.length < versionCount ? <button className={styles.outline} disabled={loadingHistory || isMemoryGuest} onClick={() => void loadHistory()} type="button">{loadingHistory ? "Učitavanje…" : "Prikaži starije verzije"}</button> : null}
+          {versions.length < versionCount ? <button className={styles.outline} disabled={loadingHistory || isMemoryGuest} onClick={() => void loadHistory()} type="button">{loadingHistory ? <UiLoader variant="inline" label="Učitavamo verzije…" /> : "Prikaži starije verzije"}</button> : null}
           {historyError ? <p role="alert" className={styles.error}>{historyError}</p> : null}
         </section>
 

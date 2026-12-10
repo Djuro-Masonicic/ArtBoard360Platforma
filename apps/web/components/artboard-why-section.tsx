@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui-link";
 import { ArrowRight, BriefcaseBusiness, PenLine, UserRound } from "lucide-react";
 
 import { siteRoutes } from "@/lib/site-routes";

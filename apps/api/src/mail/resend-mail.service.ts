@@ -2,6 +2,8 @@ import { Injectable, InternalServerErrorException } from "@nestjs/common";
 import { Resend } from "resend";
 
 import { env } from "../config/env";
+import { paymentReceiptCopy } from "./payment-receipt-copy";
+import type { PaymentReceipt } from "../modules/payments/payment-receipt";
 
 interface SubmissionMailData {
   submissionId: string;
@@ -62,6 +64,10 @@ interface OpportunityReviewMailData {
   reviewNotes?: string | null;
 }
 
+function paymentMailFrame(title: string, notice: string, details: string, content: string) {
+  return `<div style="background:#f7f7f9;padding:28px 16px;font-family:Arial,sans-serif;color:#111318"><div style="max-width:560px;margin:auto;background:#fff;border-radius:20px;padding:28px;line-height:1.6"><h1 style="font-size:24px;margin:0 0 18px">${escapeHtml(title)}</h1><p>${escapeHtml(notice)}</p>${details}${content}<p style="font-size:12px;color:#626878">Ova poruka je potvrda kupovine, nije fiskalni račun.</p><p style="font-size:13px">Podrška: info@artstudio360.me</p></div></div>`;
+}
+
 /**
  * We keep the existing service name so the rest of the application does not
  * need to change, but the transport is the Resend API.
@@ -71,12 +77,13 @@ export class ResendMailService {
   private readonly fallbackAdminEmail = "djuromasonicic12345@gmail.com";
   private readonly client = env.resendApiKey ? new Resend(env.resendApiKey) : null;
 
-  async sendSubscriptionBillingNotice(data: { email: string; invoiceId: string; amountCents: number; paid: boolean; suspended: boolean; attempts: number; nextRetryDate: string | null; idempotencyKey: string }) {
+  async sendSubscriptionBillingNotice(data: { email: string; invoiceId: string; amountCents: number; paid: boolean; suspended: boolean; attempts: number; nextRetryDate: string | null; idempotencyKey: string; receipt?: PaymentReceipt | null }) {
+    const receipt = paymentReceiptCopy(data.receipt, data.email);
     const url = new URL("/pretplata", env.siteBaseUrl).toString();
     const price = (data.amountCents / 100).toFixed(2) + " EUR";
     const message = data.paid ? `Premium uplata ${price} je potvrdjena.` : data.suspended ? "Premium je suspendovan. Mozes ga obnoviti novom uplatom." : `Premium uplata nije uspjela. Pokusaj ${data.attempts} od 3.${data.nextRetryDate ? ` Sljedeci pokusaj: ${data.nextRetryDate} u 18:30.` : " Potrebna je rucna provjera ili nova kartica."}`;
     return this.sendWithLogging({ mailType: "Premium billing notice", recipients: [data.email], subject: data.paid ? "ArtBoard - Premium uplata potvrdjena" : "ArtBoard - Premium naplata", sensitive: true,
-      text: `${message}\nRacun: ${data.invoiceId}\nPretplata: ${url}`, html: `<p>${escapeHtml(message)}</p><p>Racun: ${data.invoiceId}</p><p><a href="${escapeHtml(url)}">Upravljaj pretplatom</a></p>`, idempotencyKey: data.idempotencyKey });
+      text: `${message}\nReferenca: ${data.invoiceId}\nPremium članstvo · digitalna aktivacija nakon potvrde uplate\n${receipt.text}\nPretplata: ${url}`, html: paymentMailFrame("ArtBoard — Premium članstvo", message, receipt.html, `<p>Referenca računa: ${escapeHtml(data.invoiceId)}</p><p><a href="${escapeHtml(url)}">Upravljaj pretplatom</a></p>`), idempotencyKey: data.idempotencyKey });
   }
 
   private assertConfigured() {
@@ -105,12 +112,16 @@ export class ResendMailService {
   async sendGeneratorPurchaseConfirmation(data: {
     purchaseId: string; email: string; amountCents: number; currency: string;
     paidAt: Date; orderUrl: string; testPayment: boolean;
+    receipt?: PaymentReceipt | null;
   }) {
+    const receipt = paymentReceiptCopy(data.receipt, data.email);
     const amount = new Intl.NumberFormat("sr-Latn-ME", { style: "currency", currency: data.currency }).format(data.amountCents / 100);
     const date = new Intl.DateTimeFormat("sr-Latn-ME", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Podgorica" }).format(data.paidAt);
     const notice = data.testPayment ? "Ovo je potvrda testne uplate. Stvarni novac nije naplaćen." : "Plaćanje je uspješno potvrđeno.";
-    const text = `${notice}\n\nGenerator — dopuna 10 objava\nIznos: ${amount}\nNarudžbina: ${data.purchaseId}\nPotvrđeno: ${date}\n\nNa tvoj nalog dodato je 10 kupljenih kredita, bez roka isteka. Prvo se koristi uključena kvota, zatim kupljeni krediti.\nPregled kupovine (potrebna je prijava na tvoj nalog):\n${data.orderUrl}\n\nOva poruka je potvrda kupovine, nije fiskalni račun.\nPodrška: info@artstudio360.me`;
-    const html = `<div style="font-family:Arial,sans-serif;line-height:1.6;color:#111318;max-width:560px;margin:auto;padding:28px"><h1>ArtBoard — potvrda dopune</h1><p>${escapeHtml(notice)}</p><p><strong>Generator — 10 objava</strong> · ${escapeHtml(amount)}</p><p>Narudžbina: ${escapeHtml(data.purchaseId)}<br>Potvrđeno: ${escapeHtml(date)}</p><p>Na tvoj nalog dodato je 10 kupljenih kredita, bez roka isteka. Prvo se koristi uključena kvota, zatim kupljeni krediti.</p><p><a href="${escapeHtml(data.orderUrl)}">Pregled kupovine</a> — potrebna je prijava na tvoj nalog.</p><p>Ova poruka je potvrda kupovine, nije fiskalni račun.</p><p>Podrška: info@artstudio360.me</p></div>`;
+    const summary = data.receipt ? receipt.text : `Generator — dopuna 10 objava\nIznos: ${amount}\nNarudžbina: ${data.purchaseId}\nPotvrđeno: ${date}\n${receipt.text}`;
+    const text = `${notice}\n\n${summary}\n\nNa tvoj nalog dodato je 10 kupljenih kredita, bez roka isteka. Prvo se koristi uključena kvota, zatim kupljeni krediti.\nPregled kupovine (potrebna je prijava na tvoj nalog):\n${data.orderUrl}\n\nOva poruka je potvrda kupovine, nije fiskalni račun.\nPodrška: info@artstudio360.me`;
+    const details = (data.receipt ? "" : `<p><strong>Generator — 10 objava</strong> · ${escapeHtml(amount)}</p><p>Narudžbina: ${escapeHtml(data.purchaseId)}<br>Potvrđeno: ${escapeHtml(date)}</p>`) + receipt.html;
+    const html = paymentMailFrame("ArtBoard — potvrda dopune", notice, details, `<p>Na tvoj nalog dodato je 10 kupljenih kredita, bez roka isteka. Prvo se koristi uključena kvota, zatim kupljeni krediti.</p><p><a href="${escapeHtml(data.orderUrl)}">Pregled kupovine</a> — potrebna je prijava na tvoj nalog.</p>`);
     const response = await this.sendWithLogging({ mailType: "generator purchase confirmation", recipients: [data.email],
       subject: `${data.testPayment ? "[TEST] " : ""}ArtBoard — potvrda dopune Generatora`, text, html,
       idempotencyKey: `generator-purchase-confirmation/${data.purchaseId}`, sensitive: true });
@@ -121,13 +132,17 @@ export class ResendMailService {
     purchaseId: string; email: string; product: "PORTFOLIO" | "CV";
     amountCents: number; currency: string; paidAt: Date; expiresAt: Date;
     orderUrl: string; testPayment: boolean;
+    receipt?: PaymentReceipt | null;
   }) {
+    const receipt = paymentReceiptCopy(data.receipt, data.email);
     const product = data.product === "CV" ? "CV PDF" : "Portfolio PDF";
     const amount = new Intl.NumberFormat("sr-Latn-ME", { style: "currency", currency: data.currency }).format(data.amountCents / 100);
     const date = (value: Date) => new Intl.DateTimeFormat("sr-Latn-ME", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Podgorica" }).format(value);
     const test = data.testPayment ? "Ovo je potvrda testne uplate. Stvarni novac nije naplaćen." : "Plaćanje je uspješno potvrđeno.";
-    const text = `${test}\n\nProizvod: ${product}\nIznos: ${amount}\nNarudžbina: ${data.purchaseId}\nPotvrđeno: ${date(data.paidAt)}\n\nOtvori narudžbinu i preuzimanje PDF-a:\n${data.orderUrl}\n\nLink važi do ${date(data.expiresAt)} i omogućava najviše pet preuzimanja. Ne dijeli ga sa drugima. Nalog nije potreban.\n\nOva poruka je potvrda kupovine, nije fiskalni račun.\nPodrška: info@artstudio360.me`;
-    const html = `<div style="background:#f7f7f9;padding:28px 16px;font-family:Arial,sans-serif;color:#111318"><div style="max-width:560px;margin:auto;background:#fff;border-radius:20px;padding:28px"><h1 style="font-size:24px;margin:0 0 18px">ArtBoard — potvrda kupovine</h1><p>${escapeHtml(test)}</p><p><strong>${escapeHtml(product)}</strong> · ${escapeHtml(amount)}</p><p style="font-size:13px;line-height:1.6">Narudžbina: ${escapeHtml(data.purchaseId)}<br>Potvrđeno: ${escapeHtml(date(data.paidAt))}</p><p style="margin:26px 0"><a href="${escapeHtml(data.orderUrl)}" style="display:inline-block;background:#111318;color:#fff;border-radius:24px;padding:14px 22px;text-decoration:none;font-weight:bold">Otvori narudžbinu</a></p><p style="font-size:13px;line-height:1.6">Nalog nije potreban. Link važi do ${escapeHtml(date(data.expiresAt))} i omogućava najviše pet preuzimanja. Ne dijeli ga sa drugima.</p><p style="font-size:12px;color:#626878">Ova poruka je potvrda kupovine, nije fiskalni račun.</p><p style="font-size:13px">Podrška: info@artstudio360.me</p></div></div>`;
+    const summary = data.receipt ? receipt.text : `Proizvod: ${product}\nIznos: ${amount}\nNarudžbina: ${data.purchaseId}\nPotvrđeno: ${date(data.paidAt)}\n${receipt.text}`;
+    const text = `${test}\n\n${summary}\n\nOtvori narudžbinu i preuzimanje PDF-a:\n${data.orderUrl}\n\nLink važi do ${date(data.expiresAt)} i omogućava najviše pet preuzimanja. Ne dijeli ga sa drugima. Nalog nije potreban.\n\nOva poruka je potvrda kupovine, nije fiskalni račun.\nPodrška: info@artstudio360.me`;
+    const details = (data.receipt ? "" : `<p><strong>${escapeHtml(product)}</strong> · ${escapeHtml(amount)}</p><p style="font-size:13px;line-height:1.6">Narudžbina: ${escapeHtml(data.purchaseId)}<br>Potvrđeno: ${escapeHtml(date(data.paidAt))}</p>`) + receipt.html;
+    const html = paymentMailFrame("ArtBoard — potvrda kupovine", test, details, `<p style="margin:26px 0"><a href="${escapeHtml(data.orderUrl)}" style="display:inline-block;background:#111318;color:#fff;border-radius:24px;padding:14px 22px;text-decoration:none;font-weight:bold">Otvori narudžbinu</a></p><p style="font-size:13px;line-height:1.6">Nalog nije potreban. Link važi do ${escapeHtml(date(data.expiresAt))} i omogućava najviše pet preuzimanja. Ne dijeli ga sa drugima.</p>`);
     const response = await this.sendWithLogging({ mailType: "portfolio purchase confirmation", recipients: [data.email],
       subject: `${data.testPayment ? "[TEST] " : ""}ArtBoard — potvrda kupovine`, text, html,
       idempotencyKey: `portfolio-purchase-confirmation/${data.purchaseId}`, sensitive: true });

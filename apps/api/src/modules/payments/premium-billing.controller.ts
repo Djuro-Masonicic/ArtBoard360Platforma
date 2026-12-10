@@ -3,6 +3,7 @@ import { Equals, IsInt, IsOptional, IsString, IsUUID, Matches, MaxLength } from 
 import { ArtistAuthGuard, type ArtistRequest } from "../auth/artist-auth.guard";
 import { GuestProcessingGuard } from "../portfolio-projects/portfolio-commerce.controller";
 import { PremiumBillingService } from "./premium-billing.service";
+import merchant from "../../config/payment-merchant.json";
 
 class IntentDto {
   @IsInt() amountCents!: number;
@@ -11,6 +12,8 @@ class IntentDto {
 }
 class AmountDto { @IsInt() amountCents!: number; }
 class PayDto {
+  @Equals(true) consent!: boolean;
+  @Equals(merchant.paymentTermsVersion) termsVersion!: string;
   @IsString() @Matches(/^\S+$/) @MaxLength(4096) transactionToken!: string;
   @IsOptional() @IsString() @MaxLength(300) returnOrigin?: string;
 }

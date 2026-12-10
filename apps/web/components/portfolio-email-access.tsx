@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/ui-link";
 
 export function PortfolioEmailAccess({ id }: { id: string }) {
   const token = useRef<string | null>(null);

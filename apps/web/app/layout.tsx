@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
+import { Suspense } from "react";
 
 import { getAdminSessionUser } from "@/lib/admin-session";
 import { getArtistSessionUser } from "@/lib/artist-session";
 import { SiteChrome } from "@/components/site-chrome";
 import { SmoothScrollProvider } from "@/components/smooth-scroll-provider";
 import { UiFeedbackProvider } from "@/components/ui-feedback-provider";
+import { UiLoadingOverlay } from "@/components/ui-loading-overlay";
 import { getArtistBySlug } from "@/services/artists";
 
 import "lenis/dist/lenis.css";
@@ -61,11 +63,24 @@ export const metadata: Metadata = {
   },
 };
 
-/**
- * The layout deliberately stays simple.
- * This is developer scaffolding that can be redesigned later without changing the data flow.
- */
-export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+/** Stream the shell and loader before remote session/profile requests finish. */
+export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  return (
+    <html lang="sr">
+      <body className={`${alcyone.className} ${alcyone.variable} ${alcyonePriority.variable}`}>
+        <UiFeedbackProvider>
+          <SmoothScrollProvider>
+            <Suspense fallback={<UiLoadingOverlay active label="Pripremamo stranicu" detail="Učitavamo sadržaj i tvoj nalog." />}>
+              <SessionSiteChrome>{children}</SessionSiteChrome>
+            </Suspense>
+          </SmoothScrollProvider>
+        </UiFeedbackProvider>
+      </body>
+    </html>
+  );
+}
+
+async function SessionSiteChrome({ children }: Readonly<{ children: React.ReactNode }>) {
   const [adminSession, artistSession] = await Promise.all([
     getAdminSessionUser(),
     getArtistSessionUser(),
@@ -103,15 +118,5 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
         }
       : null;
 
-  return (
-    <html lang="sr">
-      <body className={`${alcyone.className} ${alcyone.variable} ${alcyonePriority.variable}`}>
-        <UiFeedbackProvider>
-          <SmoothScrollProvider>
-            <SiteChrome session={headerSession}>{children}</SiteChrome>
-          </SmoothScrollProvider>
-        </UiFeedbackProvider>
-      </body>
-    </html>
-  );
+  return <SiteChrome session={headerSession}>{children}</SiteChrome>;
 }

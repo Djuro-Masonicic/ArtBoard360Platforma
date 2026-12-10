@@ -1,0 +1,43 @@
+{
+  "downloadedOn": "2026-12-10",
+  "usage": "Original artwork for payment acceptance and security program identification. Trademarks belong to their respective owners. Files are unmodified.",
+  "bankInstructions": "https://help.allsecure.xyz/api/v1/attachments/408135",
+  "vendorArtwork": "https://help.allsecure.xyz/sr-latn-rs/3-uskladivanje/58-korisna-grafika-za-vasu-internet-prodavnicu",
+  "files": [
+    {
+      "file": "mastercard.svg",
+      "source": "https://raw.githubusercontent.com/allsecure-pay/exchange-woocommerce/master/allsecureexchange/assets/images/mastercard.svg",
+      "sha256": "a63774cf871bff88d3c4d8f17d99dee49dc55dff73412f02eece0e29fba2a3a9"
+    },
+    {
+      "file": "maestro.svg",
+      "source": "https://raw.githubusercontent.com/allsecure-pay/exchange-woocommerce/master/allsecureexchange/assets/images/maestro.svg",
+      "sha256": "1e939ec2e03e5225693dafc5ce43810e8cf853d96bf38ae27f79819b008b282b"
+    },
+    {
+      "file": "visa.svg",
+      "source": "https://raw.githubusercontent.com/allsecure-pay/exchange-woocommerce/master/allsecureexchange/assets/images/visa.svg",
+      "sha256": "4b654cf4c273622afbb40ccf1a7ad1d75fd687f9fa5cfe23cfff45c0502e8108"
+    },
+    {
+      "file": "visa-secure.svg",
+      "source": "https://raw.githubusercontent.com/allsecure-pay/exchange-prestashop/master/allsecureexchange/views/img/creditcard/visa_secure.svg",
+      "sha256": "b36a649a7bb3937316f54fb8079b55e402d0dfa0f046b0446c3a7f5e274027b1"
+    },
+    {
+      "file": "mastercard-id-check.svg",
+      "source": "https://raw.githubusercontent.com/allsecure-pay/exchange-prestashop/master/allsecureexchange/views/img/creditcard/mc_idcheck.svg",
+      "sha256": "8344c233e38e27b209f44ea47b1aa52d4973e41e8088d56b154acdf3ec1644bd"
+    },
+    {
+      "file": "allsecure.svg",
+      "source": "https://raw.githubusercontent.com/allsecure-pay/exchange-prestashop/master/allsecureexchange/views/img/allsecure.svg",
+      "sha256": "622c162a1d232d1405167276adaef863183e9ae0b2c11c0438b63a633a94f7a7"
+    },
+    {
+      "file": "hipotekarna-banka.png",
+      "source": "https://hipotekarnabanka.com/wp-content/uploads/2023/07/hb_logo.png",
+      "sha256": "109970ec44e333d56a1e9c68d1587f9db1e0748d9474681cfa7ad024e23a6491"
+    }
+  ]
+}

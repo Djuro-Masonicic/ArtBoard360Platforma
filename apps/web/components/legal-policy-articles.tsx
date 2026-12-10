@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { CookiePreferences } from "./cookie-preferences";
 import styles from "./legal-policy-document.module.css";
 
-// Supplied policy version 2026-10-10. Text is intentionally kept verbatim.
+// Original articles retain their wording; payment disclosures were added 2026-12-09.
 function LegalArticle({ id, number, title, delay, children }: { id: string; number: string; title: string; delay: number; children: ReactNode }) {
   return <section className={styles.article} id={id} aria-labelledby={id + "-title"}>
     <h2 id={id + "-title"}><span className={styles.number} aria-hidden="true" style={{ animationDelay: delay + "s" }}>{number}</span>{title}</h2>
@@ -20,7 +20,7 @@ export function TermsArticles() {
       <Summary><strong>Ukratko:</strong> pravila važe za svakoga ko koristi ArtBoard.</Summary>
       <p>ArtBoard je digitalna platforma za predstavljanje umjetnika, izradu portfolija i promotivnih materijala i oglašavanje prilika u kulturi. Platformom upravlja „ART STUDIO 360“ D.O.O. Podgorica, PIB 03792994, Dalmatinska 152, Podgorica (u daljem tekstu: ArtBoard, mi).</p>
       <p>Izrazi koji se u ovim pravilima koriste u muškom gramatičkom rodu (npr. umjetnik, korisnik, kupac) odnose se jednako na sve osobe, bez obzira na rod. U tekstovima koji se prave automatski (profil, PDF portfolio, Instagram objave, QR vizit karta) koristimo oblik koji umjetnik izabere u profilu: umjetnica, umjetnik ili neutralnu formulaciju.</p>
-      <p>Uz ove <em>Uslove korišćenja</em> važi i <em>Politika privatnosti</em> (Dio II). Pravila se prihvataju ovako:</p>
+      <p>Uz ove <em>Uslove korišćenja</em> važi i <em>Politika privatnosti</em> (Dio III). Pravila se prihvataju ovako:</p>
       <ul>
         <li>umjetnik: jednom, u posljednjem koraku prijave, prije objave profila;</li>
         <li>kupac bez naloga: pri plaćanju, čekiranjem polja „Prihvatam Uslove korišćenja i Politiku privatnosti”;</li>
@@ -125,9 +125,32 @@ export function TermsArticles() {
   </>;
 }
 
+export function PurchaseArticles() {
+  return <>
+    <LegalArticle id="kupovina" number="13" title="Naručivanje i digitalna isporuka" delay={-3}>
+        <p>Izaberi uslugu na stranici Paketi ili u odgovarajućem editoru. Na stranici Plaćanje provjeri uslugu, broj narudžbine, konačni iznos u EUR i e-mail za potvrdu. Prije unosa kartice prihvati uslove kupovine. Za Premium posebno potvrđuješ iznos mjesečne automatske obnove. Sadržaj narudžbine se zaključava prije slanja platnom sistemu.</p>
+        <p>Usluge su digitalne: nema fizičke dostave, poštarine ni carinskih troškova. Nakon provjerene serverske potvrde uspješne uplate otključava se kupljeno pravo: PDF izvoz, dopuna od 10 objava ili Premium članstvo. Generisanje fajla može potrajati; samo pokretanje plaćanja ili povratak sa bankarske stranice nije potvrda naplate.</p>
+        <p>Potvrdu kupovine šaljemo na e-mail. Kupljeni Guest PDF preuzimaš putem privatnog linka, koji važi sedam dana i najviše pet preuzimanja. Link ne omogućava uređivanje. Dopuna Generatora i prava Premium naloga dostupni su u prijavljenom nalogu. Za štampu QR kartice ili PDF-a potrebna je zasebna usluga štampe, koju ne prodajemo u ovoj kupovini.</p>
+        <p>Ako je uplata potvrđena, a isporuka nije dostupna, sačuvaj broj narudžbine i obrati se podršci. Ne ponavljaj uplatu za istu narudžbinu dok se njen status ne provjeri. Isporučeni fajl možeš ponovo preuzeti u okviru prikazanih prava, bez nove kupovine.</p>
+    </LegalArticle>
+    <LegalArticle id="reklamacije" number="14" title="Reklamacije, otkazivanje i povraćaj sredstava" delay={-9}>
+        <p>Reklamaciju kupovine pošalji na <a href="mailto:info@artstudio360.me">info@artstudio360.me</a>. Navedi broj narudžbine, kontakt e-mail, datum i iznos uplate i opis problema. Ne šalji puni broj kartice, CVV/CVC, lozinku ni kod za potvrdu banke. Reklamacija može obuhvatiti neisporučenu uslugu, tehnički neispravan fajl ili duplu naplatu.</p>
+        <p>Provjeravamo evidenciju uplate i isporuke i kontaktiramo te radi rješavanja problema i, kada je osnovano, povraćaja sredstava. Odobreni djelimični ili potpuni povraćaj vrši se na istu karticu kojom je kupovina plaćena, preko banke i platnog sistema. Vrijeme knjiženja zavisi i od banke izdavaoca.</p>
+        <p>Premium automatsku obnovu možeš otkazati u nalogu, na stranici Pretplata. Time se zaustavljaju buduće obnove; već plaćeni period ostaje dostupan do isteka. Otkazivanje obnove nije automatski zahtjev za povraćaj već izvršene uplate. Zakonska prava potrošača, uključujući pravo na odustanak kada je primjenljivo, nijesu isključena ovim pravilima.</p>
+    </LegalArticle>
+    <LegalArticle id="sigurnost-placanja" number="15" title="Način i sigurnost plaćanja" delay={-15}>
+        <p>Plaćanje karticom obrađuje AllSecure Payment Gateway u saradnji sa Hipotekarnom bankom. Puni broj kartice i CVV/CVC unose se u AllSecure zaštićena polja i ne prolaze kroz ArtBoard server. Komunikacija sa platnim sistemom koristi HTTPS/TLS. Banka izdavalac može tražiti dodatnu 3D Secure autentifikaciju.</p>
+        <p>Za odobrenu automatsku obnovu Premium članstva čuvamo referencu registrovane transakcije kod pružaoca platnih usluga, bez punog broja kartice i CVV/CVC-a. Referenca služi samo za naplatu na koju si pristao/la. Iznos, mjesečni period i uslovi otkazivanja prikazuju se prije potvrde. Neuspjeh naplate ne pretvaramo u potvrđenu uplatu.</p>
+        <p>Radi potvrde kupovine i rješavanja reklamacija obrađujemo e-mail, podatke narudžbine, status, iznos, valutu i vrijeme transakcije te, kada ih platni sistem vrati, brend kartice, posljednje četiri cifre i autorizacioni kod. Pristup evidenciji ograničen je ovlašćenim osobama. Ne prikupljamo kartične podatke za marketing.</p>
+        <h3>Izjava o konverziji</h3>
+        <p>Sva plaćanja se obavljaju u eurima (EUR). Ako kartica nije vezana za EUR, iznos se može preračunati u valutu kartice prema kursu Visa/Mastercard i uslovima banke izdavaoca. Konačan iznos zaduženja u toj valuti može se razlikovati od informativnog preračuna.</p>
+    </LegalArticle>
+  </>;
+}
+
 export function PrivacyArticles() {
   return <>
-    <LegalArticle id="privatnost" number="13" title="Kako obrađujemo lične podatke" delay={-14}>
+    <LegalArticle id="privatnost" number="16" title="Kako obrađujemo lične podatke" delay={-14}>
       <Summary><strong>Ukratko:</strong> prikupljamo samo ono što je potrebno za rad platforme i ne prodajemo tvoje podatke.</Summary>
       <p>Rukovalac ličnim podacima je „ART STUDIO 360“ D.O.O. Podgorica. Podatke obrađujemo u skladu sa Zakonom o zaštiti podataka o ličnosti Crne Gore i, gdje je primjenljivo, Opštom uredbom EU o zaštiti podataka (GDPR).</p>
       <div className={styles.infoGrid}>
@@ -139,7 +162,7 @@ export function PrivacyArticles() {
       <p>Javni profil (ime, biografija, discipline, radovi i linkovi) vidljiv je svima, jer je predstavljanje umjetnika svrha platforme. Lične podatke ne prodajemo i ne koristimo za oglašavanje trećih lica.</p>
       <p>Imaš pravo na pristup, ispravku, brisanje i prenos podataka, na ograničenje obrade, prigovor i povlačenje saglasnosti. Zahtjev šalješ na <a className={styles.emailLink} href="mailto:info@artstudio360.me">info@artstudio360.me</a>, a odgovor dobijaš u roku od 30 dana. Pritužbu možeš podnijeti Agenciji za zaštitu ličnih podataka i slobodan pristup informacijama.</p>
     </LegalArticle>
-    <LegalArticle id="kolacici" number="14" title="Kolačići" delay={-5}>
+    <LegalArticle id="kolacici" number="17" title="Kolačići" delay={-5}>
       <p>Kolačići su male datoteke koje sajt čuva u tvom pregledaču. ArtBoard koristi:</p>
       <ul>
         <li>neophodne kolačiće, za prijavu, sigurnost i pamćenje podešavanja (na primjer potvrde uzrasta 18+ i izbora u vezi s kolačićima); bez njih platforma ne radi, pa za njih nije potrebna saglasnost;</li>

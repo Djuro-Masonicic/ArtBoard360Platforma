@@ -15,6 +15,13 @@ const smoothScrollOptions: LenisOptions = {
   syncTouch: false,
 };
 
+// Let the legal contents scroll natively, then hand wheel input back to the
+// page when it reaches either end. Keep other routes' scrolling unchanged.
+const legalScrollOptions: LenisOptions = {
+  ...smoothScrollOptions,
+  allowNestedScroll: true,
+};
+
 const smoothScrollRoutes = new Set([
   "/",
   "/artboard",
@@ -38,7 +45,7 @@ export function SmoothScrollProvider({ children }: { children: React.ReactNode }
   }
 
   return (
-    <ReactLenis options={smoothScrollOptions} root>
+    <ReactLenis options={pathname === "/uslovi-koriscenja" ? legalScrollOptions : smoothScrollOptions} root>
       {children}
     </ReactLenis>
   );

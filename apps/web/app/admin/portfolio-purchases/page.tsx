@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui-link";
 import { redirect } from "next/navigation";
 import { getAdminSessionToken } from "@/lib/admin-session";
 import { apiFetch } from "@/services/api";

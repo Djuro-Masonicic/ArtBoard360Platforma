@@ -1,7 +1,7 @@
 "use client";
 import { UiLoadingOverlay } from "./ui-loading-overlay";
 
-import Link from "next/link";
+import Link from "@/components/ui-link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 

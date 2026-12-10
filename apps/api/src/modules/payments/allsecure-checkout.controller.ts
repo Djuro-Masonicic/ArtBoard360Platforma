@@ -11,13 +11,20 @@ import {
   Req,
   UseGuards,
 } from "@nestjs/common";
-import { IsOptional, IsString, Matches, MaxLength } from "class-validator";
+import { Equals, IsOptional, IsString, Matches, MaxLength } from "class-validator";
+import merchant from "../../config/payment-merchant.json";
 
 import { GuestProcessingGuard } from "../portfolio-projects/portfolio-commerce.controller";
 import { AllSecureCheckoutService } from "./allsecure-checkout.service";
 import { ArtistAuthGuard, type ArtistRequest } from "../auth/artist-auth.guard";
 
 class AllSecureCheckoutDto {
+  @Equals(true)
+  consent!: boolean;
+
+  @Equals(merchant.paymentTermsVersion)
+  termsVersion!: string;
+
   @IsString()
   @Matches(/^\S+$/)
   @MaxLength(4096)

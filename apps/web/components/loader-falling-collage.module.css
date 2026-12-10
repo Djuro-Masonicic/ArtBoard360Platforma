@@ -1,0 +1,31 @@
+.scene { position:absolute;inset:0;overflow:hidden;isolation:isolate;display:grid;place-items:center;--collage-bg:#f7f7fa;color:#111318; }
+.pieces { position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:-1; }
+.piece { position:absolute;left:var(--x);top:0;width:clamp(65px,calc(var(--size) * .85),230px);aspect-ratio:220/240;animation:paperFall var(--duration) linear var(--delay) infinite; }
+.piece svg { width:100%;height:100%;display:block;overflow:visible; }
+/* The fall is the only motion: silhouettes travel as complete paper cutouts. */
+.piece svg * { animation:none!important; }
+.center { position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px;width:min(500px,calc(100% - 48px));min-height:310px;padding:38px 36px 42px;background:#f7f7fa;border-radius:28px;text-align:center;box-shadow:0 8px 32px #15182608; }
+.eyebrow { font-size:10px;font-weight:500;letter-spacing:1px;color:#797e8f; }
+.center strong { max-width:360px;font-size:clamp(22px,2.3vw,30px);font-weight:700;line-height:1.2;letter-spacing:-.5px; }
+.detail { max-width:310px;font-size:14px;font-weight:400;color:#666b7b;line-height:1.6; }
+:global([data-theme="dark"]) .center { background:#10111a;color:#f4f4f8;box-shadow:0 8px 32px #00000010; }
+:global([data-theme="dark"]) .scene { --collage-bg:#10111a; }
+:global([data-theme="dark"]) .detail,:global([data-theme="dark"]) .eyebrow { color:#a1a5b6; }
+@keyframes paperFall {
+  0% { transform:translate3d(-20px,-290px,0) rotate(var(--angle));opacity:0; }
+  7% { opacity:.92; }
+  35% { transform:translate3d(var(--drift),calc(35dvh - 100px),0) rotate(calc(var(--angle) + 12deg)); }
+  67% { transform:translate3d(calc(var(--drift) * -.45),67dvh,0) rotate(calc(var(--angle) - 9deg));opacity:.92; }
+  93% { opacity:.92; }
+  100% { transform:translate3d(var(--drift),calc(100dvh + 270px),0) rotate(calc(var(--angle) + 18deg));opacity:0; }
+}
+@media(max-width:600px) {
+  .piece { width:calc(var(--size) * .49);left:calc(var(--x) * .94 - 10px); }
+  .piece:nth-child(3n) { display:none; }
+  .center { width:calc(100% - 52px);min-height:280px;padding:32px 24px;border-radius:24px;gap:22px; }
+  .center strong { font-size:23px; }
+  .detail { font-size:13px; }
+  .eyebrow { font-size:8px; }
+}
+@media(max-height:500px) and (min-width:601px) { .center { min-height:0;padding:24px;gap:14px; }.center strong { font-size:22px; } }
+@media(prefers-reduced-motion:reduce) { .piece { animation:none;transform:translate3d(0,var(--rest-y),0) rotate(var(--angle));opacity:.8; } }

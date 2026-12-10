@@ -1,7 +1,7 @@
 "use client";
 
 import { X } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/ui-link";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 
 import styles from "./nsfw-profile-gate.module.css";

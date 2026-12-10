@@ -1,0 +1,32 @@
+.scene { position:absolute;inset:0;overflow:hidden;isolation:isolate;display:grid;place-items:center;color:#111318;--mosaic-image:var(--art-desktop);--mosaic-seam:#e3e6ee; }
+.mural { position:absolute;inset:clamp(12px,1.5vw,24px);z-index:-1;pointer-events:none; }
+.mural::before { content:"";position:absolute;inset:0;border-radius:12px;background-image:var(--mosaic-image);background-size:100% 100%;opacity:0;animation:foundationFade 1s linear 1.8s both; }
+.tiles { position:absolute;inset:0; }
+.definitions { position:absolute;pointer-events:none; }
+.tile { position:absolute;background:var(--mosaic-seam);transform-origin:50% 25%;animation:mosaicDrop 7s cubic-bezier(.46,0,.68,.55) var(--drop-delay) both; }
+.tile[data-mosaic-still] { animation:none;background:transparent; }
+.tile>span { position:absolute;inset:0;clip-path:var(--clip);background-repeat:no-repeat;background-image:var(--mosaic-image); }
+.mobile { display:none; }
+.center { position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;width:min(330px,32%);text-align:center;background:transparent;border:0;border-radius:0;box-shadow:none; }
+.center strong { font-size:clamp(20px,1.7vw,26px);font-weight:700;line-height:1.25;letter-spacing:-.4px; }
+.eyebrow { color:#7c8293;font-size:9px;font-weight:500;letter-spacing:1px; }
+.detail { color:#747a8b;font-size:13px;font-weight:400;line-height:1.65;max-width:275px; }
+@keyframes foundationFade { from { opacity:1; } to { opacity:0; } }
+:global([data-theme="dark"]) .scene { --mosaic-image:var(--art-desktop-dark);--mosaic-seam:#303545;color:#f4f4f8; }
+:global([data-theme="dark"]) .detail,:global([data-theme="dark"]) .eyebrow { color:#9fa6b7; }
+@keyframes mosaicDrop {
+  0% { transform:translate3d(0,0,0) rotate(0);opacity:1; }
+  12% { transform:translate3d(0,-2px,0) rotate(.4deg);opacity:1; }
+  28% { opacity:1; }
+  78% { opacity:.5; }
+  100% { transform:translate3d(var(--drift),105dvh,0) rotate(var(--turn));opacity:0; }
+}
+@media(max-width:600px) {
+  .scene { --mosaic-image:var(--art-mobile); }
+  :global([data-theme="dark"]) .scene { --mosaic-image:var(--art-mobile-dark); }
+  .desktop { display:none; }.mobile { display:block; }.mural { inset:14px; }
+  .center { width:min(255px,73%);gap:14px; }
+  .center strong { font-size:21px; }.detail { font-size:12px; }.eyebrow { font-size:8px; }
+}
+@media(max-height:500px) and (min-width:601px) { .center { gap:10px; }.center strong { font-size:19px; }.detail { font-size:11px; } }
+@media(prefers-reduced-motion:reduce) { .tile,.mural::before { animation:none; }.tile:not([data-mosaic-still]):nth-child(5n) { opacity:0; } }

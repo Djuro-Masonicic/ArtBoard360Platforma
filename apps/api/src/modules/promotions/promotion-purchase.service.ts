@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { oneTimePaymentsEnabled } from '../../config/payment-availability';
+import { readPaymentReceipt } from '../payments/payment-receipt';
 export async function creditPromotionPurchase(tx:Prisma.TransactionClient,id:string){
   const p=await tx.portfolioPurchase.findUnique({where:{id},include:{paymentEvents:{where:{status:'VERIFIED',verifiedAt:{not:null}}}}});
   if(!p||p.product!=='GENERATOR_PACK'||p.status!=='PAID'||!p.paidAt||!p.artistAccountId||p.currency!=='EUR'||p.amountCents!==490||(p.snapshot as any).credits!==10||!p.providerPaymentRef||!p.paymentEvents.some(e=>e.provider===p.provider))throw new ForbiddenException('Potvrđena uplata nije dostupna.');
@@ -15,7 +16,7 @@ export class PromotionPurchaseService {
   async status(owner:string,id:string) {
     const p=await this.prisma.portfolioPurchase.findFirst({where:{id,artistAccountId:owner,product:'GENERATOR_PACK',artistAccount:{isActive:true}}});
     if(!p)throw new NotFoundException('Narudžbina nije pronađena.');
-    return {id:p.id,status:p.status,amountCents:p.amountCents,currency:p.currency,product:p.product,allsecureStarted:p.provider==='allsecure'};
+    return {id:p.id,status:p.status,amountCents:p.amountCents,currency:p.currency,product:p.product,allsecureStarted:p.provider==='allsecure',receipt:await readPaymentReceipt(this.prisma,{purchaseId:id})};
   }
   async intent(owner:string,operationKey:string){
     return this.prisma.$transaction(async tx=>{

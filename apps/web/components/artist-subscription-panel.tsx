@@ -1,11 +1,12 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/ui-link";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { subscriptionDate as date, subscriptionMoney as money, type SubscriptionOverview } from "@/lib/subscription-overview";
 import { updateSubscriptionRenewal } from "@/services/artist-subscriptions";
 import styles from "./artist-subscription-panel.module.css";
+import { UiLoader } from "./ui-loader";
 
 const freeFeatures = ["Besplatna prijava i profil", "Uređivanje profila jednom mjesečno", "1 besplatna Instagram objava (10 dodatnih za 4,90 €)", "1 besplatan Portfolio Builder export", "1 besplatna QR vizit karta", "Prisustvo u pretraživaču umjetnika", "Pregled oglasne table"];
 const premiumFeatures = ["Neograničeno uređivanje profila i radova", "Automatsko povezivanje profila i portfolija", "10 Instagram objava mjesečno (10 dodatnih za 4,90 €)", "5 Portfolio Builder exporta mjesečno (dodatni 4,90 €)", "Neograničen export QR vizit kartica", "Pristup ArtBoard Edu sadržajima", "Mogućnost kreiranja i prodaje Edu sadržaja"];
@@ -120,7 +121,7 @@ export function ArtistSubscriptionPanel({ initialOverview }: { initialOverview: 
         <div className={styles.actionStack}>
           {b.unresolvedAttemptId ? <Link className={styles.primary} href={`/pretplata/placanje?proizvod=premium&narudzbina=${b.unresolvedAttemptId}`}>Provjeri naplatu u toku</Link>
             : failed ? <Link className={styles.primary} href="/pretplata/placanje?proizvod=premium">Obnovi Premium novom uplatom</Link>
-            : canceled ? <button className={styles.primary} disabled={pending || !caps.canReactivate} onClick={() => void mutate("reactivate")}>{pending ? "Obrada…" : "Obnovi članstvo"}</button>
+            : canceled ? <button className={styles.primary} disabled={pending || !caps.canReactivate} onClick={() => void mutate("reactivate")}>{pending ? <UiLoader variant="inline" label="Obrađujemo…" /> : "Obnovi članstvo"}</button>
             : premium ? <button className={styles.primary} disabled={!caps.canChangeAmount || pending} onClick={() => setEditingAmount(v => !v)}>Promijeni iznos</button>
             : <Link className={styles.gradientAction} href="/placanje?proizvod=premium">{expired ? "Obnovi Premium" : "Aktiviraj Premium"}</Link>}
           {editingAmount && <div className={styles.actionStack}><label>Mjesečni iznos od narednog perioda<select aria-label="Novi mjesečni iznos" value={newAmount} onChange={e => setNewAmount(Number(e.target.value))}>{[890, ...Array.from({ length: 21 }, (_, i) => (i + 10) * 100)].map(c => <option key={c} value={c}>{money(c)}</option>)}</select></label><button className={styles.outline} disabled={pending} onClick={() => void saveAmount()}>Sačuvaj iznos</button></div>}
@@ -131,7 +132,7 @@ export function ArtistSubscriptionPanel({ initialOverview }: { initialOverview: 
           {confirming ? <section className={styles.confirmation} aria-labelledby="cancel-confirmation-title">
             <h3 ref={confirmationTitle} tabIndex={-1} id="cancel-confirmation-title">Otkazati Premium članstvo?</h3>
             <p>{b.accessUntil ? `Premium ostaje aktivan do ${date(b.accessUntil)}. Nakon toga nalog prelazi na Free.` : "Buduća automatska naplata biće isključena."} Preuzete objave, PDF-ovi i kartice ostaju dostupni. {b.unresolvedAttemptId ? "Već poslata naplata može završiti; njena potvrda neće ponovo uključiti obnovu." : ""}</p>
-            <div><button className={styles.confirmButton} disabled={pending} onClick={() => void mutate("cancel")}>{pending ? "Obrađujemo…" : "Potvrdi otkazivanje"}</button><button className={styles.dismiss} disabled={pending} onClick={() => { setConfirming(false); setError(""); requestAnimationFrame(() => cancelButton.current?.focus()); }}>Odustani</button></div>
+            <div><button className={styles.confirmButton} disabled={pending} onClick={() => void mutate("cancel")}>{pending ? <UiLoader variant="inline" label="Obrađujemo…" /> : "Potvrdi otkazivanje"}</button><button className={styles.dismiss} disabled={pending} onClick={() => { setConfirming(false); setError(""); requestAnimationFrame(() => cancelButton.current?.focus()); }}>Odustani</button></div>
           </section> : null}
         </div>
         {error ? <p role="alert" className={styles.error}>{error}</p> : null}

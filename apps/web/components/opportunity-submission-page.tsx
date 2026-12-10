@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/ui-link";
 import { ArrowLeft, ArrowRight, Check, Upload } from "lucide-react";
 import { FormEvent, useEffect, useRef, useState } from "react";
 

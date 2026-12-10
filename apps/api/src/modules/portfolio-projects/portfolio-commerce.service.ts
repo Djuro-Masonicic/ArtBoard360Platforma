@@ -11,6 +11,7 @@ import { subscriptionQuotaWindow } from "../artist-subscriptions/subscription-ac
 import { mockPaymentsEnabled } from '../../config/mock-payments';
 import { oneTimePaymentsEnabled } from '../../config/payment-availability';
 import { PortfolioPurchaseMailService } from "./portfolio-purchase-mail.service";
+import { readPaymentReceipt } from "../payments/payment-receipt";
 
 export const contentHash = (value: unknown) => {
   // Rendering timestamps are frozen in the manifest but aren't editable content.
@@ -153,7 +154,10 @@ export class PortfolioCommerceService implements OnModuleInit, OnModuleDestroy {
     if (paid && grant.purchase.status !== "PAID") throw new ForbiddenException("Plaćanje nije potvrđeno.");
     return grant;
   }
-  async status(id: string, token: string) { return this.purchaseStatus((await this.grant(this.prisma, id, token)).purchase); }
+  async status(id: string, token: string) {
+    const purchase = (await this.grant(this.prisma, id, token)).purchase;
+    return { ...this.purchaseStatus(purchase), receipt: await readPaymentReceipt(this.prisma, { purchaseId: id }) };
+  }
   // Recheck the capability under the purchase lock before reserving a debit.
   async authorizeCheckout(id: string, token: string, reader: Prisma.TransactionClient) {
     return (await this.grant(reader, id, token)).purchase;
@@ -161,7 +165,7 @@ export class PortfolioCommerceService implements OnModuleInit, OnModuleDestroy {
   async checkoutSnapshot(id: string, token: string) {
     const p = (await this.grant(this.prisma, id, token)).purchase;
     const account = p.artistAccountId ? await this.prisma.artistAccount.findUnique({ where: { id: p.artistAccountId }, select: { id: true, name: true, email: true } }) : null;
-    return { purchase: this.purchaseStatus(p), snapshot: p.snapshot as any, account, portfolioId: p.portfolioId };
+    return { purchase: { ...this.purchaseStatus(p), receipt: await readPaymentReceipt(this.prisma, { purchaseId: id }) }, snapshot: p.snapshot as any, account, portfolioId: p.portfolioId };
   }
   async download(id: string, token: string) {
     // Keep the grant locked across read/render so revocation and limits are

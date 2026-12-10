@@ -7,7 +7,7 @@ import {
   Search,
   UserRound,
 } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/ui-link";
 import { FormEvent, useMemo, useState } from "react";
 
 import { siteRoutes } from "@/lib/site-routes";

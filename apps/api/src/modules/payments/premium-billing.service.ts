@@ -11,6 +11,7 @@ import { gatewayErrorCodes } from "./allsecure-response";
 import { parseAllSecureWebhookPayload, type AllSecureWebhookPayload } from "./allsecure-webhook-payload";
 import { addDays, afterBillingTime, atBillingTime, dateLabel, localDate, nextMonth, RECURRING_CONSENT_VERSION } from "./billing-calendar";
 import { ResendMailService } from "../../mail/resend-mail.service";
+import { buildPaymentReceipt, readPaymentReceipt, storePaymentReceipt } from "./payment-receipt";
 
 const uncertain = ["SUBMITTED", "PENDING", "UNKNOWN"];
 const active = ["CREATED", ...uncertain];
@@ -80,7 +81,7 @@ export class PremiumBillingService {
     const a = await this.prisma.subscriptionPaymentAttempt.findFirst({ where: { id, invoice: { subscription: { artistAccountId: owner, artistAccount: { isActive: true } } } } });
     if (!a) throw new NotFoundException("Plaćanje nije pronađeno.");
     if (reconcile && env.premiumRecurringEnabled && uncertain.includes(a.status)) await this.reconcile(id);
-    return this.publicAttempt(await this.prisma.subscriptionPaymentAttempt.findUniqueOrThrow({ where: { id } }));
+    return { ...this.publicAttempt(await this.prisma.subscriptionPaymentAttempt.findUniqueOrThrow({ where: { id } })), receipt: await readPaymentReceipt(this.prisma, { orderId: id, artistAccountId: owner }) };
   }
   async context(owner: string, id: string) {
     const purchase = await this.getAttempt(owner, id);
@@ -170,6 +171,7 @@ export class PremiumBillingService {
       }
       const paid = payload.result === "OK";
       await tx.subscriptionPaymentAttempt.update({ where: { id: a.id }, data: { status: paid ? "SUCCEEDED" : "FAILED", gatewayTransactionId: payload.uuid, settledAt: now, errorCode: codes[0] ?? null } });
+      await storePaymentReceipt(tx, buildPaymentReceipt(raw, a.id, paid ? "PAID" : "FAILED", invoice.amountCents, now, "PREMIUM"), payload.uuid, { artistAccountId: owner });
       if (paid && invoice.status !== "PAID") {
         // An explicit card payment after suspension starts a full new paid month.
         const recovery = a.kind === "INITIAL", anchor = recovery ? Number(today.slice(-2)) : s.renewalAnchorDay!;
@@ -319,7 +321,10 @@ export class PremiumBillingService {
     ] }, data: { notificationClaimedAt: now } });
     if (!claim.count) return;
     try {
+      const settled = row.status === "PAID" ? await this.prisma.subscriptionPaymentAttempt.findFirst({ where: { invoiceId: id, status: "SUCCEEDED" }, orderBy: { settledAt: "desc" } }) : null;
+      const receipt = settled ? await readPaymentReceipt(this.prisma, { orderId: settled.id, artistAccountId: row.subscription.artistAccountId }) : null;
       await this.mail.sendSubscriptionBillingNotice({ email: row.subscription.artistAccount.email, invoiceId: row.id, amountCents: row.amountCents, paid: row.status === "PAID", suspended: Boolean(row.subscription.suspendedAt),
+        receipt,
         attempts: row.automaticAttempts, nextRetryDate: row.nextAttemptDate?.toISOString().slice(0,10) ?? null, idempotencyKey: `premium-${id}-${key}` });
       await this.prisma.subscriptionInvoice.updateMany({ where: { id, notificationKey: key }, data: { notificationSentKey: key, notificationClaimedAt: null } });
     } catch { this.logger.warn("Premium notification pending; settlement remains committed."); }

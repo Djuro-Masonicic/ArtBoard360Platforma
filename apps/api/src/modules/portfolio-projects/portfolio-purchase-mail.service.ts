@@ -3,6 +3,7 @@ import { createHash, createHmac } from "node:crypto";
 import { env } from "../../config/env";
 import { ResendMailService } from "../../mail/resend-mail.service";
 import { PrismaService } from "../../prisma/prisma.service";
+import { readPaymentReceipt } from "../payments/payment-receipt";
 
 @Injectable()
 export class PortfolioPurchaseMailService {
@@ -33,6 +34,7 @@ export class PortfolioPurchaseMailService {
           purchaseId, email: generator.buyerEmail, amountCents: generator.amountCents,
           currency: generator.currency, paidAt: generator.paidAt!, orderUrl: url.toString(),
           testPayment: generator.provider === "mock" || (generator.provider === "allsecure" && env.allsecureSandboxEnabled),
+          receipt: await readPaymentReceipt(this.prisma, { purchaseId }),
         });
         return;
       }
@@ -73,6 +75,7 @@ export class PortfolioPurchaseMailService {
         purchaseId, email: delivery.purchase.buyerEmail!, product: delivery.purchase.product as "PORTFOLIO" | "CV",
         amountCents: delivery.purchase.amountCents, currency: delivery.purchase.currency,
         paidAt: delivery.purchase.paidAt!, expiresAt: delivery.expiresAt, orderUrl: delivery.url,
+        receipt: await readPaymentReceipt(this.prisma, { purchaseId }),
         testPayment: delivery.purchase.provider === "mock" ||
           (delivery.purchase.provider === "allsecure" && env.allsecureSandboxEnabled),
       });

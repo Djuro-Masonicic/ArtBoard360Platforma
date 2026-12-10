@@ -1,7 +1,7 @@
 "use client";
 import { UiLoadingOverlay } from "./ui-loading-overlay";
 import { useEffect, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/ui-link";
 import type { PaymentContext } from "@/lib/payment-context";
 import { PaymentWorkspace } from "./payment-workspace";
 export function PaymentPurchaseLoader({ id, product = "portfolio" }: { id: string; product?: "portfolio" | "generator" | "premium" }) {

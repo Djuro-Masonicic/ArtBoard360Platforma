@@ -7,6 +7,7 @@ import { promotionUsage } from "../promotions/promotion.access";
 import { mockPaymentsEnabled } from '../../config/mock-payments';
 import { env } from '../../config/env';
 import { oneTimePaymentsEnabled } from '../../config/payment-availability';
+import { readPaymentReceipt } from '../payments/payment-receipt';
 
 export type CheckoutProduct = "premium" | "portfolio" | "generator";
 @Injectable()
@@ -100,7 +101,7 @@ export class PortfolioPaymentContextService {
     }, select: { id: true, status: true, amountCents: true, provider: true } });
     if (!purchase) throw new NotFoundException("Narudžbina nije pronađena.");
     const context = await this.owner(owner, "generator");
-    context.purchase = { id: purchase.id, status: purchase.status, allsecureStarted: purchase.provider === "allsecure" };
+    context.purchase = { id: purchase.id, status: purchase.status, allsecureStarted: purchase.provider === "allsecure", receipt: await readPaymentReceipt(this.prisma, { purchaseId: id }) };
     context.amountCents = purchase.amountCents;
     context.status = purchase.status;
     context.checkoutAvailable = context.catalog.generatorAvailable && oneTimePaymentsEnabled();

@@ -1,6 +1,6 @@
 ﻿"use client";
 
-import Link from "next/link";
+import Link from "@/components/ui-link";
 import { ArrowRight, Bookmark, CalendarDays, Check, Clock3, Copy, Globe2, Grid2X2, Languages, List, MapPin, Search, SlidersHorizontal, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";

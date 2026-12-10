@@ -1,7 +1,7 @@
 "use client";
 import { UiLoader, UiLoaderMark } from "./ui-loader";
 import { UiLoadingOverlay } from "./ui-loading-overlay";
-import Link from "next/link";
+import Link from "@/components/ui-link";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { newDeliverySecret } from "@/lib/portfolio-guest-transport";
@@ -15,6 +15,10 @@ import {
 import styles from "./payment-workspace.module.css";
 
 import { AllSecureCardFields } from "./allsecure-card-fields";
+import { PaymentDisclosures } from "./payment-disclosures";
+import { PaymentBranding } from "./payment-branding";
+import { PaymentReceiptDetails } from "./payment-receipt-details";
+import { paymentMerchant } from "@/lib/payment-merchant";
 
 type BankPhase = "idle" | "tokenizing" | "preparing" | "submitting" | "redirecting";
 const progressCopy: Record<Exclude<BankPhase, "idle">, [string, string]> = {
@@ -211,7 +215,7 @@ export function PaymentWorkspace({ context }: { context: PaymentContext }) {
     if (!response.ok) throw Error("Status narudžbine nije dostupan. Sačekaj prije novog pokušaja.");
     if (signal?.aborted) return;
     setContext(old => ({ ...old, status: data.status,
-      purchase: { id, status: data.status, allsecureStarted: Boolean(data.allsecureStarted) } }));
+      purchase: { id, status: data.status, allsecureStarted: Boolean(data.allsecureStarted), receipt: data.receipt ?? null } }));
     setBankAttempted(Boolean(data.allsecureStarted));
     return data.status as string;
   }
@@ -249,7 +253,7 @@ export function PaymentWorkspace({ context }: { context: PaymentContext }) {
 
   async function paySandbox(transactionToken: string) {
     if (!sandboxAvailable || bankLock.current || bankStarted || busy || paid) return;
-    if (isPremium && !consent) throw Error("Prihvati saglasnost za mjesečnu naplatu.");
+    if (!consent) throw Error("Prihvati uslove kupovine prije plaćanja.");
     if (guest && (!consent || !email.trim())) throw Error("Provjeri e-mail i prihvati uslove korišćenja.");
     bankLock.current = true;
     setBusy(true);
@@ -283,7 +287,7 @@ export function PaymentWorkspace({ context }: { context: PaymentContext }) {
       const debitPath = isPremium ? `/api/artist/subscription/billing/attempts/${id}/allsecure-payment` : generator ? `/api/artist/promotions/purchases/${id}/allsecure-payment` : `/api/portfolio-commerce/purchases/${id}/allsecure-payment`;
       const response = await fetch(debitPath, {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ transactionToken }), cache: "no-store", signal: AbortSignal.timeout(35_000),
+        body: JSON.stringify({ transactionToken, consent: true, termsVersion: paymentMerchant.paymentTermsVersion }), cache: "no-store", signal: AbortSignal.timeout(35_000),
       });
       const result = await response.json();
       if (!response.ok) throw Error(Array.isArray(result.message) ? result.message.join(" ") : result.message || "Odgovor o naplati nije primljen.");
@@ -653,8 +657,13 @@ export function PaymentWorkspace({ context }: { context: PaymentContext }) {
                   </Link>
                 </section>
               ) : null}
+              <dl className={styles.orderSummary} aria-label="Sažetak narudžbine">
+                <div><dt>Trgovac</dt><dd>{paymentMerchant.legalName}</dd></div>
+                {c.purchase && <div><dt>Broj narudžbine</dt><dd className={styles.orderNumber}>{c.purchase.id}</dd></div>}
+                <div><dt>Digitalna dostava</dt><dd>Besplatna · 0 €</dd></div>
+              </dl>
               {isPremium && sandbox && !paid && !bankStarted && <label className={styles.consent}><input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} /><span>Saglasan/na sam sa mjesečnom naplatom {money(amount)} do otkazivanja. Obnova je na datum dospijeća u 18:30 (Crna Gora). Ako nema dovoljno sredstava, najviše tri pokušaja na različite dane. Prihvatam <Link href="/uslovi-koriscenja">Uslove korišćenja</Link>.</span></label>}
-              {guest ? (
+              {!isPremium && !paid && !bankStarted ? (
                 <label className={styles.consent}>
                   <input
                     type="checkbox"
@@ -672,20 +681,20 @@ export function PaymentWorkspace({ context }: { context: PaymentContext }) {
                   </span>
                 </label>
               ) : null}
-              {sandboxAvailable && sandbox && !paid && !bankStarted && (
+              {sandboxAvailable && sandbox && !paid && !bankStarted && consent && (
                 <AllSecureCardFields onToken={paySandbox} amountLabel={money(amount)}
                   onTokenizing={active => setBankPhase(current => active ? "tokenizing" : current === "tokenizing" ? "idle" : current)}
-                  disabled={busy || !c.checkoutAvailable || ((guest || isPremium) && !consent) || (!isPremium && !generator && !c.purchase && (!c.portfolio?.id || hasAllowance))} />
+                  disabled={busy || !c.checkoutAvailable || !consent || (!isPremium && !generator && !c.purchase && (!c.portfolio?.id || hasAllowance))} />
               )}
-              <p className={styles.footnote} data-ab-type="caption">
-                {copy.note}
-              </p>
-              <p className={styles.notice} role="status">
+              {sandboxAvailable && !paid && !bankStarted && !consent && <p className={styles.notice}>Za prikaz kartičnih polja prvo prihvati uslove kupovine.</p>}
+              {c.purchase?.receipt && <PaymentReceiptDetails receipt={c.purchase.receipt} />}
+              <PaymentDisclosures checkout />
+              {(!sandbox || paid || bankStarted || bankTerminal || Boolean(bankMessage)) && <p className={styles.notice} role="status">
                 {sandbox
                   ? paid ? isPremium ? "Premium uplata je potvrđena na serveru. Članstvo je aktivirano." : generator ? "Plaćanje je potvrđeno na serveru. Dodato je 10 objava na tvoj nalog." : "Plaćanje je potvrđeno na serveru. PDF je dostupan za preuzimanje."
                     : c.purchase?.status === "FAILED" ? isPremium ? "Uplata nije uspjela. Premium nije aktiviran ovom uplatom." : generator ? "Plaćanje nije uspjelo. Krediti nijesu dodati." : "Plaćanje nije uspjelo. PDF nije otključan."
                     : c.purchase?.status === "CANCELED" ? "Plaćanje je otkazano. Ova narudžbina nije plaćena."
-                    : bankMessage || (bankStarted ? "Čekamo serversku potvrdu. Ne pokreći novu uplatu." : "Izabran je AllSecure sandbox. Ništa se stvarno ne naplaćuje.")
+                    : bankMessage || "Čekamo serversku potvrdu. Ne pokreći novu uplatu."
                   : (c.status === "PAID"
                       ? "Plaćanje je potvrđeno na serveru."
                       : c.status === "FAILED"
@@ -695,7 +704,7 @@ export function PaymentWorkspace({ context }: { context: PaymentContext }) {
                           : c.product === "generator"
                             ? "AllSecure naplata još nije dostupna. Krediti se dodaju tek nakon potvrđene uplate. Ništa nije naplaćeno."
                             : "AllSecure plaćanje još nije dostupno. Podaci kartice se ne prikupljaju i ništa nije naplaćeno.")}
-              </p>
+              </p>}
               {sandbox && bankStarted && c.purchase && !bankTerminal && <button type="button" className={styles.upgrade}
                 disabled={busy || checkingStatus} onClick={async () => { setError(""); setCheckingStatus(true); try { await refreshBankStatus(c.purchase!.id); } catch(e) { setError(e instanceof Error ? e.message : "Status trenutno nije dostupan."); } finally { setCheckingStatus(false); } }}>
                 {checkingStatus ? <UiLoader variant="inline" label="Provjeravamo status…" /> : "Provjeri status"}
@@ -738,6 +747,7 @@ export function PaymentWorkspace({ context }: { context: PaymentContext }) {
                 </Link>
               ) : null}
               {error ? <p role="alert">{error}</p> : null}
+              <PaymentBranding />
             </form>
           </div>
         </div>

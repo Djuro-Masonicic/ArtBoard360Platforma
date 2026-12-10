@@ -18,7 +18,7 @@ import { PortfolioWorksWorkspace } from "./portfolio-works-workspace";
 import { PortfolioCvWorkspace, createPortfolioCvDraft, type PortfolioCvDraft } from "./portfolio-cv-workspace";
 import { PortfolioDesignWorkspace, MinimalCoverPreview, createPortfolioDesignPreview, type PortfolioDesignPreview } from "./portfolio-design-workspace";
 import { commandPortfolioCollections } from "@/services/portfolio-collections";
-import Link from "next/link";
+import Link from "@/components/ui-link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Moon, Sun } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -1373,7 +1373,7 @@ function ProfileWorkspace({
                 type="button"
               >
                 <ProfilePhotoIcon />
-                {isUploadingProfileImage ? "Upload..." : "Izmijeni fotografiju"}
+                {isUploadingProfileImage ? <UiLoader variant="inline" label="Dodajemo fotografiju…" /> : "Izmijeni fotografiju"}
               </button>
             </div>
           </section>
@@ -1391,7 +1391,7 @@ function ProfileWorkspace({
               <p>Velika slika na naslovnoj strani portfolija, nezavisna od izabranih radova.</p>
               <button className={styles.changeProfileImageButton} disabled={isUploadingCoverImage}
                 onClick={() => coverInputRef.current?.click()} type="button">
-                <ProfilePhotoIcon />{isUploadingCoverImage ? "Upload..." : "Izmijeni fotografiju"}
+                <ProfilePhotoIcon />{isUploadingCoverImage ? <UiLoader variant="inline" label="Dodajemo fotografiju…" /> : "Izmijeni fotografiju"}
               </button>
             </div>
           </section>

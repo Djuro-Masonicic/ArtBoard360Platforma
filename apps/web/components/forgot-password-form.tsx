@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowLeft, Mail } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/ui-link";
 import { FormEvent, useState, useTransition } from "react";
 
 import { authStyles as styles } from "@/components/auth-page-shell";

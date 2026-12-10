@@ -2,7 +2,7 @@
 import { UiLoadingOverlay } from "./ui-loading-overlay";
 
 import Image from "next/image";
-import Link from "next/link";
+import Link from "@/components/ui-link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { ApiError } from "@/services/api";
