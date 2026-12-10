@@ -562,7 +562,7 @@ test('audit artist identity is resolved from the stored purchase account', async
   assert.equal(row.artistName, 'Audit Artist'); assert.equal(row.artistEmail, 'artist@example.invalid');
 });
 
-test('audit redacts nested unknown fields, card data, auth and URL capabilities', async () => {
+test('audit preserves provider messages and nested fields while masking card data, auth and URL capabilities', async () => {
   const o = await order();
   reply = { success: true, uuid: randomUUID(), returnType: 'REDIRECT',
     redirectUrl: 'https://bank.example.invalid/secret-auth-path?token=private-redirect-secret#private-fragment',
@@ -572,8 +572,9 @@ test('audit redacts nested unknown fields, card data, auth and URL capabilities'
   await debit(o);
   const text = JSON.stringify(await prisma.allSecureLog.findMany({ where: { purchaseId: o.p.id } }));
   for (const forbidden of ['4111111111111111', 'sensitive-cvv', '12/2099', 'private-redirect-secret', 'secret-auth-path',
-    'private-fragment', 'private-provider-message', 'private-auth', 'private-nested-token', 'synthetic-test-token']) assert(!text.includes(forbidden), forbidden);
-  assert(text.includes('TEST_CODE')); assert(text.includes('bank.example.invalid')); assert(text.includes('omittedFields'));
+    'private-fragment', 'private-auth', 'private-nested-token', 'synthetic-test-token']) assert(!text.includes(forbidden), forbidden);
+  assert(text.includes('TEST_CODE')); assert(text.includes('bank.example.invalid')); assert(text.includes('private-provider-message'));
+  assert(text.includes('411111******1111')); assert(!text.includes('omittedFields'));
 });
 
 test('audit logs invalid signatures, missing order and amount mismatch without treating claims as ownership', async () => {

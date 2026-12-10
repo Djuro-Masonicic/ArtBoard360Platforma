@@ -1,4 +1,4 @@
-import type { PaymentReceipt } from "./payment-receipt";
+import type { PaymentReceipt } from "./payment-receipt.types";
 
 // Pure shared presentation: the browser and email use the same safe fields,
 // labels, EUR formatting and Montenegro time zone. No server configuration.

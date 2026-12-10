@@ -4,21 +4,14 @@ import { createHash, randomUUID } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { env } from "../../config/env";
 import { PrismaService } from "../../prisma/prisma.service";
+import { sanitizeAllSecureBody, sanitizeAllSecureJson } from "./allsecure-log-sanitizer";
 
 type Identity = Pick<Prisma.AllSecureLogUncheckedCreateInput,
   "purchaseId" | "artistAccountId" | "artistId" | "artistName" | "artistEmail" |
   "buyerEmail" | "portfolioId" | "product" | "amountCents" | "currency">;
-type AuditContext = { correlationId: string; inboundId?: string; identity: Identity; signatureVerified?: boolean; token?: string };
+type AuditContext = { correlationId: string; inboundId?: string; identity: Identity; signatureVerified?: boolean; token?: string; secrets?: string[] };
 type Event = Omit<Prisma.AllSecureLogUncheckedCreateInput, "id" | "createdAt" | "environment" | "sandbox" | "correlationId"> & { correlationId?: string };
 
-const fields = new Set([
-  "merchantTransactionId", "uuid", "amount", "currency", "transactionType", "result",
-  "transactionIndicator", "withRegister", "description", "customer", "email",
-  "success", "returnType", "errors", "errorCode", "code", "adapterCode",
-  "callbackUrl", "successUrl", "cancelUrl", "errorUrl", "redirectUrl",
-  "consent", "termsVersion",
-]);
-const urlFields = new Set(["callbackUrl", "successUrl", "cancelUrl", "errorUrl", "redirectUrl"]);
 export const isAuditUuid = (value: unknown): value is string => typeof value === "string" && /^[a-f\d]{8}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{12}$/i.test(value);
 
 @Injectable()
@@ -32,17 +25,30 @@ export class AllSecureAuditService {
     return this.context.getStore() ? work() : this.context.run({ correlationId: randomUUID(), identity: {} }, work);
   }
   setToken(token: unknown) { const state = this.context.getStore(); if (state && typeof token === "string") state.token = token; }
+  rememberCredentials(headers: Record<string, unknown>) {
+    const state = this.context.getStore();
+    if (!state) return;
+    state.secrets ??= [];
+    for (const [key, value] of Object.entries(headers)) {
+      if (/authorization|cookie|signature|token|secret|credential|x-portfolio-delivery/i.test(key)) {
+        for (const item of Array.isArray(value) ? value : [value]) if (typeof item === "string") state.secrets.push(item);
+      }
+    }
+  }
+  private secrets(): string[] {
+    return [this.context.getStore()?.token, ...(this.context.getStore()?.secrets ?? []), env.allsecureApiKey,
+      env.allsecureApiUsername, env.allsecureApiPassword, env.allsecureSharedSecret, env.adminAuthSecret,
+      env.allsecureApiUsername && env.allsecureApiPassword ? Buffer.from(`${env.allsecureApiUsername}:${env.allsecureApiPassword}`).toString("base64") : undefined]
+      .filter((value): value is string => typeof value === "string" && value.length >= 4);
+  }
   markSignature(valid: boolean) { const state = this.context.getStore(); if (state) state.signatureVerified = valid; }
 
   text(value: string, maximum = 500): string {
-    let text = value.slice(0, maximum);
-    // An allowlist is the primary control; these replacements additionally
-    // remove known credentials/tokens if echoed inside an otherwise safe field.
-    for (const secret of [this.context.getStore()?.token, env.allsecureApiKey,
-      env.allsecureApiUsername, env.allsecureApiPassword, env.allsecureSharedSecret, env.adminAuthSecret]) {
-      if (secret && secret.length >= 4) text = text.split(secret).join("[REDACTED]");
+    let text = value;
+    for (const secret of this.secrets()) {
+      text = text.split(secret).join("[REDACTED]");
     }
-    return text.replace(/\b(?:\d[ -]?){12,18}\d\b/g, "[REDACTED_CARD]").replace(/[\r\n\x00-\x1f]/g, " ");
+    return text.replace(/\b(?:\d[ -]?){12,18}\d\b/g, "[REDACTED_CARD]").replace(/[\r\n\x00-\x1f]/g, " ").slice(0, maximum);
   }
 
   safeUrl(value: unknown, redirect = false): string | null {
@@ -58,23 +64,11 @@ export class AllSecureAuditService {
     } catch { return null; }
   }
 
-  payload(value: unknown, depth = 0, budget = { nodes: 200 }): Prisma.InputJsonValue {
-    if (--budget.nodes < 0) return "[OMITTED_LIMIT]";
-    if (depth > 4) return "[OMITTED_DEPTH]";
-    if (Array.isArray(value)) return value.slice(0, 20).map(item => this.payload(item, depth + 1, budget));
-    if (!value || typeof value !== "object") return "[OMITTED_NON_OBJECT]";
-    const out: Record<string, Prisma.InputJsonValue> = {};
-    let omitted = 0;
-    for (const [key, item] of Object.entries(value)) {
-      if (!fields.has(key)) { omitted++; continue; }
-      if (urlFields.has(key)) { out[key] = this.safeUrl(item, key === "redirectUrl") ?? "[INVALID_OR_REDACTED_URL]"; continue; }
-      if (typeof item === "boolean") out[key] = item;
-      else if (typeof item === "number" && Number.isFinite(item)) out[key] = item;
-      else if (typeof item === "string") out[key] = this.text(item);
-      else if (item && typeof item === "object") out[key] = this.payload(item, depth + 1, budget);
-    }
-    if (omitted) out.omittedFields = omitted;
-    return out;
+  payload(value: unknown): Prisma.InputJsonValue { return sanitizeAllSecureJson(value, this.secrets()); }
+  body(value: unknown): Prisma.InputJsonValue { return sanitizeAllSecureBody(value, this.secrets()); }
+  headers(value: Record<string, unknown>): Prisma.InputJsonValue {
+    // A delivery capability has a custom name rather than "token".
+    return this.payload({ ...value, ...(value["x-portfolio-delivery"] !== undefined ? { "x-portfolio-delivery": "[REDACTED]" } : {}) });
   }
 
   async bindPurchase(id: string) {

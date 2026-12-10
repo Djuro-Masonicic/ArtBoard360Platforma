@@ -23,12 +23,14 @@ export class AllSecureGatewayService {
   private async sendDebit(payload: Record<string, unknown>): Promise<AllSecureResponse> {
     const request = this.buildDebitRequest(payload);
     this.audit.setToken(payload.transactionToken);
+    this.audit.rememberCredentials(request.headers);
     const endpoint = new URL("/api/v3/transaction/[REDACTED]/debit", env.allsecureApiOrigin).toString();
     const callbackUrl = this.audit.safeUrl(payload.callbackUrl);
     // Durable audit BEFORE the network call. A logging failure must never cause
     // an unrecorded debit; the existing checkout reservation prevents resubmit.
     await this.audit.record({ direction: "OUTBOUND", operation: "DEBIT", stage: "REQUEST", method: "POST",
       endpoint, callbackUrl, requestData: this.audit.payload(payload), metadata: {
+        auditVersion: 2, requestHeaders: this.audit.headers(request.headers),
         contentType: request.headers["Content-Type"], requestDate: request.headers.Date,
         authorizationPresent: true, signaturePresent: true,
       } }, true);
@@ -44,17 +46,7 @@ export class AllSecureGatewayService {
         redirect: "error",
       });
       httpStatus = response.status;
-      let result: unknown;
-      try { result = await response.json(); }
-      catch {
-        await this.audit.record({ direction: "OUTBOUND", operation: "DEBIT", stage: "RESPONSE", endpoint,
-          callbackUrl, httpStatus, durationMs: Date.now() - started, errorCode: "INVALID_GATEWAY_JSON" });
-        throw new Error("Invalid gateway JSON");
-      }
-      await this.audit.record({ direction: "OUTBOUND", operation: "DEBIT", stage: "RESPONSE", endpoint,
-        callbackUrl, httpStatus, durationMs: Date.now() - started, responseData: this.audit.payload(result),
-        metadata: { contentType: this.audit.text(response.headers.get("content-type") ?? "", 100) },
-        gatewayTransactionId: typeof (result as Record<string, unknown> | null)?.uuid === "string" ? this.audit.text((result as Record<string, string>).uuid!, 200) : null });
+      const result = await this.readResponse(response, "DEBIT", "POST", endpoint, started, callbackUrl);
 
       if (!response.ok) {
         throw new Error("Unexpected gateway HTTP response");
@@ -82,18 +74,49 @@ export class AllSecureGatewayService {
       const requestUri = `/api/v3/status/${encodeURIComponent(c.apiKey)}/getByMerchantTransactionId/${merchantId}`;
       const contentType = "application/json; charset=utf-8", date = new Date().toUTCString();
       const endpoint = "/api/v3/status/[REDACTED]/getByMerchantTransactionId/" + merchantId;
-      await this.audit.record({ direction: "OUTBOUND", operation: "STATUS", stage: "REQUEST", method: "GET", endpoint });
+      const headers = {
+        "Content-Type": contentType, Date: date, Authorization: `Basic ${Buffer.from(`${c.username}:${c.password}`).toString("base64")}`,
+        "X-Signature": createAllSecureSignature({ method: "GET", requestUri, body: "", contentType, date, sharedSecret: c.sharedSecret }),
+      };
+      this.audit.rememberCredentials(headers);
+      await this.audit.record({ direction: "OUTBOUND", operation: "STATUS", stage: "REQUEST", method: "GET", endpoint,
+        requestData: this.audit.payload({ merchantTransactionId: merchantId }),
+        metadata: { auditVersion: 2, requestHeaders: this.audit.headers(headers) } });
+      const started = Date.now();
+      let httpStatus: number | undefined;
       try {
-        const r = await fetch(new URL(requestUri, c.origin), { method: "GET", redirect: "error", signal: AbortSignal.timeout(20000), headers: {
-          "Content-Type": contentType, Date: date, Authorization: `Basic ${Buffer.from(`${c.username}:${c.password}`).toString("base64")}`,
-          "X-Signature": createAllSecureSignature({ method: "GET", requestUri, body: "", contentType, date, sharedSecret: c.sharedSecret }),
-        } });
-        const data: unknown = await r.json();
-        await this.audit.record({ direction: "OUTBOUND", operation: "STATUS", stage: "RESPONSE", method: "GET", endpoint, httpStatus: r.status, responseData: this.audit.payload(data) });
+        const r = await fetch(new URL(requestUri, c.origin), { method: "GET", redirect: "error", signal: AbortSignal.timeout(20000), headers });
+        httpStatus = r.status;
+        const data = await this.readResponse(r, "STATUS", "GET", endpoint, started);
         if (!r.ok || !data || typeof data !== "object" || Array.isArray(data)) throw Error("Invalid status response");
         return data as Record<string, unknown>;
-      } catch { throw new ServiceUnavailableException("Status transakcije jos nije pouzdano potvrdjen. Nova naplata nije poslata."); }
+      } catch (error) {
+        const cause = error instanceof Error ? (error as Error & { cause?: { code?: unknown } }).cause : undefined;
+        const networkCode = typeof cause?.code === "string" && /^[A-Z_0-9]{1,60}$/.test(cause.code) ? cause.code : null;
+        await this.audit.record({ direction: "OUTBOUND", operation: "STATUS", stage: "ERROR", method: "GET", endpoint,
+          httpStatus, durationMs: Date.now() - started,
+          errorCode: networkCode ?? (error instanceof Error && ["TimeoutError", "AbortError"].includes(error.name)
+            ? "GATEWAY_TIMEOUT" : httpStatus ? "INVALID_GATEWAY_RESPONSE" : "GATEWAY_NETWORK_ERROR") });
+        throw new ServiceUnavailableException("Status transakcije jos nije pouzdano potvrdjen. Nova naplata nije poslata.");
+      }
     });
+  }
+
+  private async readResponse(response: Response, operation: string, method: string, endpoint: string, started: number, callbackUrl?: string | null): Promise<unknown> {
+    const raw = await response.text();
+    let data: unknown, valid = true;
+    try { data = JSON.parse(raw); } catch { valid = false; }
+    const headers = Object.fromEntries(response.headers.entries());
+    this.audit.rememberCredentials(headers);
+    await this.audit.record({ direction: "OUTBOUND", operation, stage: "RESPONSE", method, endpoint,
+      callbackUrl, httpStatus: response.status, durationMs: Date.now() - started,
+      responseData: this.audit.body(raw), errorCode: valid ? null : "INVALID_GATEWAY_JSON",
+      metadata: { auditVersion: 2, responseHeaders: this.audit.headers(headers), responseBytes: Buffer.byteLength(raw),
+        contentType: this.audit.text(response.headers.get("content-type") ?? "", 100) },
+      gatewayTransactionId: data && typeof data === "object" && typeof (data as Record<string, unknown>).uuid === "string"
+        ? this.audit.text((data as Record<string, string>).uuid!, 200) : null });
+    if (!valid) throw new Error("Invalid gateway JSON");
+    return data;
   }
 
   private buildDebitRequest(payload: Record<string, unknown>) {

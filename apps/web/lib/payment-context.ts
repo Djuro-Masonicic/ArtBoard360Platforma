@@ -1,4 +1,4 @@
-import type { PaymentReceipt } from "../../api/src/modules/payments/payment-receipt";
+import type { PaymentReceipt } from "../../api/src/modules/payments/payment-receipt.types";
 export type { PaymentReceipt };
 export type PaymentContext = {
   product: "premium" | "portfolio" | "generator";

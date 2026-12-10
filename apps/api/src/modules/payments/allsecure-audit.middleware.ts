@@ -16,10 +16,12 @@ export class AllSecureAuditMiddleware implements NestMiddleware {
     this.audit.context.run({ correlationId: randomUUID(), identity: {}, token: typeof body.transactionToken === "string" ? body.transactionToken : undefined }, () => {
       void (async () => {
         try {
+          this.audit.rememberCredentials(request.headers);
           const inboundId = await this.audit.record({ direction: "INBOUND", operation, stage: "RECEIVED",
             method: request.method, endpoint, claimedPurchaseId: isAuditUuid(claimed) ? claimed : null,
             requestData: this.audit.payload(body), metadata: {
               ...this.audit.deploymentMetadata() as Record<string, string>,
+              auditVersion: 2, requestHeaders: this.audit.headers(request.headers),
               signaturePresent: typeof request.headers["x-signature"] === "string",
               deliveryCredentialPresent: typeof request.headers["x-portfolio-delivery"] === "string",
               sessionCredentialPresent: typeof request.headers.authorization === "string",
@@ -29,6 +31,15 @@ export class AllSecureAuditMiddleware implements NestMiddleware {
             } }, true);
           const state = this.audit.context.getStore()!;
           state.inboundId = inboundId!;
+          let responseData: ReturnType<AllSecureAuditService["body"]> | undefined;
+          // Observe Express' final serialized body without changing what is sent.
+          const send = response.send;
+          const audit = this.audit;
+          response.send = function (body) {
+            audit.setToken(request.body?.transactionToken);
+            responseData = audit.body(body);
+            return send.call(this, body);
+          };
           let completed = false;
           const complete = (closed: boolean) => {
             if (completed) return;
@@ -38,8 +49,12 @@ export class AllSecureAuditMiddleware implements NestMiddleware {
               void this.audit.record({ direction: "INTERNAL", operation,
               stage: closed ? "CONNECTION_CLOSED" : "HTTP_COMPLETED", method: request.method, endpoint,
               claimedPurchaseId: isAuditUuid(matched?.[1] ?? request.body?.merchantTransactionId) ? (matched?.[1] ?? request.body.merchantTransactionId) : null,
-              requestData: this.audit.payload(request.body),
+              requestData: this.audit.body(request.body ?? (request as Request & { rawBody?: Buffer }).rawBody ?? null),
+              responseData,
               metadata: {
+                auditVersion: 2,
+                requestHeaders: this.audit.headers(request.headers),
+                responseHeaders: this.audit.headers(response.getHeaders()),
                 transactionTokenPresent: typeof request.body?.transactionToken === "string",
                 bodySha256: Buffer.isBuffer((request as Request & { rawBody?: Buffer }).rawBody)
                   ? createHash("sha256").update((request as Request & { rawBody: Buffer }).rawBody).digest("hex") : null,

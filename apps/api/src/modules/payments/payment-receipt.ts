@@ -2,15 +2,9 @@ import { randomUUID } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { env } from "../../config/env";
 import merchant from "../../config/payment-merchant.json";
+import type { PaymentReceipt, PaymentReceiptProduct } from "./payment-receipt.types";
+export type { PaymentReceipt, PaymentReceiptProduct } from "./payment-receipt.types";
 
-export type PaymentReceipt = {
-  orderId: string; status: "PAID" | "FAILED"; amountCents: number; currency: "EUR";
-  receivedAt: string; cardBrand: string | null; last4: string | null;
-  product: PaymentReceiptProduct | null; transactionId: string | null; first6: string | null;
-  authorizationCode: string | null; responseCode: string | null; sandbox: boolean;
-  merchantName: string; merchantAddress: string; merchantTaxId: string;
-};
-export type PaymentReceiptProduct = "PORTFOLIO" | "CV" | "GENERATOR_PACK" | "PREMIUM";
 type Reader = Pick<Prisma.TransactionClient, "allSecureLog" | "portfolioPurchase" | "subscriptionPaymentAttempt">;
 const object = (value: unknown): Record<string, unknown> => value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
 const digits = (value: unknown, count: number) => typeof value === "string" && new RegExp(`^\\d{${count}}$`).test(value) ? value : null;
