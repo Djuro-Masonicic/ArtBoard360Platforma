@@ -13,7 +13,7 @@ const cards = [
     href: siteRoutes.artistApplication,
     icon: UserRound,
     tone: "blue",
-    images: ["8f644d6a-7d62-472c-80e4-8abc0a1157d2", "7ee197e9-b279-479c-8270-15fa77fd6553", "cbda74e6-9754-4948-84c1-6f0eb8accf1d"],
+    images: ["1-umjetnicki-profil_1", "1-umjetnicki-profil_2", "1-umjetnicki-profil_3"],
   },
   {
     title: "Praktični alati",
@@ -22,7 +22,7 @@ const cards = [
     href: siteRoutes.portfolioBuilder,
     icon: PenLine,
     tone: "red",
-    images: ["0c1234c0-54c1-42d9-b3a0-853d518018d3", "c7216350-1998-4931-a38a-79e9d2e167eb", "681d4322-a3df-4d97-a0e1-47da49063f11"],
+    images: ["2-prakticni-alati_1", "2-prakticni-alati_2", "2-prakticni-alati_3"],
   },
   {
     title: "Karijerne prilike",
@@ -31,7 +31,7 @@ const cards = [
     href: siteRoutes.opportunities,
     icon: BriefcaseBusiness,
     tone: "yellow",
-    images: ["556ff203-0e4a-4f58-a60c-58bdca8ce2d2", "7f4de509-8698-429e-a8d6-688f26410d9f", "8fab32ae-1db0-4b94-a82a-f5e69fef19cf"],
+    images: ["3-karijerne-prilike_1", "3-karijerne-prilike_2", "3-karijerne-prilike_3"],
   },
 ] as const;
 
@@ -119,7 +119,7 @@ export function ArtBoardWhySection() {
                       height={640}
                       key={image}
                       loading="lazy"
-                      src={`/artstudio-home/${image}.jpg`}
+                      src={`/artboard-why/${image}.jpg`}
                       width={480}
                     />
                   ))}

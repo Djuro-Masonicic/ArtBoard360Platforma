@@ -32,6 +32,7 @@ export class AllSecureWebhookService {
   }
 
   private async process(rawBody: Buffer) {
+    const receivedAt = new Date();
     let value: unknown;
 
     try {
@@ -122,6 +123,7 @@ export class AllSecureWebhookService {
           id: purchase.id,
           status: purchase.status,
           newlyPaid: false,
+          newlyFailed: false,
           duplicate: true,
           statusBefore: purchase.status,
         };
@@ -134,7 +136,7 @@ export class AllSecureWebhookService {
           deduplicationKey,
           payloadHash,
           status: "VERIFIED",
-          verifiedAt: new Date(),
+          verifiedAt: receivedAt,
         },
       });
 
@@ -152,13 +154,13 @@ export class AllSecureWebhookService {
           status,
           providerPaymentRef: payload.uuid,
           ...(status === "PAID" && purchase.paidAt === null
-            ? { paidAt: new Date() }
+            ? { paidAt: receivedAt }
             : {}),
         },
       });
 
       if (payload.result !== "PENDING" && purchase.status !== "PAID") {
-        await storePaymentReceipt(tx, buildPaymentReceipt(value, purchase.id, status === "PAID" ? "PAID" : "FAILED", purchase.amountCents, new Date(), purchase.product as "PORTFOLIO" | "CV" | "GENERATOR_PACK"), payload.uuid, { purchaseId: purchase.id });
+        await storePaymentReceipt(tx, buildPaymentReceipt(value, purchase.id, status === "PAID" ? "PAID" : "FAILED", purchase.amountCents, receivedAt, purchase.product as "PORTFOLIO" | "CV" | "GENERATOR_PACK"), payload.uuid, { purchaseId: purchase.id });
       }
 
       if (payload.result === "OK" && purchase.product === "GENERATOR_PACK") {
@@ -169,6 +171,7 @@ export class AllSecureWebhookService {
         id: purchase.id,
         status,
         newlyPaid: status === "PAID" && purchase.status !== "PAID",
+        newlyFailed: status === "FAILED" && purchase.status !== "FAILED",
         duplicate: false,
         statusBefore: purchase.status,
       };
@@ -181,6 +184,7 @@ export class AllSecureWebhookService {
       signatureVerified: true, gatewayTransactionId: this.audit.text(payload.uuid, 200),
       statusBefore: result.statusBefore, statusAfter: result.status, responseData: { acknowledgement: "OK" } });
     if (result.newlyPaid) await this.purchaseMail.sendConfirmation(result.id);
+    else if (result.newlyFailed) await this.purchaseMail.sendFailure(result.id);
     return { id: result.id, status: result.status };
   }
 

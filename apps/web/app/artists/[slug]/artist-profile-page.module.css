@@ -1,6 +1,7 @@
 .page {
+  --artist-header-clearance: 77px;
   margin: -2rem -1.25rem;
-  padding-top: 77px;
+  padding-top: 0;
   overflow: hidden;
   background: #f7f7f9;
   color: #111318;
@@ -23,7 +24,7 @@
 
 .cover {
   position: relative;
-  height: clamp(240px, 30vw, 420px);
+  height: calc(clamp(240px, 30vw, 420px) + var(--artist-header-clearance));
   overflow: hidden;
   background: rgb(107, 46, 34);
 }
@@ -57,7 +58,7 @@
   width: 100%;
   max-width: 1280px;
   margin-inline: auto;
-  padding: 28px clamp(20px, 4vw, 56px) 0;
+  padding: calc(var(--artist-header-clearance) + 28px) clamp(20px, 4vw, 56px) 0;
   box-sizing: border-box;
 }
 
@@ -578,7 +579,7 @@
 
 @media (max-width: 767px) {
   .cover {
-    height: 260px;
+    height: calc(260px + var(--artist-header-clearance));
   }
 
   .portfolioSection {

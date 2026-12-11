@@ -19,6 +19,7 @@ import { PaymentDisclosures } from "./payment-disclosures";
 import { PaymentBranding } from "./payment-branding";
 import { PaymentReceiptDetails } from "./payment-receipt-details";
 import { paymentMerchant } from "@/lib/payment-merchant";
+import { artBoardPremiumFeatures } from "@/lib/artboard-plans";
 
 type BankPhase = "idle" | "tokenizing" | "preparing" | "submitting" | "redirecting";
 const progressCopy: Record<Exclude<BankPhase, "idle">, [string, string]> = {
@@ -28,15 +29,6 @@ const progressCopy: Record<Exclude<BankPhase, "idle">, [string, string]> = {
   redirecting: ["Potvrdi plaćanje kod banke", "Preusmjeravamo te na bankarsku potvrdu. Nakon potvrde vraćaš se ovdje."],
 };
 
-const benefits = [
-  "Neograničeno uređivanje profila i radova",
-  "Automatsko povezivanje profila i portfolija",
-  "10 Instagram objava mjesečno (10 dodatnih za 4,90 €)",
-  "5 Portfolio Builder exporta mjesečno (dodatni 4,90 €)",
-  "Neograničen export QR vizit kartica",
-  "Pristup ArtBoard Edu sadržajima",
-  "Mogućnost kreiranja i prodaje Edu sadržaja",
-];
 function Row({ label, value }: { label: string; value: string }) {
   return (
     <div className={styles.row}>
@@ -402,8 +394,8 @@ export function PaymentWorkspace({ context }: { context: PaymentContext }) {
                     <div className={styles.benefits}>
                       <h3 data-ab-type="eyebrow">Premium uključuje</h3>
                       <ul>
-                        {benefits.map((b, i) => (
-                          <li key={b}>
+                        {artBoardPremiumFeatures.map(({ label, comingSoon }) => (
+                          <li key={label}>
                             <svg
                               width="16"
                               height="16"
@@ -416,8 +408,8 @@ export function PaymentWorkspace({ context }: { context: PaymentContext }) {
                               <path d="M5 12.5l4.2 4.2L19 7" />
                             </svg>
                             <span>
-                              {b}
-                              {i > 4 ? <small>Uskoro</small> : null}
+                              {label}
+                              {comingSoon ? <small>Uskoro</small> : null}
                             </span>
                           </li>
                         ))}

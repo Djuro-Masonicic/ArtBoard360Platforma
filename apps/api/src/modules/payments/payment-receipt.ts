@@ -3,6 +3,7 @@ import type { Prisma } from "@prisma/client";
 import { env } from "../../config/env";
 import merchant from "../../config/payment-merchant.json";
 import type { PaymentReceipt, PaymentReceiptProduct } from "./payment-receipt.types";
+import { sanitizeAllSecureJson } from "./allsecure-log-sanitizer";
 export type { PaymentReceipt, PaymentReceiptProduct } from "./payment-receipt.types";
 
 type Reader = Pick<Prisma.TransactionClient, "allSecureLog" | "portfolioPurchase" | "subscriptionPaymentAttempt">;
@@ -10,7 +11,35 @@ const object = (value: unknown): Record<string, unknown> => value && typeof valu
 const digits = (value: unknown, count: number) => typeof value === "string" && new RegExp(`^\\d{${count}}$`).test(value) ? value : null;
 const product = (value: unknown): PaymentReceiptProduct | null => typeof value === "string" && ["PORTFOLIO", "CV", "GENERATOR_PACK", "PREMIUM"].includes(value) ? value as PaymentReceiptProduct : null;
 const transactionId = (value: unknown) => typeof value === "string" && /^[a-z0-9._:-]{1,200}$/i.test(value) && !/^\d{13,19}$/.test(value) ? value : null;
-const authorization = (value: unknown) => typeof value === "string" && /^[a-z0-9]{1,12}$/i.test(value) ? value : null;
+const authorization = (value: unknown) => {
+  if (typeof value !== "string") return null;
+  const text = value.trim();
+  // The bank requires the first six characters, even when a connector appends
+  // a suffix. Reject possible PANs rather than turning them into an auth code.
+  return text.length <= 256 && !/^(?:\d[ -]?){12,18}\d$/.test(text) && /^[a-z0-9]{6}$/i.test(text.slice(0, 6)) ? text.slice(0, 6) : null;
+};
+const responseCode = (value: unknown) => {
+  const code = typeof value === "number" && Number.isSafeInteger(value) ? String(value) : value;
+  return typeof code === "string" && /^[a-z0-9][a-z0-9_.:-]{0,63}$/i.test(code) && !/^\d{13,19}$/.test(code) ? code : null;
+};
+const description = (value: unknown) => {
+  if (typeof value !== "string") return null;
+  const safe = value.replace(/<[^>]*>/g, " ").replace(/[\x00-\x1f\x7f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 500);
+  return safe || null;
+};
+function resultDetails(raw: unknown) {
+  // Provider text is untrusted and may echo credentials. Apply the same masks
+  // as audit logs before projecting only the public result code/description.
+  const data = object(sanitizeAllSecureJson(raw, [env.allsecureApiKey, env.allsecureApiUsername, env.allsecureApiPassword,
+    env.allsecureSharedSecret, env.adminAuthSecret].filter((item): item is string => typeof item === "string")));
+  const errors = Array.isArray(data.errors) ? data.errors.slice(0, 10).map(object) : [];
+  const result = object(data.result);
+  const code = [data.responseCode, data.errorCode, data.code, ...errors.flatMap(error => [error.code, error.errorCode]),
+    result.code, typeof data.result === "string" ? data.result : null, data.transactionStatus].map(responseCode).find(Boolean) ?? null;
+  const messages = [data.errorMessage, data.message, result.description, ...errors.flatMap(error => [error.message, error.errorMessage, error.adapterMessage]), data.adapterMessage]
+    .map(description).filter((value): value is string => Boolean(value));
+  return { responseCode: code, responseDescription: description([...new Set(messages)].join(" · ")) };
+}
 
 // Call only after signature/authenticated status validation AND matching the
 // expected order, gateway UUID, amount and currency. Never store raw returnData.
@@ -19,14 +48,17 @@ export function buildPaymentReceipt(raw: unknown, orderId: string, status: "PAID
   // Postbacks use flat cardData; authenticated status responses can nest it.
   const card = Object.keys(object(returned.creditcardData)).length ? object(returned.creditcardData)
     : Object.keys(object(returned.cardData)).length ? object(returned.cardData) : returned;
-  const brand = typeof card.type === "string" ? card.type.toLowerCase() : "";
-  const code = data.errorCode ?? data.code;
+  const brandValue = card.type ?? card.paymentBrand ?? data.paymentBrand;
+  const brand = typeof brandValue === "string" ? brandValue.toLowerCase() : "";
+  const outcome = resultDetails(raw);
   return { orderId, status, amountCents, currency: "EUR", receivedAt: now.toISOString(),
     product: service, transactionId: transactionId(data.uuid), first6: digits(card.firstSixDigits, 6),
     cardBrand: ["visa", "mastercard", "maestro"].includes(brand) ? brand : null,
-    last4: digits(card.lastFourDigits, 4),
-    authorizationCode: status === "PAID" ? authorization(extra.authCode) : null,
-    responseCode: (typeof code === "string" || typeof code === "number") && /^\d{1,6}$/.test(String(code)) ? String(code) : null,
+    last4: digits(card.lastFourDigits ?? card.last4Digits ?? data.last4Digits, 4),
+    authorizationCode: status === "PAID" ? [extra.authCode, extra.ConnectorTxID3, object(data.resultDetails).ConnectorTxID3]
+      .map(authorization).find(Boolean) ?? null : null,
+    responseCode: outcome.responseCode,
+    responseDescription: outcome.responseDescription ?? (status === "PAID" ? "Plaćanje je uspješno potvrđeno." : "Plaćanje nije uspjelo. Sistem nije dostavio detaljan razlog odbijanja."),
     sandbox: env.allsecureSandboxEnabled, merchantName: merchant.legalName,
     merchantAddress: merchant.address, merchantTaxId: merchant.taxId };
 }
@@ -58,7 +90,8 @@ export async function readPaymentReceipt(reader: Reader, identity: { purchaseId:
     transactionId: transactionId(data.transactionId) ?? transactionId(row.gatewayTransactionId), first6: digits(data.first6, 6),
     last4: digits(data.last4, 4),
     authorizationCode: data.status === "PAID" ? authorization(data.authorizationCode) : null,
-    responseCode: typeof data.responseCode === "string" && /^\d{1,6}$/.test(data.responseCode) ? data.responseCode : null,
+    responseCode: responseCode(data.responseCode),
+    responseDescription: resultDetails({ message: data.responseDescription }).responseDescription,
     sandbox: data.sandbox === true, merchantName: typeof data.merchantName === "string" ? data.merchantName : merchant.legalName,
     merchantAddress: typeof data.merchantAddress === "string" ? data.merchantAddress : merchant.address,
     merchantTaxId: typeof data.merchantTaxId === "string" ? data.merchantTaxId : merchant.taxId };
@@ -87,6 +120,6 @@ async function readLegacyReceipt(reader: Reader, identity: { purchaseId: string 
   }, orderBy: { createdAt: "desc" }, select: { sandbox: true } });
   if (!evidence) return null;
   return { ...known, receivedAt: known.receivedAt.toISOString(), status: "PAID", currency: "EUR", sandbox: evidence.sandbox,
-    first6: null, last4: null, cardBrand: null, authorizationCode: null, responseCode: null,
+    first6: null, last4: null, cardBrand: null, authorizationCode: null, responseCode: null, responseDescription: null,
     merchantName: merchant.legalName, merchantAddress: merchant.address, merchantTaxId: merchant.taxId };
 }

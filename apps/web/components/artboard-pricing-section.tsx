@@ -6,26 +6,7 @@ import { useEffect, useRef } from "react";
 import { Check } from "lucide-react";
 
 import { siteRoutes } from "@/lib/site-routes";
-
-const freeFeatures = [
-  "Besplatna prijava i profil",
-  "Uređivanje profila jednom mjesečno",
-  "1 besplatna Instagram objava (10 dodatnih za 4,90 €)",
-  "1 besplatan Portfolio Builder export",
-  "1 besplatna QR vizit karta",
-  "Prisustvo u pretraživaču umjetnika",
-  "Pregled oglasne table",
-];
-
-const premiumFeatures = [
-  { label: "Neograničeno uređivanje profila i radova" },
-  { label: "Automatsko povezivanje profila i portfolija" },
-  { label: "10 Instagram objava mjesečno (10 dodatnih za 4,90 €)" },
-  { label: "5 Portfolio Builder exporta mjesečno (dodatni 4,90 €)" },
-  { label: "Neograničen export QR vizit kartica" },
-  { label: "Pristup ArtBoard Edu sadržajima", comingSoon: true },
-  { label: "Mogućnost kreiranja i prodaje Edu sadržaja", comingSoon: true },
-];
+import { artBoardFreeFeatures as freeFeatures, artBoardPremiumFeatures as premiumFeatures, artBoardPremiumDescription } from "@/lib/artboard-plans";
 
 export function ArtBoardPricingSection({ standalone = false }: { standalone?: boolean }) {
   const sectionRef = useRef<HTMLElement>(null);
@@ -118,7 +99,7 @@ export function ArtBoardPricingSection({ standalone = false }: { standalone?: bo
               <h3>Premium</h3>
               <strong><span className="artboard-pricing__price-prefix">od</span><span className="artboard-pricing__price">8,90€</span></strong>
             </div>
-            <p className="artboard-pricing__description">Isti Premium pristup. Ti biraš iznos koji ti trenutno odgovara.</p>
+            <p className="artboard-pricing__description">{artBoardPremiumDescription}</p>
             <p className="artboard-pricing__included">Uključeno</p>
             <ul>
               {premiumFeatures.map((feature) => (

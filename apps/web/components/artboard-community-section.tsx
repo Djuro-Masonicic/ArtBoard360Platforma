@@ -172,13 +172,15 @@ type ArtistRailOptions = {
   layout?: "mosaic" | "row";
   catalogId?: string;
   revealOnScroll?: boolean;
+  /** Pixels per millisecond. Other community rails keep the default speed. */
+  autoScrollSpeed?: number;
 };
 
 export function ArtBoardArtistRail(props: ArtistRailOptions) {
   return <ArtBoardCommunitySection {...props} railOnly />;
 }
 
-export function ArtBoardCommunitySection({ artists, railOnly = false, direction = "left", layout = "mosaic", catalogId = "ab-catalog", revealOnScroll = true }: ArtistRailOptions & { railOnly?: boolean }) {
+export function ArtBoardCommunitySection({ artists, railOnly = false, direction = "left", layout = "mosaic", catalogId = "ab-catalog", revealOnScroll = true, autoScrollSpeed = AUTO_SCROLL_SPEED }: ArtistRailOptions & { railOnly?: boolean }) {
   const sectionRef = useRef<HTMLElement>(null);
   const catalogRef = useRef<HTMLDivElement>(null);
   const [searchTerm, setSearchTerm] = useState("");
@@ -342,7 +344,7 @@ export function ArtBoardCommunitySection({ artists, railOnly = false, direction 
       const delta = Math.min(time - lastTime, 48);
       lastTime = time;
       if (isVisible && !pointerInside && time >= pauseUntilRef.current) {
-        remainder += delta * AUTO_SCROLL_SPEED;
+        remainder += delta * autoScrollSpeed;
         const pixels = Math.floor(remainder);
         if (pixels >= 1) {
           remainder -= pixels;
@@ -402,7 +404,7 @@ export function ArtBoardCommunitySection({ artists, railOnly = false, direction 
       window.cancelAnimationFrame(frame);
       window.clearTimeout(wakeTimeout);
     };
-  }, [renderedColumns, shouldLoop, direction]);
+  }, [renderedColumns, shouldLoop, direction, autoScrollSpeed]);
 
   function pauseFor(milliseconds: number) {
     pauseUntilRef.current = Math.max(pauseUntilRef.current, performance.now() + milliseconds);

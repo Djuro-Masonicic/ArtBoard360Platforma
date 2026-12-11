@@ -182,7 +182,7 @@ async function order(overrides = {}) {
 }
 async function debit(o, body = { transactionToken: 'synthetic-test-token' }, secret = o.secret) {
   const response = await fetch(`${base}/payments/allsecure/purchases/${o.p.id}/debit`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Portfolio-Delivery': secret }, body: JSON.stringify(body),
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Portfolio-Delivery': secret }, body: JSON.stringify({consent:true,termsVersion:require('../src/config/payment-merchant.json').paymentTermsVersion,...body}),
   });
   return { status: response.status, body: await response.json() };
 }
@@ -445,13 +445,31 @@ test('mail test recipient override is retained and private links are not logged'
   assert(!logs.join('\n').includes('access=')); assert(!logs.join('\n').includes('test@example.invalid'));
 });
 
-test('invalid, pending and failed payments do not send confirmation mail', async () => {
+test('invalid and pending callbacks send nothing; a verified failure sends one status email without a delivery grant', async () => {
   const o = await order(); await debit(o);
   assert.equal(mails.length, 0);
   await notify(payload(o, 'OK', { amount: '0.01' }));
   await notify(payload(o), true);
-  await notify(payload(o, 'ERROR'));
   assert.equal(mails.length, 0);
+  await notify(payload(o, 'PENDING')); assert.equal(mails.length, 0);
+  const failed=payload(o,'ERROR',{errors:[{code:'2006',message:'Insufficient funds'}],returnData:{type:'visa',lastFourDigits:'1111'},extraData:{authCode:'ABC12300'}});
+  const results=await Promise.all([notify(failed),notify(failed)]);assert(results.every(r=>r.status===200));
+  assert.equal(mails.length,1);assert(mails[0].body.subject.includes('plaćanje nije uspjelo'));
+  for(const required of ['2006','Insufficient funds','Neuspješno','Nije odobrena'])assert(mails[0].body.text.includes(required));
+  assert(!mails[0].body.text.includes('access='));assert(!mails[0].body.text.includes('ABC123'));
+  assert.equal(mails[0].options.idempotencyKey,`payment-failure/${o.p.id}/${reply.uuid}`);
+  assert.equal(await prisma.portfolioDeliveryGrant.count({where:{purchaseId:o.p.id}}),1);
+  const receipt=(await actualCommerce.status(o.p.id,o.secret)).receipt;
+  assert.equal(receipt.status,'FAILED');assert.equal(receipt.responseCode,'2006');assert.equal(receipt.responseDescription,'Insufficient funds');
+  const verified=await prisma.portfolioPaymentEvent.findFirst({where:{purchaseId:o.p.id,status:'VERIFIED'},orderBy:{verifiedAt:'desc'}});
+  assert.equal(receipt.receivedAt,verified.verifiedAt.toISOString());
+});
+
+test('failure email transport errors do not undo FAILED or cause a duplicate webhook to send again',async()=>{
+  const o=await order();await debit(o);mailFailure=true;
+  assert.equal((await notify(payload(o,'ERROR'))).status,200);
+  assert.equal((await actualCommerce.status(o.p.id,o.secret)).status,'FAILED');assert.equal(mails.length,0);
+  mailFailure=false;await notify(payload(o,'ERROR'));assert.equal(mails.length,0);assert.equal(calls.length,1);
 });
 
 test('mail failure preserves PAID and a duplicate webhook never charges or sends again', async () => {
@@ -541,7 +559,7 @@ test('audit stores actual callback, product, amount and guest identity with corr
   const response = logs.find(row => row.operation === 'DEBIT' && row.stage === 'RESPONSE');
   assert(request && response); assert.equal(request.correlationId, response.correlationId);
   assert.equal(request.callbackUrl, env.allsecureCallbackUrl);
-  assert.equal(request.requestData.callbackUrl, calls[0].data.callbackUrl);
+  assert.equal(request.requestData.callbackUrl, 'https://callback.example.invalid/[REDACTED_PATH_AND_QUERY]');
   assert.equal(request.product, 'CV'); assert.equal(request.amountCents, 890);
   assert.equal(request.artistAccountId, null); assert.equal(request.artistName, 'Isolated Guest');
   assert.equal(request.buyerEmail, 'test@example.invalid'); assert.equal(response.httpStatus, 200);
@@ -669,7 +687,7 @@ async function generatorOrder(a,key=randomUUID()) {
   return {p:await prisma.portfolioPurchase.findUniqueOrThrow({where:{id:r.body.id}})};
 }
 async function generatorDebit(a,o,body={transactionToken:'synthetic-test-token'}) {
-  return generatorRequest(a,'POST','/payments/allsecure/generator/purchases/'+o.p.id+'/debit',body);
+  return generatorRequest(a,'POST','/payments/allsecure/generator/purchases/'+o.p.id+'/debit',{consent:true,termsVersion:require('../src/config/payment-merchant.json').paymentTermsVersion,...body});
 }
 async function generatorLedger(o){return prisma.promotionCreditLedger.findMany({where:{purchaseId:o.p.id}});}
 
@@ -712,7 +730,7 @@ test('parallel retry preparation preserves frozen content, price and failure his
   assert.deepEqual(await prisma.portfolioPurchase.findUniqueOrThrow({where:{id:o.p.id}}),old);
   const grants=await prisma.portfolioDeliveryGrant.findMany({where:{purchaseId:child.id}});
   assert.equal(grants.length,1);assert.equal(grants[0].expiresAt.getTime(),o.grant.expiresAt.getTime());
-  assert.equal(calls.length,count);assert.equal(mails.length,0);
+  assert.equal(calls.length,count);assert.equal(mails.length,1);assert(mails[0].body.subject.includes('plaćanje nije uspjelo'));
   assert.equal((await commerce.status(child.id,results[0].body.deliverySecret)).status,'PENDING');
   await assert.rejects(commerce.status(child.id,o.secret),e=>e.getStatus()===404);
 });
@@ -730,7 +748,7 @@ test('retry successor requires a fresh explicit debit and verified success for P
   assert.equal((await notify(payload(child,'OK'))).status,200);
   await notify(payload(child,'OK'));
   assert.equal((await commerce.status(child.p.id,child.secret)).status,'PAID');
-  assert.equal((await retryOrder(child)).status,409);assert.equal(mails.length,1);
+  assert.equal((await retryOrder(child)).status,409);assert.equal(mails.length,2);
 });
 
 test('late verified success on an earlier failed order prevents a fresh debit on its prepared successor',async()=>{
@@ -828,15 +846,15 @@ test('Concurrent Generator debit and repeated signed success grant exactly ten c
   assert.equal(await prisma.portfolioDeliveryGrant.count({where:{purchaseId:o.p.id}}),0);
   assert.equal((await generatorDebit(a,o)).status,409);
 });
-test('Generator failed, pending, forged and mismatched callbacks do not grant credits or email',async()=>{
+test('Generator forged/pending callbacks send nothing; verified failure sends a notice without credits',async()=>{
   const a=await generatorAccount(),o=await generatorOrder(a);await generatorDebit(a,o);
   assert.equal((await notify(payload(o),true)).status,401);
   assert.equal((await notify(payload(o,'OK',{amount:'0.01'}))).status,409);
   assert.equal((await generatorLedger(o)).length,0);assert.equal(mails.length,0);
   assert.equal((await notify(payload(o,'ERROR'))).status,200);
   assert.equal((await generatorRequest(a,'GET','/artist/promotions/purchases/'+o.p.id)).body.status,'FAILED');
-  assert.equal((await generatorLedger(o)).length,0);assert.equal(mails.length,0);
-  await notify(payload(o));assert.equal((await generatorLedger(o))[0].credits,10);assert.equal(mails.length,1);
+  assert.equal((await generatorLedger(o)).length,0);assert.equal(mails.length,1);assert(mails[0].body.subject.includes('plaćanje nije uspjelo'));
+  await notify(payload(o));assert.equal((await generatorLedger(o))[0].credits,10);assert.equal(mails.length,2);
   await notify(payload(o,'ERROR'));assert.equal((await generatorLedger(o)).length,1);
   assert.equal((await generatorRequest(a,'GET','/artist/promotions/purchases/'+o.p.id)).body.status,'PAID');
 });

@@ -64,8 +64,8 @@ interface OpportunityReviewMailData {
   reviewNotes?: string | null;
 }
 
-function paymentMailFrame(title: string, notice: string, details: string, content: string) {
-  return `<div style="background:#f7f7f9;padding:28px 16px;font-family:Arial,sans-serif;color:#111318"><div style="max-width:560px;margin:auto;background:#fff;border-radius:20px;padding:28px;line-height:1.6"><h1 style="font-size:24px;margin:0 0 18px">${escapeHtml(title)}</h1><p>${escapeHtml(notice)}</p>${details}${content}<p style="font-size:12px;color:#626878">Ova poruka je potvrda kupovine, nije fiskalni račun.</p><p style="font-size:13px">Podrška: info@artstudio360.me</p></div></div>`;
+function paymentMailFrame(title: string, notice: string, details: string, content: string, confirmed = true) {
+  return `<div style="background:#f7f7f9;padding:28px 16px;font-family:Arial,sans-serif;color:#111318"><div style="max-width:560px;margin:auto;background:#fff;border-radius:20px;padding:28px;line-height:1.6"><h1 style="font-size:24px;margin:0 0 18px">${escapeHtml(title)}</h1><p>${escapeHtml(notice)}</p>${details}${content}<p style="font-size:12px;color:#626878">${confirmed ? "Ova poruka je potvrda kupovine, nije fiskalni račun." : "Ova poruka je obavještenje o statusu transakcije, nije fiskalni račun."}</p><p style="font-size:13px">Podrška: info@artstudio360.me</p></div></div>`;
 }
 
 /**
@@ -83,7 +83,21 @@ export class ResendMailService {
     const price = (data.amountCents / 100).toFixed(2) + " EUR";
     const message = data.paid ? `Premium uplata ${price} je potvrdjena.` : data.suspended ? "Premium je suspendovan. Mozes ga obnoviti novom uplatom." : `Premium uplata nije uspjela. Pokusaj ${data.attempts} od 3.${data.nextRetryDate ? ` Sljedeci pokusaj: ${data.nextRetryDate} u 18:30.` : " Potrebna je rucna provjera ili nova kartica."}`;
     return this.sendWithLogging({ mailType: "Premium billing notice", recipients: [data.email], subject: data.paid ? "ArtBoard - Premium uplata potvrdjena" : "ArtBoard - Premium naplata", sensitive: true,
-      text: `${message}\nReferenca: ${data.invoiceId}\nPremium članstvo · digitalna aktivacija nakon potvrde uplate\n${receipt.text}\nPretplata: ${url}`, html: paymentMailFrame("ArtBoard — Premium članstvo", message, receipt.html, `<p>Referenca računa: ${escapeHtml(data.invoiceId)}</p><p><a href="${escapeHtml(url)}">Upravljaj pretplatom</a></p>`), idempotencyKey: data.idempotencyKey });
+      text: `${message}\nReferenca: ${data.invoiceId}\nPremium članstvo · digitalna aktivacija nakon potvrde uplate\n${receipt.text}\nPretplata: ${url}`, html: paymentMailFrame("ArtBoard — Premium članstvo", message, receipt.html, `<p>Referenca računa: ${escapeHtml(data.invoiceId)}</p><p><a href="${escapeHtml(url)}">Upravljaj pretplatom</a></p>`, data.paid), idempotencyKey: data.idempotencyKey });
+  }
+
+  async sendPaymentFailureNotice(data: { email: string; receipt: PaymentReceipt }) {
+    if (data.receipt.status !== "FAILED" || !data.receipt.transactionId) throw new InternalServerErrorException("A verified failed payment receipt is required.");
+    const receipt = paymentReceiptCopy(data.receipt, data.email);
+    const notice = data.receipt.sandbox ? "Testni pokušaj plaćanja nije uspio. Kupovina nije potvrđena." : "Plaćanje nije uspjelo. Kupovina nije potvrđena.";
+    const help = data.receipt.product === "GENERATOR_PACK" ? "Dodatni krediti nijesu dodati na nalog." : "PDF nije otključan za preuzimanje.";
+    const retry = "Vrati se na otvorenu stranicu plaćanja i izaberi ponovni pokušaj. Ako ti je potrebna pomoć, pošalji podršci broj narudžbine.";
+    const result = await this.sendWithLogging({ mailType: "payment failure notice", recipients: [data.email], sensitive: true,
+      subject: `${data.receipt.sandbox ? "[TEST] " : ""}ArtBoard — plaćanje nije uspjelo`,
+      text: `${notice}\n\n${receipt.text}\n\n${help}\n${retry}\n\nOva poruka je obavještenje o statusu transakcije, nije fiskalni račun.\nPodrška: info@artstudio360.me`,
+      html: paymentMailFrame("ArtBoard — plaćanje nije uspjelo", notice, receipt.html, `<p>${escapeHtml(help)}</p><p>${escapeHtml(retry)}</p>`, false),
+      idempotencyKey: `payment-failure/${data.receipt.orderId}/${data.receipt.transactionId}` });
+    if (!result.data?.id) throw new InternalServerErrorException("Mail was not accepted.");
   }
 
   private assertConfigured() {

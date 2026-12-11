@@ -16,6 +16,9 @@ const { sanitizeAllSecureJson, sanitizeAllSecureBody } = require('../src/modules
 const { AllSecureAuditService } = require('../src/modules/payments/allsecure-audit.service');
 const { AllSecureAuditMiddleware } = require('../src/modules/payments/allsecure-audit.middleware');
 const { AllSecureGatewayService } = require('../src/modules/payments/allsecure-gateway.service');
+const { AllSecureWebhookGuard } = require('../src/modules/payments/allsecure-webhook.guard');
+const { createAllSecureSignature } = require('../src/modules/payments/allsecure-signature');
+const { createHash } = require('node:crypto');
 const id = '00000000-0000-4000-8000-000000000001';
 const card = { type: 'visa', cardNumber: '4111111111111111', cvv: '123', firstSixDigits: '411111', lastFourDigits: '1111', expiry: '12/2099' };
 const response = { success: true, uuid: 'synthetic-gateway-id', transactionStatus: 'SUCCESS', transactionType: 'DEBIT',
@@ -26,6 +29,66 @@ function setup() {
   const audit = new AllSecureAuditService({ allSecureLog: { create: async ({ data }) => { rows.push(data); return { id }; } } });
   return { audit, rows, gateway: new AllSecureGatewayService(audit) };
 }
+
+function signedWebhook(value) {
+  const body = Buffer.from(JSON.stringify(value, null, 2));
+  const date = new Date().toUTCString(), contentType = 'application/json';
+  const request = { method: 'POST', originalUrl: '/payments/allsecure/webhook', rawBody: body,
+    // Deliberately omit connector fields from the parsed body: the capture must
+    // use the actual signed bytes, not a normalized request object.
+    body: { merchantTransactionId: id }, headers: { 'content-type': contentType, 'x-date': date } };
+  request.headers['x-signature'] = createAllSecureSignature({ method: request.method,
+    requestUri: request.originalUrl, body, date, contentType, sharedSecret: process.env.ALLSECURE_SHARED_SECRET });
+  return { request, context: { switchToHttp: () => ({ getRequest: () => request }) } };
+}
+
+test('verified webhook captures signed raw JSON with unnormalized auth fields and unknown connector data', async () => {
+  const { audit, rows } = setup(), guard = new AllSecureWebhookGuard(audit);
+  const value = { ...response, merchantTransactionId: id, referenceId: 'private-reference',
+    extraData: { authCode: '001234', ConnectorTxID3: 'ABC12300-extra', connectorExtension: { flags: [false, null, 7], unexpectedKey: 'provider-value' } },
+    resultDetails: { ConnectorTxID3: 'XYZ98700' }, customer: { email: 'fixture@example.invalid' } };
+  const { request, context } = signedWebhook(value), before = Buffer.from(request.rawBody);
+  await audit.run(async () => assert.equal(await guard.canActivate(context), true));
+  const captured = rows.find(row => row.operation === 'WEBHOOK' && row.stage === 'RAW_PAYLOAD');
+  assert(captured); assert.equal(captured.signatureVerified, true);
+  assert.equal(captured.requestData.extraData.authCode, '001234');
+  assert.equal(captured.requestData.extraData.ConnectorTxID3, 'ABC12300-extra');
+  assert.equal(captured.requestData.resultDetails.ConnectorTxID3, 'XYZ98700');
+  assert.deepEqual(captured.requestData.extraData.connectorExtension.flags, [false, null, 7]);
+  assert.equal(captured.requestData.extraData.connectorExtension.unexpectedKey, 'provider-value');
+  assert.equal(captured.requestData.customer.email, 'fixture@example.invalid');
+  assert.equal(captured.requestData.returnData.creditcardData.cardNumber, '411111******1111');
+  assert.equal(captured.requestData.returnData.creditcardData.cvv, '[REDACTED]');
+  assert.equal(captured.requestData.referenceId, '[REDACTED]');
+  assert.equal(captured.metadata.bodySource, 'rawBody');
+  assert.equal(captured.metadata.payloadFormat, 'sanitized_json');
+  assert.equal(captured.metadata.redacted, true);
+  assert.equal(captured.metadata.byteLength, before.length);
+  assert.equal(captured.metadata.bodySha256, createHash('sha256').update(before).digest('hex'));
+  assert.deepEqual(request.rawBody, before);
+  assert.equal(captured.correlationId, rows.find(row => row.stage === 'SIGNATURE_VERIFIED').correlationId);
+  assert(!JSON.stringify(rows).includes(card.cardNumber));
+  assert(!JSON.stringify(rows).includes('private-reference'));
+});
+
+test('raw webhook capture distinguishes missing, null and empty authorization fields without inventing values', async () => {
+  for (const extraData of [{}, { authCode: null }, { authCode: '' }]) {
+    const { audit, rows } = setup(), guard = new AllSecureWebhookGuard(audit);
+    const { context } = signedWebhook({ result: 'OK', merchantTransactionId: id, extraData });
+    await audit.run(async () => assert.equal(await guard.canActivate(context), true));
+    const captured = rows.find(row => row.stage === 'RAW_PAYLOAD');
+    assert.deepEqual(JSON.parse(JSON.stringify(captured.requestData.extraData)), extraData);
+  }
+});
+
+test('invalid webhook signature cannot produce a verified raw-payload record', async () => {
+  const { audit, rows } = setup(), guard = new AllSecureWebhookGuard(audit);
+  const { request, context } = signedWebhook(response);
+  request.rawBody = Buffer.from(JSON.stringify({ ...response, extraData: { authCode: 'TAMPER' } }));
+  await audit.run(async () => assert.rejects(() => guard.canActivate(context), /potpis/));
+  assert.equal(rows.some(row => row.stage === 'RAW_PAYLOAD'), false);
+  assert.equal(rows.find(row => row.stage === 'REJECTED').signatureVerified, false);
+});
 test('keeps complete provider JSON structure, primitive arrays, nulls and authorization details', () => {
   const safe = sanitizeAllSecureJson({ ...response, extra: { items: [false, null, 5, 'message', { adapterField: 'value' }] } });
   assert.equal(safe.transactionStatus, 'SUCCESS');

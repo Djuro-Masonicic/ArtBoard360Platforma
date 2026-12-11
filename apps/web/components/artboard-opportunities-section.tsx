@@ -47,7 +47,7 @@ export function ArtBoardOpportunitiesSection() {
           className="artboard-opportunities__eyebrow"
           data-opportunities-reveal
           style={{ "--opportunities-delay": "180ms" } as CSSProperties}
-        ><span aria-hidden="true" /> Oglasna tabla</p>
+        >Oglasna tabla</p>
         <div className="artboard-opportunities__header">
           <h2
             className="artboard-opportunities__title"
@@ -81,7 +81,7 @@ export function ArtBoardOpportunitiesSection() {
                   <h3>Pronađi priliku. Prijavi se lakše.</h3>
                 </div>
               </div>
-              <p>Pretraži relevantne oglase, filtriraj prilike i izaberi podatke i materijale koje želiš da uključiš u prijavu. Uz ArtBoard profil, Premium korisnici mogu se prijaviti jednim klikom.</p>
+              <p>Pretraži relevantne oglase, filtriraj prilike i izaberi podatke i materijale koje želiš da uključiš u prijavu.</p>
               <Link href={siteRoutes.opportunities}>Pogledaj oglase <ArrowRight size={15} aria-hidden="true" /></Link>
             </article>
 

@@ -2,6 +2,8 @@
    ArtStudio home shares the weight/spacing tokens, with its own sizes/leading.
    Dashboard, editor and export documents never receive the public-page marker. */
 :root {
+  --ab-color-ink: #282a2f;
+  --ab-color-ink-rgb: 40, 42, 47;
   --ab-brand-cta-gradient: linear-gradient(100deg, #0875ff 0%, #713bfa 24%, #c52aa0 42%, #f52346 60%, #ff7a24 80%, #e5ad00 100%);
   --public-font-smoothing: auto;
   --public-font-synthesis-weight: none;

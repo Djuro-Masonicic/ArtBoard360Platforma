@@ -12,7 +12,7 @@ const {paymentReceiptRows}=require('../src/modules/payments/payment-receipt-summ
 const {paymentReceiptCopy}=require('../src/mail/payment-receipt-copy');
 const {ResendMailService}=require('../src/mail/resend-mail.service');
 const now=new Date('2026-12-10T08:33:08.148Z'), id='00000000-0000-4000-8000-000000000001';
-const raw={uuid:'gateway-test-123',returnData:{_TYPE:'cardData',type:'visa',firstSixDigits:'411111',lastFourDigits:'1111',
+const raw={result:'OK',uuid:'gateway-test-123',returnData:{_TYPE:'cardData',type:'visa',firstSixDigits:'411111',lastFourDigits:'1111',
   cardNumber:'4111111111111111',cvv:'123',fingerprint:'private-fingerprint',cardHolder:'Private Name'},extraData:{authCode:'001234',referenceId:'private-token'}};
 const fixture=(data=raw,status='PAID',service='PORTFOLIO')=>buildPaymentReceipt(data,id,status,490,now,service);
 
@@ -22,11 +22,28 @@ test('verified callback and nested status data yield the same receipt without PA
   assert.equal(flat.transactionId,raw.uuid);assert.equal(flat.product,'PORTFOLIO');assert.equal(flat.authorizationCode,'001234');
   const serialized=JSON.stringify(flat);for(const forbidden of ['4111111111111111','private-token','private-fingerprint','Private Name','cardNumber','cvv'])assert(!serialized.includes(forbidden));
 });
-test('malformed card fragments are rejected and authorization values are never truncated or fabricated',()=>{
-  const receipt=fixture({...raw,returnData:{...raw.returnData,firstSixDigits:'4111111111111111',lastFourDigits:'4111111111111111'},extraData:{authCode:'123456-unsafe'}});
+test('authorization uses exactly six characters and never fabricates a code or truncates a PAN into one',()=>{
+  const receipt=fixture({...raw,returnData:{...raw.returnData,firstSixDigits:'4111111111111111',lastFourDigits:'4111111111111111'},extraData:{authCode:'12-456-invalid'}});
   assert.equal(receipt.first6,null);assert.equal(receipt.last4,null);assert.equal(receipt.authorizationCode,null);
   assert.equal(fixture({...raw,extraData:{}}).authorizationCode,null);
   assert.equal(fixture(raw,'FAILED').authorizationCode,null);
+  assert.equal(fixture({...raw,extraData:{authCode:'ABC12300-extra'}}).authorizationCode,'ABC123');
+  assert.equal(fixture({...raw,extraData:{},resultDetails:{ConnectorTxID3:'XYZ98700'}}).authorizationCode,'XYZ987');
+  assert.equal(fixture({...raw,extraData:{ConnectorTxID3:'A1B2C300'}}).authorizationCode,'A1B2C3');
+  assert.equal(fixture({...raw,extraData:{authCode:raw.returnData.cardNumber}}).authorizationCode,null);
+  assert.equal(fixture({...raw,extraData:{authCode:'123'}}).authorizationCode,null);
+});
+
+test('provider result codes and descriptions support callbacks, status errors and explicit missing data',()=>{
+  assert.equal(fixture().responseCode,'OK');
+  assert.equal(fixture({...raw,result:undefined,transactionStatus:'SUCCESS'}).responseCode,'SUCCESS');
+  const failed=fixture({...raw,result:'ERROR',errors:[{code:'2006',message:'Payment declined',adapterMessage:'Insufficient funds'}]},'FAILED');
+  assert.equal(failed.responseCode,'2006');assert.equal(failed.responseDescription,'Payment declined · Insufficient funds');
+  assert.equal(fixture({...raw,result:'ERROR',errorCode:0,errorMessage:'Rejected'},'FAILED').responseCode,'0');
+  const missing=fixture({...raw,result:undefined,extraData:{}});assert.equal(missing.responseCode,null);assert.equal(missing.authorizationCode,null);
+  assert(fixture({...raw,result:'ERROR'},'FAILED').responseDescription.includes('nije dostavio detaljan razlog'));
+  const masked=fixture({...raw,result:'ERROR',errorMessage:'isolated-test-only 4111111111111111 <b>declined</b>\nretry',transactionToken:'secret-transaction-token',message:'token=secret-transaction-token'},'FAILED');
+  for(const forbidden of ['isolated-test-only','4111111111111111','secret-transaction-token','<b>'])assert(!masked.responseDescription.includes(forbidden));
 });
 test('store and read expose only a validated projection of durable receipt metadata',async()=>{
   let saved;const writer={allSecureLog:{create:async input=>{saved=input.data;}}};await storePaymentReceipt(writer,fixture(),raw.uuid,{purchaseId:id});
@@ -54,6 +71,9 @@ test('front and email share labels, amounts, Montenegro time and explicit missin
   const receipt=fixture(),rows=paymentReceiptRows(receipt),copy=paymentReceiptCopy(receipt,'buyer@example.invalid');
   for(const row of rows){assert(copy.text.includes(`${row.label}: ${row.value}`));assert(copy.html.includes(row.label));}
   assert(copy.text.includes('4,90 EUR'));assert(copy.text.includes('09:33:08'));assert(copy.text.includes('•••• 1111'));
+  assert.equal(rows.at(-1).label,'Datum potvrde (Crna Gora)');
+  assert.equal(rows.find(row=>row.label==='Kod rezultata (response code)').value,'OK');
+  assert(copy.text.indexOf('Broj narudžbine:')<copy.text.indexOf('Iznos:'));
   const missing=paymentReceiptRows(fixture({...raw,returnData:{},extraData:{}}));assert.equal(missing.find(x=>x.label==='Kod autorizacije').value,'Nije dostavljeno');
   const attack=paymentReceiptCopy({...receipt,merchantName:'<script>alert(1)</script>'},'<img onerror=alert(1)>');
   assert(!attack.html.includes('<script>'));assert(!attack.html.includes('<img onerror'));assert(attack.html.includes('&lt;script&gt;'));
@@ -69,4 +89,16 @@ test('Portfolio, Generator and Premium emails contain one complete receipt insid
   assert.equal(messages[0].options.idempotencyKey,`portfolio-purchase-confirmation/${id}`);
   const out=path.resolve(__dirname,'../../../.tmp/legal-payment-ui');fs.mkdirSync(out,{recursive:true});fs.writeFileSync(path.join(out,'payment-receipt-email.html'),messages[0].body.html);
   fs.writeFileSync(path.join(out,'payment-receipt-fixture.json'),JSON.stringify(fixture(),null,2));
+});
+
+test('failed Portfolio, CV, Generator and Premium emails use the same full receipt without delivery links',async()=>{
+  const mail=new ResendMailService(),messages=[];
+  mail.client={emails:{send:async(body,options)=>{messages.push({body,options});return{data:{id:'synthetic-message'}}}}};
+  const failure={...raw,result:'ERROR',errors:[{code:'2006',message:'Insufficient funds'}]};
+  for(const product of ['PORTFOLIO','CV','GENERATOR_PACK'])await mail.sendPaymentFailureNotice({email:'buyer@example.invalid',receipt:fixture(failure,'FAILED',product)});
+  await mail.sendSubscriptionBillingNotice({email:'buyer@example.invalid',invoiceId:'invoice-test',amountCents:890,paid:false,suspended:false,attempts:1,nextRetryDate:'2026-12-11',idempotencyKey:'isolated-premium-failure',receipt:fixture(failure,'FAILED','PREMIUM')});
+  assert.equal(messages.length,4);
+  for(const{body}of messages){for(const required of ['2006','Insufficient funds','Neuspješno','09:33:08','Nije odobrena'])assert(body.text.includes(required),required);assert(!body.html.includes('access='));assert(!body.text.includes('potvrda kupovine'));}
+  assert.equal(messages[0].options.idempotencyKey,`payment-failure/${id}/${raw.uuid}`);
+  await assert.rejects(()=>mail.sendPaymentFailureNotice({email:'buyer@example.invalid',receipt:fixture()}));
 });

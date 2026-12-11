@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "@/components/ui-link";
 import type { ReactNode } from "react";
 import { siteRoutes } from "@/lib/site-routes";
+import { artBoardFreeFeatures as freeFeatures, artBoardPremiumFeatures as premiumFeatures, artBoardPremiumDescription } from "@/lib/artboard-plans";
 import styles from "./packages-page.module.css";
 
 export const metadata: Metadata = {
@@ -9,26 +10,7 @@ export const metadata: Metadata = {
   description: "Počni besplatno. Istraži ArtBoard pakete i izaberi Premium kada ti bude potrebno.",
 };
 
-const freeFeatures = [
-  "Besplatna prijava i profil",
-  "Uređivanje profila jednom mjesečno",
-  "1 besplatna Instagram objava (10 dodatnih za 4,90\u00a0€)",
-  "1 besplatan Portfolio Builder export",
-  "1 besplatna QR vizit karta",
-  "Prisustvo u pretraživaču umjetnika",
-  "Pregled oglasne table",
-];
-const premiumFeatures = [
-  { label: "Neograničeno uređivanje profila i radova" },
-  { label: "Automatsko povezivanje profila i portfolija" },
-  { label: "10 Instagram objava mjesečno (10 dodatnih za 4,90\u00a0€)" },
-  { label: "5 Portfolio Builder exporta mjesečno (dodatni 4,90\u00a0€)" },
-  { label: "Neograničen export QR vizit kartica" },
-  { label: "Pristup ArtBoard Edu sadržajima", comingSoon: true },
-  { label: "Mogućnost kreiranja i prodaje Edu sadržaja", comingSoon: true },
-];
-
-function Features({ items }: { items: Array<{ label: string; comingSoon?: boolean }> }) {
+function Features({ items }: { items: readonly { label: string; comingSoon?: boolean }[] }) {
   return <>
     <p className={styles.included} data-ab-type="eyebrow">Uključeno</p>
     <ul className={styles.features}>
@@ -74,7 +56,7 @@ export default function PackagesPage() {
               <p className={styles.price} data-ab-type="price"><span className={styles.pricePrefix}>od</span><span className={styles.gradientText}>8,90€</span></p>
             </div>
             <div className={styles.divider} aria-hidden="true" />
-            <p className={styles.description}>Isti Premium pristup. Ti biraš iznos koji ti trenutno odgovara.</p>
+            <p className={styles.description}>{artBoardPremiumDescription}</p>
             <Features items={premiumFeatures} />
             <Link className={`${styles.action} ${styles.premiumAction}`} href="/artist/subscribe">Izaberi svoj iznos</Link>
           </div>

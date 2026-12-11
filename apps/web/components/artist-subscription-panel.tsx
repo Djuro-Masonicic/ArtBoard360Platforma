@@ -4,12 +4,12 @@ import Link from "@/components/ui-link";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { subscriptionDate as date, subscriptionMoney as money, type SubscriptionOverview } from "@/lib/subscription-overview";
+import { artBoardFreeFeatures, artBoardPremiumFeatures as premiumFeatures, artBoardPremiumDescription } from "@/lib/artboard-plans";
 import { updateSubscriptionRenewal } from "@/services/artist-subscriptions";
 import styles from "./artist-subscription-panel.module.css";
 import { UiLoader } from "./ui-loader";
 
-const freeFeatures = ["Besplatna prijava i profil", "Uređivanje profila jednom mjesečno", "1 besplatna Instagram objava (10 dodatnih za 4,90 €)", "1 besplatan Portfolio Builder export", "1 besplatna QR vizit karta", "Prisustvo u pretraživaču umjetnika", "Pregled oglasne table"];
-const premiumFeatures = ["Neograničeno uređivanje profila i radova", "Automatsko povezivanje profila i portfolija", "10 Instagram objava mjesečno (10 dodatnih za 4,90 €)", "5 Portfolio Builder exporta mjesečno (dodatni 4,90 €)", "Neograničen export QR vizit kartica", "Pristup ArtBoard Edu sadržajima", "Mogućnost kreiranja i prodaje Edu sadržaja"];
+const freeFeatures = artBoardFreeFeatures.map(label => ({ label, comingSoon: false }));
 
 function Check() { return <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12.5l4.2 4.2L19 7" /></svg>; }
 function Usage({ title, text, total, used }: { title: string; text: string; total?: number; used?: number | null }) {
@@ -143,8 +143,8 @@ export function ArtistSubscriptionPanel({ initialOverview }: { initialOverview: 
     <section className={styles.plans} aria-label="Planovi"><span className={styles.eyebrow}>Planovi</span><div className={styles.planGrid}>
       {[false, true].map(isPremium => <div key={String(isPremium)} className={isPremium ? styles.premiumFrame : styles.freeFrame}>
         <article className={styles.comparison}><div className={styles.comparisonHeading}><h2>{isPremium ? "Premium" : "Free"}</h2><strong>{isPremium ? "od " + money(prices.premiumMinimumCents) + " mjesečno" : "0 €"}</strong></div>
-          {isPremium ? <p>Iznos biraš od 8,90 do 30 € mjesečno; pristup je isti za svaki iznos.</p> : null}
-          <ul>{(isPremium ? premiumFeatures : freeFeatures).map((feature, i) => <li key={feature}><Check /><span>{feature}{isPremium && i >= 5 ? <small>Uskoro</small> : null}</span></li>)}</ul>
+          {isPremium ? <p>{artBoardPremiumDescription}</p> : null}
+          <ul>{(isPremium ? premiumFeatures : freeFeatures).map(({ label, comingSoon }) => <li key={label}><Check /><span>{label}{comingSoon ? <small>Uskoro</small> : null}</span></li>)}</ul>
           {isPremium === premium ? <span className={styles.current}>Trenutni plan</span> : null}
         </article>
       </div>)}

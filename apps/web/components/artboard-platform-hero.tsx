@@ -8,6 +8,7 @@ import {
   ARTBOARD_TRANSITION_DURATION_MS,
   ARTBOARD_TRANSITION_SESSION_KEY,
   hasSeenArtBoardIntro,
+  getArtBoardIntroDurationMs,
 } from "@/components/artboard-transition-link";
 import { siteRoutes } from "@/lib/site-routes";
 import { ARTBOARD_HERO_MOBILE_ARTWORK_COUNT, artBoardHeroCardPaths } from "@/lib/artboard-hero";
@@ -22,9 +23,12 @@ export function ArtBoardPlatformHero({ artworks }: { artworks: HeroArtworkPrevie
   const sectionRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
-    const transitionStartedAt = Number(
-      window.sessionStorage.getItem(ARTBOARD_TRANSITION_SESSION_KEY),
-    );
+    let transitionStartedAt = 0;
+    try {
+      transitionStartedAt = Number(window.sessionStorage.getItem(ARTBOARD_TRANSITION_SESSION_KEY));
+    } catch {
+      // Private browsing can disable session storage.
+    }
     const followedStudioTransition =
       Number.isFinite(transitionStartedAt) &&
       Date.now() - transitionStartedAt < ARTBOARD_TRANSITION_DURATION_MS;
@@ -32,7 +36,7 @@ export function ArtBoardPlatformHero({ artworks }: { artworks: HeroArtworkPrevie
       ? 420
       : hasSeenArtBoardIntro()
         ? 0
-        : ARTBOARD_TRANSITION_DURATION_MS - 320;
+        : getArtBoardIntroDurationMs() - 320;
     const timeoutId = window.setTimeout(() => setIsReady(true), revealDelay);
 
     return () => window.clearTimeout(timeoutId);

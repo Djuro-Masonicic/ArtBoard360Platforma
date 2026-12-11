@@ -14,8 +14,8 @@ const steps = [
     icon: UserRound,
     tone: "blue",
     href: "/prijava",
-    artwork: "/artboard-how/01.jpg",
-    artworkAlt: "Kreiranje i uređivanje umjetničkog profila na računaru",
+    artwork: "/artboard-how/1-kreiraj-profil.jpg",
+    artworkAlt: "ArtBoard prijava umjetnika: unos osnovnih podataka za profil",
   },
   {
     number: "02",
@@ -24,8 +24,8 @@ const steps = [
     icon: FileText,
     tone: "red",
     href: "/portfolio-builder",
-    artwork: "/artboard-how/02.jpg",
-    artworkAlt: "Priprema profesionalne prezentacije umjetničkog rada",
+    artwork: "/artboard-how/2-pripremi-prezentaciju.jpg",
+    artworkAlt: "ArtBoard dashboard: upravljanje radovima za profesionalnu prezentaciju",
   },
   {
     number: "03",
@@ -34,8 +34,8 @@ const steps = [
     icon: Share2,
     tone: "yellow",
     href: "/umjetnici",
-    artwork: "/artboard-how/03.jpg",
-    artworkAlt: "Dijeljenje umjetničkog rada i povezivanje sa publikom",
+    artwork: "/artboard-how/3-podijeli-i-povezi-se.jpg",
+    artworkAlt: "ArtBoard javni profil umjetnika sa biografijom i izdvojenim radovima",
   },
 ] as const;
 
@@ -86,7 +86,7 @@ export function ArtBoardJourneySection() {
           data-journey-reveal
           style={{ "--journey-delay": "180ms" } as CSSProperties}
         >
-          Tvoj put od prijave do <span className="artboard-journey__title-gradient">profesionalne prezentacije</span>.
+          Tvoj put od prijave do profesionalne prezentacije.
         </h2>
 
         <div className="artboard-journey__path">

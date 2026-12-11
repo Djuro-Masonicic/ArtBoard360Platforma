@@ -6,37 +6,39 @@ import { useEffect, useRef, useState } from "react";
 
 import { siteRoutes } from "@/lib/site-routes";
 
-const asset = (name: string) => `/artstudio-home/${name}.jpg`;
+const asset = (name: string) => `/artboard-tools/${name}.jpg`;
 
 const groups = [
   {
     title: "Profil", accent: "blue", color: "#1673f2", foreground: "#fff", ring: "rgba(22,115,242,.24)", rgb: "22,115,242",
     items: [
-      { title: "Besplatan umjetnički profil", description: "Predstavi svoju biografiju, iskustvo, radove, izložbe i kontakt informacije.", href: "/prijava", action: "Kreiraj profil", icon: "profile", preview: { type: "single", images: ["4ba8b03d-36fe-4d69-8448-eef3721956b8"] } },
-      { title: "Upravljanje profilom", description: "Dodaj nove radove i ažuriraj podatke bez ponovnog slanja cijele prijave.", href: siteRoutes.login, action: "Uloguj se", icon: "sliders", preview: { type: "single", images: ["b54aa7bc-1a9c-4c2f-900d-af611d89c065"] } },
-      { title: "Pretraživač umjetnika", description: "Postani dio kataloga kroz koji publika, kustosi, institucije i poslodavci mogu pronaći tvoj rad.", href: siteRoutes.artists, action: "Istraži umjetnike", icon: "search", preview: { type: "single", images: ["00266c37-2a89-40e2-89b1-f32f91dcdc6f"] } },
+      { title: "Besplatan umjetnički profil", description: "Predstavi svoju biografiju, iskustvo, radove, izložbe i kontakt informacije.", href: "/prijava", action: "Kreiraj profil", icon: "profile", preview: { type: "single", images: ["1-profil/1-besplatan-umjetnicki-profil"] } },
+      { title: "Upravljanje profilom", description: "Dodaj nove radove i ažuriraj podatke bez ponovnog slanja cijele prijave.", href: siteRoutes.login, action: "Uloguj se", icon: "sliders", preview: { type: "single", images: ["1-profil/2-upravljanje-profilom"] } },
+      { title: "Pretraživač umjetnika", description: "Postani dio kataloga kroz koji publika, kustosi, institucije i poslodavci mogu pronaći tvoj rad.", href: siteRoutes.artists, action: "Istraži umjetnike", icon: "search", preview: { type: "single", images: ["1-profil/3-pretrazivac-umjetnika"] } },
     ],
   },
   {
     title: "Alati", accent: "red", color: "#ec2a30", foreground: "#fff", ring: "rgba(236,42,48,.24)", rgb: "236,42,48",
     items: [
-      { title: "Generator promotivnih materijala", description: "Kreiraj vizuale za društvene mreže i promociju koristeći svoje podatke i radove.", href: "/generator", action: "Kreiraj materijale", icon: "instagram", preview: { type: "vertical", images: ["c7216350-1998-4931-a38a-79e9d2e167eb", "681d4322-a3df-4d97-a0e1-47da49063f11", "0c1234c0-54c1-42d9-b3a0-853d518018d3"] } },
-      { title: "Portfolio Builder", description: "Pretvori podatke i radove sa svog profila u profesionalno dizajniran portfolio i CV.", href: siteRoutes.portfolioBuilder, action: "Kreiraj portfolio", icon: "document", preview: { type: "vertical", images: ["0b98e0e8-e839-4a41-9a00-cea8e09cd57f", "f8ef836b-4f6e-459b-865c-7a3696208050", "af882f24-2026-4eea-bf20-f86ee745314e"] } },
-      { title: "QR vizit karta", description: "Podijeli profil, portfolio i kontakt putem personalizovane kartice sa QR kodom.", href: "/qr-vizit-karta", action: "Kreiraj vizit kartu", icon: "card", preview: { type: "horizontal", images: ["16059680-9eb7-4e29-84d8-b2e2e2a12275", "a06d05e2-e44a-4f36-8494-1fee65412b3d"] } },
+      { title: "Generator promotivnih materijala", description: "Kreiraj vizuale za društvene mreže i promociju koristeći svoje podatke i radove.", href: "/generator", action: "Kreiraj materijale", icon: "instagram", preview: { type: "vertical", images: ["2-alati/1-generator-promotivnih-materijala_1", "2-alati/1-generator-promotivnih-materijala_2", "2-alati/1-generator-promotivnih-materijala_3"], overviewImage: "2-alati/1-generator-promotivnih-materijala_siroki-prikaz" } },
+      { title: "Portfolio Builder", description: "Pretvori podatke i radove sa svog profila u profesionalno dizajniran portfolio i CV.", href: siteRoutes.portfolioBuilder, action: "Kreiraj portfolio", icon: "document", preview: { type: "vertical", images: ["2-alati/2-portfolio-builder_1", "2-alati/2-portfolio-builder_2", "2-alati/2-portfolio-builder_3"], overviewImage: "2-alati/2-portfolio-builder_siroki-prikaz" } },
+      { title: "QR vizit karta", description: "Podijeli profil, portfolio i kontakt putem personalizovane kartice sa QR kodom.", href: "/qr-vizit-karta", action: "Kreiraj vizit kartu", icon: "card", preview: { type: "horizontal", images: ["2-alati/3-qr-vizit-karta_1", "2-alati/3-qr-vizit-karta_2"], overviewImage: "2-alati/3-qr-vizit-karta_siroki-prikaz" } },
     ],
   },
   {
     title: "Prilike", accent: "yellow", color: "#ffd12e", foreground: "#111318", ring: "rgba(255,209,46,.24)", rgb: "255,209,46",
     items: [
-      { title: "Oglasna tabla", description: "Pronađi pozive, poslove, konkurse, rezidencije i druge profesionalne prilike.", href: siteRoutes.opportunities, action: "Pogledaj oglase", icon: "briefcase", preview: { type: "single", images: ["03bbfe73-e6a9-468e-8711-7ea76df26ce5"] } },
+      { title: "Oglasna tabla", description: "Pronađi pozive, poslove, konkurse, rezidencije i druge profesionalne prilike.", href: siteRoutes.opportunities, action: "Pogledaj oglase", icon: "briefcase", preview: { type: "single", images: ["3-prilike/1-oglasna-tabla"] } },
       { title: "ArtBoard Edu", description: "Uči kroz praktične kurseve na svom jeziku ili kreiraj svoje, podijeli znanje i zaradi.", action: "Uskoro", icon: "education", badge: "uskoro" },
-      { title: "Fleksibilno članstvo", description: "Besplatna opcija je uvijek tu, a Premium mogućnosti dobijaš uz iznos koji sam biraš.", href: siteRoutes.pricing, action: "Pogledaj pakete", icon: "star", preview: { type: "single", images: ["feb490f9-5af6-48ea-9879-3fd057005305"] } },
+      { title: "Fleksibilno članstvo", description: "Besplatna opcija je uvijek tu, a Premium mogućnosti dobijaš uz iznos koji sam/a biraš.", href: siteRoutes.pricing, action: "Pogledaj pakete", icon: "star", preview: { type: "single", images: ["3-prilike/2-fleksibilno-clanstvo"] } },
     ],
   },
 ] as const;
 
 type ToolIconName = (typeof groups)[number]["items"][number]["icon"];
-type ToolPreviewData = { readonly images: readonly string[]; readonly type: string };
+type ToolPreviewData = { readonly images: readonly [string, ...string[]]; readonly type: string; readonly overviewImage?: string };
+
+const overviewAsset = (preview: ToolPreviewData) => asset(preview.overviewImage ?? preview.images[0]);
 
 export function ArtBoardToolsSection() {
   const sectionRef = useRef<HTMLElement>(null);
@@ -128,7 +130,7 @@ export function ArtBoardToolsSection() {
           <div className="artboard-toolkit__overview-head">
             <div className="artboard-toolkit__tabs" role="tablist" aria-label="Grupe ArtBoard alata">
               {groups.map((group, index) => (
-                <button aria-controls="artboard-toolkit-panel" aria-selected={activeGroup === index} id={`artboard-toolkit-tab-${index}`} key={group.title} onClick={() => setActiveGroup(index)} onKeyDown={(event) => handleTabKeyDown(event, index)} role="tab" style={{ "--tab-color": group.color } as CSSProperties} tabIndex={activeGroup === index ? 0 : -1} type="button">
+                <button aria-controls="artboard-toolkit-panel" aria-selected={activeGroup === index} data-accent={group.accent} id={`artboard-toolkit-tab-${index}`} key={group.title} onClick={() => setActiveGroup(index)} onKeyDown={(event) => handleTabKeyDown(event, index)} role="tab" style={{ "--tab-color": group.color } as CSSProperties} tabIndex={activeGroup === index ? 0 : -1} type="button">
                   <i aria-hidden="true" />{group.title}<b aria-hidden="true" />
                 </button>
               ))}
@@ -138,7 +140,7 @@ export function ArtBoardToolsSection() {
             {selected.items.map((item) => (
               <article className="artboard-toolkit__tab-card" key={item.title}>
                 {"preview" in item ? (
-                  <Link aria-label={item.action} className="artboard-toolkit__tab-media" href={item.href} style={{ "--tool-ring": selected.ring } as CSSProperties}><img alt="" decoding="async" loading="lazy" src={asset(item.preview.images[0])} /></Link>
+                  <Link aria-label={item.action} className="artboard-toolkit__tab-media" href={item.href}><img alt="" decoding="async" height={600} loading="lazy" src={overviewAsset(item.preview)} width={960} /></Link>
                 ) : (
                   <div className="artboard-toolkit__tab-media artboard-toolkit__tab-media--empty"><ToolGlyph name={item.icon} /></div>
                 )}

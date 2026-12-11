@@ -11,6 +11,22 @@ export class PortfolioPurchaseMailService {
 
   constructor(private readonly prisma: PrismaService, private readonly mail: ResendMailService) {}
 
+  // Called after the first verified transition to FAILED, never for a transport
+  // timeout, browser redirect or pending/forged callback. No delivery grant.
+  async sendFailure(purchaseId: string): Promise<void> {
+    try {
+      const purchase = await this.prisma.portfolioPurchase.findFirst({ where: {
+        id: purchaseId, provider: "allsecure", status: "FAILED", product: { in: ["PORTFOLIO", "CV", "GENERATOR_PACK"] },
+      }, select: { buyerEmail: true, providerPaymentRef: true } });
+      if (!purchase?.buyerEmail || !purchase.providerPaymentRef) return;
+      const receipt = await readPaymentReceipt(this.prisma, { purchaseId });
+      if (!receipt || receipt.status !== "FAILED" || receipt.transactionId !== purchase.providerPaymentRef) return;
+      await this.mail.sendPaymentFailureNotice({ email: purchase.buyerEmail, receipt });
+    } catch {
+      this.logger.error(`Payment failure email was not sent for ${purchaseId}. Payment remains unchanged; manual retry may be required.`);
+    }
+  }
+
   // Called only after the transaction that first changes the order to PAID.
   // Mail delivery is separate from settlement: a mail failure never reverses a payment.
   async sendConfirmation(purchaseId: string): Promise<void> {

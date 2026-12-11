@@ -12,7 +12,6 @@ import { ArtBoardToolsSection } from "@/components/artboard-tools-section";
 import { ArtBoardTestimonialsSection } from "@/components/artboard-testimonials-section";
 import { ArtBoardVerificationSection } from "@/components/artboard-verification-section";
 import { ArtBoardWhySection } from "@/components/artboard-why-section";
-import { artBoardTestimonialOrder } from "@/components/artboard-testimonial-authors";
 import { getArtists } from "@/services/artists";
 import { getArtBoardStats } from "@/services/stats";
 import type { Artist } from "@/types/api";
@@ -28,7 +27,7 @@ const artBoardFaqs = [
   {
     question: "Šta uključuje besplatna prijava na ArtBoard?",
     answer:
-      "Besplatna prijava uključuje kreiranje profila, prisustvo u ArtBoard pretraživaču, uređivanje profila jednom mjesečno, prvi Portfolio Builder export, ograničen broj promotivnih materijala i pregled oglasne table.",
+      "Besplatna prijava uključuje umjetnički profil i prisustvo u ArtBoard pretraživaču, uređivanje profila jednom mjesečno, 1 besplatnu Instagram objavu, 1 besplatan Portfolio Builder export i 1 besplatnu QR vizit kartu.",
   },
   {
     question: "Ko može da se prijavi?",
@@ -48,12 +47,12 @@ const artBoardFaqs = [
   {
     question: "Da li je Portfolio Builder besplatan?",
     answer:
-      "Alat možeš isprobati besplatno, a prvi export je uključen. Nakon toga možeš kupiti pojedinačni export ili koristiti neograničene exporte kroz Premium članstvo.",
+      "Alat možeš isprobati besplatno, a prvi export uz besplatan nalog je uključen. Premium uključuje 5 exporta mjesečno. Dodatni export možeš kupiti za 4,90 €.",
   },
   {
     question: "Kako funkcioniše fleksibilna Premium cijena?",
     answer:
-      "Sam biraš iznos između 5€ i 30€. Bez obzira na izabrani iznos, dobijaš pristup istim Premium funkcionalnostima.",
+      "Sam/a biraš mjesečni iznos od 8,90 € do 30 €. Bez obzira na izabrani iznos, dobijaš pristup istim Premium funkcionalnostima.",
   },
   {
     question: "Mogu li da promijenim ili otkažem Premium članstvo?",
@@ -64,11 +63,6 @@ const artBoardFaqs = [
     question: "Ko može da objavi oglas?",
     answer:
       "Oglase mogu besplatno objavljivati kompanije, kulturne organizacije, galerije, institucije i drugi pojedinci ili timovi koji traže umjetnike i kreativne saradnike.",
-  },
-  {
-    question: "Kako funkcioniše prijava na oglas jednim klikom?",
-    answer:
-      "Premium korisnici mogu izabrati podatke sa profila, CV i portfolio koje žele da pošalju, a ArtBoard od tih materijala automatski formira prijavu.",
   },
   {
     question: "Da li zadržavam prava na svoje radove?",
@@ -158,14 +152,9 @@ export default async function ArtBoardPage() {
   const communityArtists = toCommunityArtists(getRandomArtists(artists, artists.length))
     .sort((left, right) => Number(right.artworks.length > 1) - Number(left.artworks.length > 1));
   const heroArtworks = getRandomHeroArtworks(artists, ARTBOARD_HERO_ARTWORK_COUNT);
-  const testimonialAuthors = new Set(artBoardTestimonialOrder.map((name) => name.trim().toLocaleLowerCase()));
-  const testimonialArtistAvatars = artists.filter((artist) => testimonialAuthors.has(artist.name.trim().toLocaleLowerCase())).flatMap((artist) => {
-    const avatarUrl = artist.profileThumbnailUrl || artist.profileImageUrl;
-    return avatarUrl ? [{ name: artist.name, avatarUrl }] : [];
-  });
 
   return (
-    <main className="artboard-platform-page relative isolate -mx-5 -mt-8 overflow-x-clip pb-0 pt-[73px] text-[#252933] sm:-mx-8 sm:-mt-10 lg:-mx-10 lg:-mt-12 xl:pt-[77px]">
+    <main className="artboard-platform-page relative isolate -mx-5 -mt-8 overflow-x-clip pb-0 pt-0 text-[#252933] sm:-mx-8 sm:-mt-10 lg:-mx-10 lg:-mt-12">
       <ArtBoardMotionGuard />
       <div
         className="artboard-platform-gradient-bg pointer-events-none absolute inset-0 -z-10 opacity-95"
@@ -174,7 +163,7 @@ export default async function ArtBoardPage() {
       <div className="pointer-events-none absolute right-[-16vw] top-[860px] -z-10 h-[42vw] w-[42vw] rounded-full border border-[#dce5f1]" />
       <div className="artboard-hero-proof-stage">
         <ArtBoardPlatformHero artworks={heroArtworks} />
-        <ArtBoardProofStrip metrics={proofItems} />
+        <ArtBoardProofStrip artists={communityArtists} metrics={proofItems} />
       </div>
 
       <ArtBoardWhySection />
@@ -187,7 +176,7 @@ export default async function ArtBoardPage() {
 
       <ArtBoardVerificationSection />
 
-      <ArtBoardTestimonialsSection artistAvatars={testimonialArtistAvatars} />
+      <ArtBoardTestimonialsSection />
 
       <ArtBoardOpportunitiesSection />
 

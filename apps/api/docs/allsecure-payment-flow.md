@@ -733,6 +733,20 @@ API testovi koriste zasebnu bazu `artboard_allsecure_test` i zamjenski Resend tr
 
 Završna provjera: **24/24 API testa**, **15/15 browser provjera**, API i web TypeScript prolaze. Browser provjera obuhvata otvaranje mail linka u novom browseru, HttpOnly kolačić, odbijanje podmetnutog tokena i neplaćene kupovine, bez tokena u HTTP adresama ili browser storageu. Stvarna isporuka u inbox nije testirana ovim izolovanim testovima.
 
+## Podaci potvrde transakcije — usklađivanje 10. decembra 2026.
+
+Prikaz statusa na stranici i HTML/plain-text e-mail koriste isti `paymentReceiptRows()` iz `payment-receipt-summary.ts`. Zajednički ugovor je u zavisnostima neopterećenom `payment-receipt.types.ts`; frontend ne uvozi serverski parser, Prisma ili konfiguraciju sa tajnama.
+
+Potvrda sadrži uslugu, uspješan/neuspješan status, primljeni kod i opis rezultata, broj narudžbine, iznos i valutu, tip i posljednje četiri cifre kartice, broj transakcije, autorizacioni kod i **vrijeme potvrde kao posljednji podatak transakcije**. Zadržan je i raniji prikaz prvih šest cifara. Za Exchange se čitaju `returnData.type`/`lastFourDigits` (i ugniježđeni `creditcardData`); podržani su i nazivi `paymentBrand`/`last4Digits`.
+
+`extraData.authCode`, odnosno alternativni `ConnectorTxID3`, normalizuje se na prvih šest alfanumeričkih karaktera; kraći/neispravan kod i mogući PAN odbacuju se. Neuspjela naplata nema odobren autorizacioni kod. Kodovi/opisi čitaju se iz `errorCode`/`errorMessage`, `errors[].code`/`message`/`adapterMessage` i odgovarajućih alternativnih polja. Ako numerički kod nije dostavljen, može se prikazati stvarno primljeni `result` (`OK`/`ERROR`) ili `transactionStatus`; **ne izmišljamo bankarski kod `00`, autorizaciju ili detaljan razlog**. Slobodan tekst prolazi maskiranje tajni i kartičnih podataka i HTML escaping. Za starije potvrde bez tih podataka prikazuje se da nijesu dostavljeni.
+
+Vrijeme predstavlja prijem provjerene potvrde kod nas, ne nepostojeće polje u Exchange poruci. Kod jednokratnog webhooka isti trenutak koristi se u receipt-u, potvrđenom događaju i `paidAt`; dupli webhook ga ne mijenja. Potvrda se čuva u istoj transakciji kao promjena statusa. U browser i e-mail ide samo eksplicitna javna projekcija, nikada operativni request/response log.
+
+Za PORTFOLIO/CV/GENERATOR_PACK poslije prvog provjerenog prelaska u `FAILED` sada se šalje `sendPaymentFailureNotice()`. Ovaj e-mail ne pravi delivery grant, ne dodaje kredite i ne sadrži privatni PDF link. Ne šalje se za neprovjeren/pending callback ili mrežni timeout. Duplikati ga ne šalju ponovo, a transport ima ključ `payment-failure/<orderId>/<transactionId>`. Greška slanja ne poništava rezultat naplate; kao i za raniju potvrdu uspjeha, može zahtijevati ručni ponovni pokušaj slanja. Premium zadržava postojeći sistem notification claim/idempotency i sada u obavještenje o odbijanju uključuje receipt tačno tog neuspjelog pokušaja.
+
+Nema nove migracije ni env ključa. Izmjene treba objaviti i na API-ju (Railway) i na frontendu (Vercel); stari e-mailovi se ne mijenjaju i ne šalju se retroaktivno. Osnova: [AllSecure obavezni podaci potvrde](https://help.allsecure.xyz/sr-latn-rs/3-uskladivanje/60-koje-podatke-treba-da-parsiram-na-stranici-sa-statusom-transakcije), [API v3 response i status](https://asxgw.com/documentation/apiv3).
+
 ## AllSecure operativni logovi — 2. decembar 2026.
 
 Tabela je `AllSecureLog`. Migracija: `prisma/migrations/20261202110000_allsecure_audit_log/migration.sql`. Dodaje samo tabelu, indekse i opcionu vezu sa `PortfolioPurchase`; ne mijenja istorijske kupovine ili njihove statuse. Stara tabela `PortfolioPaymentEvent` ostaje autoritativna evidencija potvrda/deduplikacije; operativni log nije dokaz uspješne naplate.
@@ -768,6 +782,28 @@ Log nije kopija svih bajtova HTTP poruke: neparsabilan JSON/HTML zamjenjuje se o
 Izolovana provjera bez baze/gateway-a: `node apps/api/test/allsecure-audit.test.cjs`. Provjerava strukturu/maske, granice, DEBIT/STATUS odgovore i greške, korelaciju i završni webhook odgovor koristeći sintetičke poruke i lažni HTTP transport.
 
 Logove otvaraj u Prisma Studio kao `AllSecureLog`, sortiraj `createdAt` opadajuće i filtriraj po `purchaseId` ili `correlationId`. Nema nove javne API rute za čitanje logova. Sadrže email/ime, pa su namijenjeni administratoru sa pristupom bazi. Ne objavljivati dump logova u Gitu niti držati produkcioni Prisma Studio javno dostupan. Automatsko čišćenje/retention i poseban admin UI nijesu dodati.
+
+### Izvorni webhook JSON i autorizacioni kod
+
+Poslije uspješne provjere potpisa, a prije parsiranja bankarskog događaja i obrade kupovine, upisuje se zaseban `AllSecureLog` red: `operation=WEBHOOK`, `stage=RAW_PAYLOAD`, `signatureVerified=true`. `requestData` dolazi direktno iz `request.rawBody`, ne iz naknadno normalizovanog DTO-a. Čuvaju se struktura JSON-a, nepoznata polja konektora, nizovi, `null` i izvorne vrijednosti `authCode`/`ConnectorTxID3`, uključujući eventualni sufiks prije izdvajanja šest karaktera za potvrdu. Odsutno polje se ne dodaje; prazna i `null` vrijednost ostaju razlikovane.
+
+Ovo je **sanitizovani prikaz izvornog JSON-a**, ne doslovan zapis svih bajtova: PAN se maskira, CVV/CVC, tokeni, potpisi i ostale tajne se uklanjaju, a postojeće granice veličine/dubine ostaju aktivne. `metadata` sadrži `bodySource=rawBody`, `payloadFormat=sanitized_json`, `redacted=true`, originalni `byteLength` i `bodySha256`. Neispravan potpis ne dobija ovaj verifikovani zapis; postojeća `RECEIVED`/`REJECTED` evidencija ostaje dostupna. Ne mijenja se originalni Buffer ni odluka o naplati. Ovaj dodatni dijagnostički zapis koristi postojeće best-effort ponašanje audit servisa; njegov neuspjeh ne ponavlja naplatu niti mijenja webhook rezultat.
+
+U pgAdmin Query Tool-u:
+
+```sql
+SELECT "createdAt", "correlationId", "signatureVerified", "requestData", metadata
+FROM public."AllSecureLog"
+WHERE operation = 'WEBHOOK' AND stage = 'RAW_PAYLOAD'
+ORDER BY "createdAt" DESC
+LIMIT 20;
+```
+
+Za određenu narudžbinu možeš dodati `AND "requestData"->>'merchantTransactionId' = '<referenca narudžbine>'`. Povezivanje sa ostalim fazama ide preko `correlationId`, jer u trenutku prijema još nije obavljeno vezivanje za kupovinu. Nije potrebna migracija ili novi env ključ. Za webhook koji stiže na Railway potreban je deploy novog API koda na Railway; lokalni restart ne mijenja javni webhook. Zapis važi za nove prijeme, uključujući eventualnu ponovnu dostavu postojeće poruke; ne dopunjava stare redove retroaktivno.
+
+Za lokalni pgAdmin u Dockeru pokreni `npm run db:admin` iz korijena projekta. Skripta `scripts/start-pgadmin.cjs` koristi privatni `~/.artboard-secrets/allsecure.env` (opciono `--env-file`), istim prioritetom kao Prisma Studio bira `DIRECT_URL`/`DATABASE_URL` i prihvata samo javnu Railway testnu bazu. Otvara `http://127.0.0.1:5050` bez dodatne pgAdmin prijave; server je unaprijed registrovan kao **ArtBoard - zajednicka TEST baza (Railway)**. Kontejner se zove `artboard-pgadmin`, dostupan je samo ovom računaru, a podešavanja ostaju u Docker volume-u. Generisani `pgpass` i ostala lokalna konfiguracija su u ignorisanom `.data/pgadmin`; ne kopirati ih u Git. Skripta ne pokreće API, migracije ili billing job. Za zaustavljanje: `docker stop artboard-pgadmin`.
+
+U pgAdminu proširi server → Databases → svoju bazu → Schemas → public → Tables → `AllSecureLog`, pa desni klik → **View/Edit Data → Last 100 Rows**. Za čitljiviji pregled u Query Tool-u možeš izvršiti read-only upit `SELECT "createdAt", operation, stage, "product", "purchaseId", "httpStatus", "requestData", "responseData", metadata FROM public."AllSecureLog" ORDER BY "createdAt" DESC LIMIT 100;`. pgAdmin prikazuje istu zajedničku bazu, pa SQL izmjene utiču i na lokalnu i na javnu testnu aplikaciju.
 
 Prijem zahtjeva i izlazni DEBIT zahtjev upisuju se prije obrade/pozivanja banke. Ako taj upis ne uspije, zahtjev se odbija prije naplate. Poslije bankarskog poziva ne može postojati atomska transakcija banke i naše baze: ako kasniji log ne može da se upiše, rezultat naplate se ne poništava i ne ponavlja se DEBIT. Bilježi se statična greška u server logu; početni red ostaje dostupan. HTTP_COMPLETED zapis je završna telemetrija poslije odgovora i može izostati pri naglom gašenju procesa.
 

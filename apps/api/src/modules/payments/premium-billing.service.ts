@@ -321,7 +321,9 @@ export class PremiumBillingService {
     ] }, data: { notificationClaimedAt: now } });
     if (!claim.count) return;
     try {
-      const settled = row.status === "PAID" ? await this.prisma.subscriptionPaymentAttempt.findFirst({ where: { invoiceId: id, status: "SUCCEEDED" }, orderBy: { settledAt: "desc" } }) : null;
+      const settled = await this.prisma.subscriptionPaymentAttempt.findFirst({ where: { invoiceId: id,
+        ...(row.status === "PAID" ? { status: "SUCCEEDED" } : { status: "FAILED", ...(key.startsWith("FAILED-") ? { id: key.slice(7) } : {}) }),
+      }, orderBy: { settledAt: "desc" } });
       const receipt = settled ? await readPaymentReceipt(this.prisma, { orderId: settled.id, artistAccountId: row.subscription.artistAccountId }) : null;
       await this.mail.sendSubscriptionBillingNotice({ email: row.subscription.artistAccount.email, invoiceId: row.id, amountCents: row.amountCents, paid: row.status === "PAID", suspended: Boolean(row.subscription.suspendedAt),
         receipt,

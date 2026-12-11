@@ -69,7 +69,7 @@ async function request(a,path,body,method='POST'){
   const r=await fetch(base+path,{method,headers:{...(a?{Authorization:'Bearer '+a.token}:{}),'Content-Type':'application/json'},...(method==='GET'?{}:{body:JSON.stringify(body??{})})});return {status:r.status,body:await r.json()};
 }
 async function intent(a,amountCents=890,key=randomUUID()){const r=await request(a,'/artist-subscriptions/billing/intents',{amountCents,operationKey:key,consent:true});assert.equal(r.status,201,JSON.stringify(r));return r.body;}
-async function pay(a,id){return request(a,`/payments/allsecure/premium/attempts/${id}/debit`,{transactionToken:'synthetic-payment-js-token'});}
+async function pay(a,id){return request(a,`/payments/allsecure/premium/attempts/${id}/debit`,{consent:true,termsVersion:require('../src/config/payment-merchant.json').paymentTermsVersion,transactionToken:'synthetic-payment-js-token'});}
 async function hook(id,result='OK',extra={},tamper=false){const stored=transactions.get(id);const data={...stored,result,...extra};delete data.success;delete data.transactionStatus;
   const body=JSON.stringify(data),date=new Date().toUTCString(),contentType='application/json';const signature=createAllSecureSignature({method:'POST',requestUri:'/payments/allsecure/webhook',body,date,contentType,sharedSecret:env.allsecureSharedSecret});
   const r=await fetch(base+'/payments/allsecure/webhook',{method:'POST',headers:{'Content-Type':contentType,Date:date,'X-Signature':tamper?'invalid':signature},body});return {status:r.status,body:await r.text()};}
@@ -93,7 +93,7 @@ test('intent is idempotent and private; price frozen before INITIAL debit',async
   assert.equal((await request(b,`/artist-subscriptions/billing/attempts/${i.id}`,null,'GET')).status,404);assert.equal((await pay(b,i.id)).status,404);
   assert.equal((await pay(a,i.id)).status,200);assert.equal(calls[0].amount,'16.00');assert.equal(calls[0].transactionIndicator,'INITIAL');assert.equal(calls[0].withRegister,true);
   assert.equal(hasPremiumAccess(await sub(a),new Date(clockDate)),false);assert.equal((await hook(i.id)).status,200);assert.equal(hasPremiumAccess(await sub(a),new Date(clockDate)),true);
-  const c=(await request(a,`/artist-subscriptions/billing/attempts/${i.id}/checkout-context`,null,'GET')).body;assert.equal(c.amountCents,1600);assert.equal(c.purchase.status,'PAID');assert(!JSON.stringify(c).includes(transactions.get(i.id).uuid));
+  const c=(await request(a,`/artist-subscriptions/billing/attempts/${i.id}/checkout-context`,null,'GET')).body;assert.equal(c.amountCents,1600);assert.equal(c.purchase.status,'PAID');assert.equal(c.purchase.receipt.transactionId,transactions.get(i.id).uuid);
 });
 test('forged amount, bad signature and wrong transaction never activate membership',async()=>{
   const a=await artist(),i=await intent(a);await pay(a,i.id);
@@ -103,6 +103,26 @@ test('forged amount, bad signature and wrong transaction never activate membersh
 test('parallel checkout and parallel duplicate webhooks produce one debit and one paid period',async()=>{
   const a=await artist(),i=await intent(a);const r=await Promise.all([pay(a,i.id),pay(a,i.id)]);assert.deepEqual(r.map(x=>x.status).sort(),[200,409]);assert.equal(calls.length,1);
   const h=await Promise.all([hook(i.id),hook(i.id)]);assert(h.every(x=>x.status===200));assert.equal(await prisma.subscriptionInvoice.count({where:{subscription:{artistAccountId:a.id},status:'PAID'}}),1);assert.equal(mails.length,1);
+});
+
+test('failed Premium status and notification share the exact verified attempt receipt, including reason and receipt time',async()=>{
+  const a=await artist(),i=await intent(a);await pay(a,i.id);
+  const result=await hook(i.id,'ERROR',{errors:[{code:'2006',message:'Insufficient funds'}],returnData:{type:'visa',lastFourDigits:'1111'},extraData:{authCode:'ABC12300'}});
+  assert.equal(result.status,200);assert.equal(mails.length,1);
+  const context=(await request(a,`/artist-subscriptions/billing/attempts/${i.id}/checkout-context`,null,'GET')).body;
+  assert.equal(context.purchase.receipt.status,'FAILED');assert.equal(context.purchase.receipt.authorizationCode,null);
+  assert.equal(context.purchase.receipt.responseCode,'2006');assert.equal(context.purchase.receipt.responseDescription,'Insufficient funds');
+  assert.equal(context.purchase.receipt.receivedAt,new Date(clockDate).toISOString());
+  assert.deepEqual(mails[0].receipt,context.purchase.receipt);
+  await hook(i.id,'ERROR');assert.equal(mails.length,1);assert.equal(calls.length,1);
+});
+
+test('successful Premium receipt normalizes the auth suffix and appears identically in the notification',async()=>{
+  const a=await artist(),i=await intent(a);await pay(a,i.id);
+  await hook(i.id,'OK',{returnData:{type:'visa',lastFourDigits:'1111'},extraData:{authCode:'ABC12300'}});
+  const context=(await request(a,`/artist-subscriptions/billing/attempts/${i.id}/checkout-context`,null,'GET')).body;
+  assert.equal(context.purchase.receipt.authorizationCode,'ABC123');assert.equal(context.purchase.receipt.responseCode,'OK');
+  assert.deepEqual(mails[0].receipt,context.purchase.receipt);
 });
 test('webhook arriving before debit response cannot be overwritten',async()=>{
   const a=await artist(),i=await intent(a);onDebit=async()=>{assert.equal((await hook(i.id)).status,200);};await pay(a,i.id);assert.equal((await billing.getAttempt(a.id,i.id,false)).status,'PAID');

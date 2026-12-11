@@ -7,6 +7,7 @@ import {
   type RawBodyRequest,
 } from "@nestjs/common";
 import type { Request } from "express";
+import { createHash } from "node:crypto";
 
 import { env } from "../../config/env";
 import { verifyAllSecureWebhookSignature } from "./allsecure-webhook-signature";
@@ -65,6 +66,13 @@ export class AllSecureWebhookGuard implements CanActivate {
 
     await this.audit.record({ direction: "INBOUND", operation: "WEBHOOK", stage: "SIGNATURE_VERIFIED", signatureVerified: true,
       requestData: this.audit.payload(request.body) });
+    // Capture the provider's original JSON, before schema parsing/settlement can
+    // discard connector-specific fields. Card data and credentials stay masked.
+    await this.audit.record({ direction: "INBOUND", operation: "WEBHOOK", stage: "RAW_PAYLOAD", signatureVerified: true,
+      requestData: this.audit.body(body), metadata: {
+        bodySource: "rawBody", payloadFormat: "sanitized_json", redacted: true,
+        byteLength: body.length, bodySha256: createHash("sha256").update(body).digest("hex"),
+      } });
     return true;
   }
 }

@@ -19,20 +19,22 @@ import type { ArtBoardStats } from "@/services/stats";
 
 import { ArtBoardArtistRail, type CommunityArtist } from "./artboard-community-section";
 import { toCommunityArtists } from "@/lib/community-artists";
+import { artStudioProjects as projects } from "@/lib/artstudio-projects";
+import { artStudioTestimonials as testimonials } from "@/lib/artstudio-testimonials";
 import styles from "./art-studio-home.module.css";
 
 const asset = (id: string, extension = "jpg") => `/artstudio-home/${id}.${extension}`;
 
 const heroImages = [
-  "5a0e3f10-0100-4c1e-9a11-a5360a5e0100",
-  "5a0e3f10-0101-4c1e-9a11-a5360a5e0101",
-  "5a0e3f10-0102-4c1e-9a11-a5360a5e0102",
-  "5a0e3f10-0103-4c1e-9a11-a5360a5e0103",
-  "5a0e3f10-0104-4c1e-9a11-a5360a5e0104",
-  "5a0e3f10-0105-4c1e-9a11-a5360a5e0105",
-  "5a0e3f10-0106-4c1e-9a11-a5360a5e0106",
-  "5a0e3f10-0107-4c1e-9a11-a5360a5e0107",
-].map((id) => asset(id));
+  "hero-kartica-02-foto-039",
+  "hero-kartica-04-foto-018",
+  "hero-kartica-05-foto-030",
+  "hero-kartica-07-foto-015",
+  "hero-kartica-10-foto-035",
+  "hero-kartica-12-foto-009",
+  "hero-kartica-13-foto-082",
+  "hero-kartica-15-foto-008",
+].map((id) => asset(`hero/${id}`, "webp"));
 
 type HeroRailCard =
   | { imageIndex: number }
@@ -91,16 +93,16 @@ const platformFeatures = [
     ariaLabel: "Umjetničke kartice u pretraživaču",
     description: "Umjetnički profil, portfolio i prostor za predstavljanje umjetničkog rada.",
     href: "https://art-board.me/prijava",
-    images: ["8f644d6a-7d62-472c-80e4-8abc0a1157d2", "7ee197e9-b279-479c-8270-15fa77fd6553", "cbda74e6-9754-4948-84c1-6f0eb8accf1d"],
+    images: ["placeholders/predstavi-1__predstavi-1", "placeholders/predstavi-2__predstavi-2", "placeholders/predstavi-3__predstavi-3"],
     label: "Prijavi se besplatno",
     title: "Predstavi svoj rad",
   },
   {
     accent: "red",
-    ariaLabel: "Instagram šabloni u primjeni",
+    ariaLabel: "Portfolio i promotivni materijali",
     description: "Digitalni alati za prezentaciju, promociju i razvoj karijere.",
     href: "https://art-board.me/portfolio-builder",
-    images: ["0c1234c0-54c1-42d9-b3a0-853d518018d3", "c7216350-1998-4931-a38a-79e9d2e167eb", "681d4322-a3df-4d97-a0e1-47da49063f11"],
+    images: ["placeholders/alati-1__ig-04-gallery-v2-kolekcija", "placeholders/alati-2__pb-kartice-naslovna-g", "placeholders/alati-3__ig-01-artist-card-v1-svijetla"],
     label: "Isprobaj Portfolio Builder",
     title: "Koristi praktične alate",
   },
@@ -109,7 +111,7 @@ const platformFeatures = [
     ariaLabel: "Oglasna tabla",
     description: "Konkursi, poslovi, saradnje i druge prilike za karijerni razvoj i zaradu.",
     href: "https://art-board.me/oglasi",
-    images: ["556ff203-0e4a-4f58-a60c-58bdca8ce2d2", "7f4de509-8698-429e-a8d6-688f26410d9f", "8fab32ae-1db0-4b94-a82a-f5e69fef19cf"],
+    images: ["placeholders/prilike-1__prilike-1-kratko", "placeholders/prilike-2__prilike-2-kratko", "placeholders/prilike-3__prilike-3-kratko"],
     label: "Pogledaj oglase",
     title: "Pronađi nove prilike",
   },
@@ -119,67 +121,33 @@ const toolGroups = [
   {
     accent: "blue",
     color: "#2556e8",
-    ring: "rgba(37, 86, 232, 0.24)",
     title: "Profil",
     tools: [
-      { description: "Predstavi svoju biografiju, iskustvo, radove, izložbe i kontakt informacije.", href: "https://art-board.me/prijava", icon: "user", preview: { images: ["4ba8b03d-36fe-4d69-8448-eef3721956b8"], type: "single" }, title: "Besplatan umjetnički profil" },
-      { description: "Dodaj nove radove i ažuriraj podatke bez ponovnog slanja cijele prijave.", href: "https://art-board.me/login", icon: "sliders", preview: { images: ["b54aa7bc-1a9c-4c2f-900d-af611d89c065"], type: "single" }, title: "Upravljanje profilom" },
-      { description: "Postani dio kataloga kroz koji publika, kustosi, institucije i poslodavci mogu pronaći tvoj rad.", href: "https://art-board.me/umjetnici", icon: "search", preview: { images: ["00266c37-2a89-40e2-89b1-f32f91dcdc6f"], type: "single" }, title: "Pretraživač umjetnika" },
+      { description: "Predstavi svoju biografiju, iskustvo, radove, izložbe i kontakt informacije.", href: "https://art-board.me/prijava", icon: "user", preview: { images: ["placeholders/profil-besplatan__ekran-profil-1"], type: "single" }, title: "Besplatan umjetnički profil" },
+      { description: "Dodaj nove radove i ažuriraj podatke bez ponovnog slanja cijele prijave.", href: "https://art-board.me/login", icon: "sliders", preview: { images: ["placeholders/profil-upravljanje__ekran-dashboard-1"], type: "single" }, title: "Upravljanje profilom" },
+      { description: "Postani dio kataloga kroz koji publika, kustosi, institucije i poslodavci mogu pronaći tvoj rad.", href: "https://art-board.me/umjetnici", icon: "search", preview: { images: ["placeholders/profil-pretrazivac__ekran-pretrazivac-1"], type: "single" }, title: "Pretraživač umjetnika" },
     ],
   },
   {
     accent: "red",
     color: "#e63743",
-    ring: "rgba(230, 55, 67, 0.24)",
     title: "Alati",
     tools: [
-      { description: "Kreiraj vizuale za društvene mreže i promociju koristeći svoje podatke i radove.", href: "https://art-board.me/nalog/alati/promo", icon: "instagram", preview: { images: ["c7216350-1998-4931-a38a-79e9d2e167eb", "681d4322-a3df-4d97-a0e1-47da49063f11", "0c1234c0-54c1-42d9-b3a0-853d518018d3"], type: "vertical" }, title: "Generator promotivnih materijala" },
-      { description: "Pretvori podatke i radove sa svog profila u profesionalno dizajniran portfolio i CV.", href: "https://art-board.me/portfolio-builder", icon: "document", preview: { images: ["0b98e0e8-e839-4a41-9a00-cea8e09cd57f", "f8ef836b-4f6e-459b-865c-7a3696208050", "af882f24-2026-4eea-bf20-f86ee745314e"], type: "vertical" }, title: "Portfolio Builder" },
-      { description: "Podijeli profil, portfolio i kontakt putem personalizovane kartice sa QR kodom.", href: "https://art-board.me/nalog/alati/vizit-karta", icon: "card", preview: { images: ["16059680-9eb7-4e29-84d8-b2e2e2a12275", "a06d05e2-e44a-4f36-8494-1fee65412b3d"], type: "horizontal" }, title: "QR vizit karta" },
+      { description: "Kreiraj vizuale za društvene mreže i promociju koristeći svoje podatke i radove.", href: "https://art-board.me/nalog/alati/promo", icon: "instagram", preview: { images: ["placeholders/generator-a__ig-01-artist-card-v1-svijetla", "placeholders/generator-b__ig-04-gallery-v2-kolekcija", "placeholders/generator-c__ig-04-gallery-v1-svijetla"], type: "vertical" }, title: "Generator promotivnih materijala" },
+      { description: "Pretvori podatke i radove sa svog profila u profesionalno dizajniran portfolio i CV.", href: "https://art-board.me/portfolio-builder", icon: "document", preview: { images: ["placeholders/portfolio-a__pb-kartice-naslovna-d", "placeholders/portfolio-b__pb-editorijal-profil", "placeholders/portfolio-c__pb-editorijal-izdvojeni"], type: "vertical" }, title: "Portfolio Builder" },
+      { description: "Podijeli profil, portfolio i kontakt putem personalizovane kartice sa QR kodom.", href: "https://art-board.me/nalog/alati/vizit-karta", icon: "card", preview: { images: ["placeholders/qr-a__qr-basic-svijetla-prednja", "placeholders/qr-b__qr-basic-svijetla-zadnja"], type: "horizontal" }, title: "QR vizit karta" },
     ],
   },
   {
     accent: "yellow",
     color: "#ffc531",
-    ring: "rgba(255, 197, 49, 0.24)",
     title: "Prilike",
     tools: [
-      { description: "Pronađi pozive, poslove, konkurse, rezidencije i druge profesionalne prilike.", href: "https://art-board.me/oglasi", icon: "briefcase", preview: { images: ["03bbfe73-e6a9-468e-8711-7ea76df26ce5"], type: "single" }, title: "Oglasna tabla" },
+      { description: "Pronađi pozive, poslove, konkurse, rezidencije i druge profesionalne prilike.", href: "https://art-board.me/oglasi", icon: "briefcase", preview: { images: ["placeholders/prilike-oglasna__ekran-oglasi-1"], type: "single" }, title: "Oglasna tabla" },
       { badge: "uskoro", description: "Uči kroz praktične kurseve na svom jeziku ili kreiraj svoje, podijeli znanje i zaradi.", href: null, icon: "education", preview: null, title: "ArtBoard Edu" },
-      { description: "Besplatna opcija je uvijek tu, a Premium mogućnosti dobijaš uz iznos koji sam biraš.", href: "https://art-board.me/paketi", icon: "star", preview: { images: ["feb490f9-5af6-48ea-9879-3fd057005305"], type: "single" }, title: "Fleksibilno članstvo" },
+      { description: "Besplatna opcija je uvijek tu, a Premium mogućnosti dobijaš uz iznos koji sam biraš.", href: "https://art-board.me/paketi", icon: "star", preview: { images: ["placeholders/prilike-clanstvo__ekran-paketi-1"], type: "single" }, title: "Fleksibilno članstvo" },
     ],
   },
-] as const;
-
-const projects = [
-  { accent: "b", description: "Razigran i prepoznatljiv vizuelni sistem za društvene mreže, razvijen kao nastavak identiteta Natal Poliklinike. U saradnji sa MMHUB.", href: "https://www.behance.net/gallery/251681899/Social-Media-Visual-Identity-for-Pediatrics-Natal-Kids", image: "13c4e443-94d1-4b3c-8bb9-7a09eff91cea", tag: "Social media · Vizuelni identitet", title: "Pediatrics Natal Kids" },
-  { accent: "r", description: "Web sajt za autora prodajnih tekstova, sa jasnom ponudom, primjerima rada i direktnim pozivom na saradnju.", href: "https://www.behance.net/gallery/256750779/Mike-Neidert-Website-for-a-Sales-Copywriter", image: "a03896ed-9e53-4432-bede-817ccde38ed1", tag: "Web dizajn · Web sajt", title: "Mike Neidert" },
-  { accent: "y", description: "Landing stranica koja spaja snažan vizuelni identitet, jasnu strukturu sadržaja i autentičnu prodajnu komunikaciju. U saradnji sa Neelu Strategies/MJN.", href: "https://www.behance.net/ivonamedenica", image: "cf61ff82-cc07-48b6-a2ea-ec6b12f65295", tag: "Web dizajn · Landing page", title: "SKITZA / Gazda Gradilišta" },
-  { accent: "b", description: "Fleksibilan vizuelni sistem kreiran za dosljedniju, jasniju i prepoznatljiviju komunikaciju organizacije na društvenim mrežama.", href: "https://www.behance.net/gallery/251662303/Social-Media-Visual-System-for-HELP-Montenegro", image: "16ccaa13-cb0d-4df3-93b7-a846938735d8", tag: "Digitalni marketing · Social media", title: "HELP Montenegro" },
-  { accent: "r", description: "Vizuelni stil objava za društvene mreže brenda stomatološke opreme, sa jasnim predstavljanjem proizvoda.", href: "https://www.behance.net/gallery/251780973/Social-Media-Design-for-EPSILON-Research-International", image: "b5973e34-d9b1-4175-b44e-32fc3d746060", tag: "Social media · Dizajn objava", title: "EPSILON Research International" },
-  { accent: "y", description: "Novi vizuelni pravac kreiran kako bi brend dobio jasniji, savremeniji i prepoznatljiviji identitet.", href: "https://www.behance.net/gallery/212876601/Rebranding-for-Ardado-Consulting", image: "cf6a1e69-8f8f-464b-9cb2-5fa5bf898339", tag: "Rebranding · Vizuelni identitet", title: "Ardado Consulting" },
-  { accent: "b", description: "Set šablona za društvene mreže, usklađen sa novim vizuelnim identitetom brenda.", href: "https://www.behance.net/gallery/213843589/Social-Media-Templates-Ardado-Consulting", image: "d2d6e0b0-b2f4-4514-a2fa-511cf341e19a", tag: "Social media · Šabloni", title: "Ardado Consulting" },
-  { accent: "r", description: "Vizuali za društvene mreže za lansiranje platforme koja pomaže kandidatima u procesu upisa na fakultete.", href: "https://www.behance.net/gallery/234903747/Social-Media-Design-for-My-Admit-Coach-Launch", image: "7f6fe080-851b-4fe6-b0b0-1ecb07d45d89", tag: "Social media · Lansiranje", title: "My Admit Coach" },
-  { accent: "y", description: "Elegantan znak od inicijala, osmišljen kao osnova vizuelnog identiteta brenda.", href: "https://www.behance.net/gallery/235019441/ELC-Lettermark-Identity", image: "72a8e051-dcc7-4faa-9779-c3ed5338673b", tag: "Logo · Znak od inicijala", title: "ELC" },
-  { accent: "b", description: "Dizajn sistem za web i društvene mreže koji drži komunikaciju brenda dosljednom na svim kanalima.", href: "https://www.behance.net/gallery/234906843/Design-System-for-Web-Social-Media-ELC", image: "d0f22b14-6b7b-46a8-835e-f33f18e891e0", tag: "Dizajn sistem · Web i social media", title: "ELC" },
-  { accent: "r", description: "Znak i prilagođeno pismo kreirani za projekat rebrendiranja.", href: "https://www.behance.net/gallery/234919201/Custom-Logo-Font-Design-for-a-Rebranding-Project", image: "f47a95f4-ee12-4db1-b172-e459268e25c5", tag: "Logo · Tipografija", title: "Logo i pismo po mjeri" },
-  { accent: "y", description: "Šabloni za društvene mreže Natal Poliklinike za jasniju i dosljedniju komunikaciju sa pacijentima.", href: "https://www.behance.net/gallery/234553077/Social-Media-Template-Poliklinika-Natal", image: "d47032c6-0538-4561-b615-122dd20b5275", tag: "Social media · Šabloni", title: "Poliklinika Natal" },
-  { accent: "b", description: "Set dizajn šablona za klijente sa američkog tržišta.", href: "https://www.behance.net/gallery/211645925/Design-Templates-for-the-US-Market", image: "ba60380e-a1f6-45af-80b2-e8b653218fb5", tag: "Šabloni · Američko tržište", title: "Šabloni za američko tržište" },
-] as const;
-
-const testimonials = [
-  ["Anita Grgurević", "Umjetnica", "Posvećena i organizovana ekipa Art Studija 360 lako stvara prijatnu atmosferu za rad i komunikaciju. Vjerujem da će njihova nesebična ideja postati snažna baza za umrežavanje umjetnika i klijenata i doprinijeti razvoju crnogorske umjetničke scene."],
-  ["Sara Dragićević", "Studentski kulturni centar", "Divno iskustvo saradnje sa ekipom Art Studija 360! Sve je bilo baš onako kako treba – otvorena komunikacija, dobra energija i puno entuzijazma. Radili smo zajedno na izložbi organizovanoj u sklopu SKC-a. Tim je bio maksimalno posvećen i uvijek spreman da sasluša i predloži nešto kreativno."],
-  ["Petar Đurišić", "Umjetnik", "Moje iskustvo sa timom koji stoji iza digitalne platforme ArtBoard bilo je i te kako interesantno. Sve što je bilo potrebno moglo se sa lakoćom obaviti, a svako ko želi da se pridruži platformi može računati na jasnu komunikaciju i podršku."],
-  ["Sofija Drakulović", "Forum mladih pisaca KIC-a", "Kao članica Foruma mladih pisaca KIC-a, imala sam priliku da kroz projekat ArtBoard sarađujem sa umjetnicama čiji su radovi nosili stihove moje poezije. Iskreno sam zahvalna što sam bila dio ove priče."],
-  ["Nikola Stojanović", "Web dizajner", "Rad na ovom sajtu bio je prava kombinacija izazova i inspiracije. Tim zna šta želi, ima oko za detalje i jasno prenosi viziju. Meni su ostavili dovoljno slobode da sve to pretočim u funkcionalan i lijep sajt. Vrhunska kombinacija — ozbiljan rad i zabavna atmosfera."],
-  ["Nadežda Bojana Babović", "Umjetnica", "Program bih toplo preporučila svim mladim umjetnicima koji žele da pokažu svoje talente i ostvare uspjeh u svijetu umjetnosti uz podršku zajednice istomišljenika. Art Studio 360 zaista pruža siguran i kreativan prostor za lični i profesionalni razvoj."],
-  ["Anđela Medenica", "Ardado Consulting", "Brendiranje naše firme povjerili smo Ivoni i od starta smo znali da smo u sigurnim rukama. Sa mnogo strpljenja i razumijevanja za ono što želimo da postignemo, stvorila je vizuelni identitet koji savršeno oslikava ono što Ardado jeste. Odlična komunikacija i osjećaj da imamo pravog partnera."],
-  ["Janja Ćetković", "Umjetnica", "Beskrajno hvala timu Art Studija 360 na divnom iskustvu! Posebno mi je drago što sam imala priliku da budem među prvim umjetnicima koji su postali dio ArtBoard priče."],
-  ["Nina Sekulović", "Umjetnica", "Imala sam priliku da sarađujem sa talentovanim timom Art Studija 360, koji kroz ArtBoard radi na promociji i povezivanju umjetnika Crne Gore. Raduje me svaka kreativna inicijativa ovakve vrste i zahvalna sam i ponosna što sam dio ove priče."],
-  ["Vaso Đurović", "Umjetnik", "Prije nego što sam upoznao tim Art Studija 360, nisam ni znao koliko mi fali dobar portfolio. Fotografisali su moje slike vrhunski, a onda od svega sklopili portfolio koji napokon mogu s ponosom da pokažem. Sve je bilo jednostavno i opušteno, a opet jako posvećeno."],
-  ["Andrijana Stantić", "Umjetnica", "Rad sa timom Art Studija 360 bio je veoma posebno i prijatno iskustvo. Od samog početka stvorili su opuštenu atmosferu zbog koje sam se odmah osjećala slobodnije pred kamerom. Profesionalni, posvećeni i puni pažnje prema svakom detalju."],
-  ["Valentina Dronjak", "Umjetnica", "Iskustvo sa Art Studio 360 bilo je baš divno! Tim je profesionalan i odmah je stvorio super atmosferu. Fotkanje je prošlo skroz prirodno, a fotografije su ispale brutalno! Baš mi je drago što sam radila sa vama."],
 ] as const;
 
 export function ArtStudioHome({ artists, stats }: { artists: Artist[]; stats: ArtBoardStats }) {
@@ -295,7 +263,7 @@ function HeroRail({ images, side }: { images: string[]; side: "left" | "right" }
             if ("imageIndex" in card) {
               return (
                 <span className={styles.heroCard} key={`${laneIndex}-${cardIndex}`} style={{ animationDelay: `${animationDelay}s` }}>
-                  <img alt="" src={images[card.imageIndex]!} />
+                  <img alt="" src={images[card.imageIndex]!} width={600} height={800} decoding="async" draggable={false} />
                 </span>
               );
             }
@@ -524,6 +492,7 @@ function Mission() {
 
 function PlatformFeatureIcon({ accent }: { accent: (typeof platformFeatures)[number]["accent"] }) {
   const common = {
+    "aria-hidden": true,
     fill: "none",
     height: 21,
     stroke: "currentColor",
@@ -649,7 +618,7 @@ function Tools() {
               data-accent={group.accent}
               data-reveal=""
               key={group.title}
-              style={{ "--tool-color": group.color, "--tool-ring": group.ring } as CSSProperties}
+              style={{ "--tool-color": group.color } as CSSProperties}
             >
               <header className={styles.toolColumnHeader}><i aria-hidden="true" /><h3>{group.title}</h3></header>
               {group.tools.map((tool) => {
@@ -744,8 +713,8 @@ function Team() {
       accent: "blue",
       image: "/artstudio-team/ivona-medenica.webp",
       name: "Ivona Medenica",
-      role: "Osnivačica",
-      description: "Osnivačica i kreativna direktorica Art Studija 360 i koordinatorka ArtBoard platforme.",
+      role: "Izvršna direktorica",
+      description: "Izvršna direktorica Art Studija 360, dizajnerka i projektna koordinatorka ArtBoard platforme. Kao diplomirana ekonomistkinja sa dugogodišnjim iskustvom u dizajnu, kreativnost i ekonomiju spojila je kroz marketing i tako osmislila ArtBoard. U njegovom razvoju pronašla je strast prema kreiranju kompleksnih i inovativnih sistema za kreativce.",
       email: "info@artstudio360.me",
       socials: {
         behance: "https://www.behance.net/ivonamedenica",
@@ -757,8 +726,8 @@ function Team() {
       accent: "red",
       image: "/artstudio-team/djuro-masonicic.webp",
       name: "Đuro Masoničić",
-      role: "Programer",
-      description: "Ivona i Đuro zajedno razvijaju ArtBoard platformu i sajt Art Studija 360.",
+      role: "Software inženjer",
+      description: "Software inženjer sa višegodišnjim iskustvom u razvoju, integraciji i optimizaciji kompleksnih softverskih sistema. Fokusiran je na moderne, pouzdane i skalabilne digitalne proizvode. Kroz razvoj ArtBoard platforme spaja tehnologiju i umjetnost i gradi digitalni prostor za umjetnike i njihovo stvaralaštvo.",
       email: "djuromas@gmail.com",
       socials: {
         behance: "https://www.behance.net/artstudio360",
@@ -818,20 +787,20 @@ function Projects({ railRef }: { railRef: React.RefObject<HTMLDivElement | null>
     <section className={styles.projects} id="radovi">
       <header className={styles.projectsHeading}><div><p className={styles.eyebrow}>Naš rad</p><h2><span>Ideje</span> koje smo<br />pretvorili u<br />stvarnost.</h2></div><p>Izdvajamo nekoliko projekata koji najbolje pokazuju različite oblasti našeg rada, od vizuelnih identiteta i digitalnih kampanja do web dizajna.</p></header>
       <div className={styles.projectRail} data-works="" ref={railRef}>
-        {projects.map((project, index) => (
-          <article className={styles.projectCard} data-acc={project.accent} data-work-card="" key={`${project.title}-${index}`}>
-            <div className={styles.projectMedia} data-work-media=""><img alt={project.title} loading="lazy" src={asset(project.image)} /></div>
+        {projects.map((project) => (
+          <article className={styles.projectCard} data-acc={project.accent} data-work-card="" key={project.href}>
+            <div className={styles.projectMedia} data-work-media=""><img alt={project.title} loading="lazy" decoding="async" width={808} height={632} src={project.image} /></div>
             <div className={styles.projectBody} data-work-body="">
               <div className={styles.projectTag} data-work-tag="">{project.tag}</div>
               <h3>{project.title}</h3>
               <p>{project.description}</p>
-              <a data-work-link="" href={project.href} target="_blank" rel="noopener">Pogledaj projekat ↗</a>
+              <a data-work-link="" href={project.href} target="_blank" rel="noopener noreferrer">Pogledaj projekat ↗</a>
             </div>
           </article>
         ))}
       </div>
       <div className={`${styles.projectActions} ${styles.reveal}`} data-reveal="">
-        <a className={styles.projectsCta} data-works-cta="" href="https://www.behance.net/ivonamedenica" target="_blank" rel="noopener">Pogledaj sve projekte ↗</a>
+        <a className={styles.projectsCta} data-works-cta="" href="https://www.behance.net/artstudio360" target="_blank" rel="noopener noreferrer">Pogledaj sve projekte ↗</a>
         <div className={styles.projectButtons}>
           <button type="button" aria-label="Prethodni projekti" onClick={() => scroll(-1)}><ArrowLeft size={20} strokeWidth={2.2} /></button>
           <button type="button" aria-label="Sljedeći projekti" onClick={() => scroll(1)}><ArrowRight size={20} strokeWidth={2.2} /></button>
@@ -855,19 +824,19 @@ function Testimonials() {
     else rail.scrollBy({ left: direction * step, behavior: "smooth" });
   };
   return (
-    <section className={styles.testimonials}>
-      <header className={styles.reveal} data-reveal=""><p className={styles.eyebrow}>Utisci</p><h2>Cijenjeni od strane ljudi kojima je <span>stalo do kvaliteta.</span></h2></header>
+    <section className={styles.testimonials} id="utisci" aria-labelledby="studio-testimonials-title">
+      <header className={styles.reveal} data-reveal=""><p className={styles.eyebrow}>Utisci</p><h2 id="studio-testimonials-title">Cijenjeni od strane ljudi kojima je <span>stalo do kvaliteta.</span></h2></header>
       <div className={styles.testimonialStage}>
         <div className={styles.testimonialRailWrap}>
-          <button className={styles.testimonialPrevious} type="button" aria-label="Prethodni utisci" onClick={() => scroll(-1)}><ArrowLeft size={20} strokeWidth={2.2} /></button>
-          <button className={styles.testimonialNext} type="button" aria-label="Sljedeći utisci" onClick={() => scroll(1)}><ArrowRight size={20} strokeWidth={2.2} /></button>
+          <button className={styles.testimonialPrevious} type="button" aria-label="Prethodni utisci" onClick={() => scroll(-1)}><span aria-hidden="true">‹</span></button>
+          <button className={styles.testimonialNext} type="button" aria-label="Sljedeći utisci" onClick={() => scroll(1)}><span aria-hidden="true">›</span></button>
           <div className={styles.testimonialRail} data-testi="" ref={railRef}>
-            {testimonials.map(([name, role, quote], index) => (
-              <figure className={styles.testimonialCard} data-testi-card="" key={name}>
-                <blockquote>„{quote}“</blockquote>
+            {testimonials.map(({ author, company, content }, index) => (
+              <figure className={styles.testimonialCard} data-testi-card="" key={author}>
+                <blockquote>„{content}“</blockquote>
                 <figcaption>
                   <span className={styles.testimonialAvatar} data-tone={index % 3} aria-hidden="true"><UserRound size={22} strokeWidth={1.8} /></span>
-                  <span className={styles.testimonialIdentity}><strong>{name}</strong><span>{role}</span></span>
+                  <span className={styles.testimonialIdentity}><strong>{author}</strong><span>{company}</span></span>
                 </figcaption>
               </figure>
             ))}

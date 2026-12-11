@@ -1,0 +1,26 @@
+.root { position: fixed; inset: 0; z-index: 9999; overflow: hidden; color: var(--ab-color-ink); font-family: var(--font-alcyone), Alcyone, system-ui, sans-serif; }
+.background { position: absolute; inset: 0; background: #fff; animation: fade 700ms cubic-bezier(.4, 0, .2, 1) 4850ms forwards; }
+.lockup { position: fixed; left: 50%; top: 50%; width: var(--W); height: var(--H); margin: calc(var(--H) / -2) 0 0 calc(var(--W) / -2); transform-origin: 50% 50%; animation: fly 950ms cubic-bezier(.65, 0, .25, 1) 4600ms forwards; }
+.noFly .lockup { animation: fade 600ms ease 4800ms forwards; }
+.shift { width: 100%; height: 100%; transform-origin: 12.072% 50%; transform: translateX(37.928%) scale(1.75); animation: shift 1100ms cubic-bezier(.65, 0, .3, 1) 3250ms forwards; }
+.root svg { display: block; overflow: visible; }
+.root :global(.abi-dot) { transform-box: fill-box; transform-origin: 50% 50%; opacity: 0; transform: scale(0); animation: dot 720ms cubic-bezier(.3, 1.5, .55, 1) var(--d) forwards; }
+.root :global(.abi-draw) { fill: none; stroke: #fff; stroke-linecap: round; stroke-dasharray: 1 1; stroke-dashoffset: 1; }
+.root :global(.abi-d1) { animation: draw 430ms cubic-bezier(.5, 0, 1, 1) 2100ms forwards; }
+.root :global(.abi-d2) { animation: draw 400ms linear 2530ms forwards; }
+.root :global(.abi-d3) { animation: draw 450ms cubic-bezier(0, 0, .4, 1) 2930ms forwards; }
+.root :global(.abi-l) { transform-box: fill-box; transform-origin: 50% 100%; opacity: 0; transform: translateY(18px); animation: letter 650ms cubic-bezier(.2, .75, .25, 1) calc(3450ms + var(--i) * 55ms) forwards; }
+.words { position: fixed; left: 0; right: 0; top: calc(50% + var(--H) * .875 + clamp(26px, 3.6vh, 40px)); height: 24px; font-size: clamp(13px, 1.15vw, 16px); font-weight: 600; letter-spacing: .14em; text-transform: uppercase; line-height: 24px; text-align: center; }
+.words span { position: absolute; left: 0; right: 0; opacity: 0; transform: translateY(8px); animation: word 600ms linear calc(300ms + var(--i) * 650ms) forwards; }
+@keyframes fade { to { opacity: 0; } }
+@keyframes word { 0% { opacity: 0; transform: translateY(6px); animation-timing-function: cubic-bezier(.2, .7, .3, 1); } 25%, 75% { opacity: 1; transform: translateY(0); } 75% { animation-timing-function: cubic-bezier(.5, 0, .8, .3); } 100% { opacity: 0; transform: translateY(-4px); } }
+@keyframes dot { 0% { opacity: 0; transform: scale(0); } 35% { opacity: 1; } 100% { opacity: 1; transform: scale(1); } }
+@keyframes draw { to { stroke-dashoffset: 0; } }
+@keyframes shift { to { transform: translateX(0) scale(1); } }
+@keyframes letter { to { opacity: 1; transform: translateY(0); } }
+@keyframes fly { to { transform: translate(var(--tx), var(--ty)) scale(var(--s)); } }
+@media (prefers-reduced-motion: reduce) {
+  .root * { animation-duration: 1ms !important; animation-delay: 0ms !important; }
+  .root .background, .root .lockup { animation: fade 400ms ease 600ms forwards !important; }
+  .words { display: none; }
+}
