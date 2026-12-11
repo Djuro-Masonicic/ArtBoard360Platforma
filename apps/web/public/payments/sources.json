@@ -38,6 +38,39 @@
       "file": "hipotekarna-banka.png",
       "source": "https://hipotekarnabanka.com/wp-content/uploads/2023/07/hb_logo.png",
       "sha256": "109970ec44e333d56a1e9c68d1587f9db1e0748d9474681cfa7ad024e23a6491"
+    },
+    {
+      "file": "mastercard-symbol.svg",
+      "source": "https://www.mastercard.com/content/dam/brandcenter/assets/downloads/mc_symbol_SVG.zip",
+      "archiveMember": "Mastercard Symbol - SVG/Artwork/ma_symbol.svg",
+      "downloadedOn": "2026-12-11",
+      "sha256": "05df092590d7d56dd1531f25c8830ba2507d3d3aa2d19ad1649a59ce5a1a16f8"
+    },
+    {
+      "file": "maestro-dark.svg",
+      "source": "https://www.mastercard.com/content/dam/brandcenter/assets/downloads/ms_black_dark_bkgs_SVG.zip",
+      "archiveMember": "Maestro - Black and Dark Backgrounds - SVG/Artwork/Maestro Vertical/ms_vrt_rev.svg",
+      "downloadedOn": "2026-12-11",
+      "sha256": "f801aa3c4fe7b0c91fdf7f24144cc199b59a30cc8e55cb239c4f99553b7dd65a"
+    },
+    {
+      "file": "mastercard-id-check-dark.svg",
+      "source": "https://www.mastercard.com/content/dam/brandcenter/assets/downloads/mc_identity_check.zip",
+      "archiveMember": "Mastercard Identity Check/Artwork/SVG/mc_idcheck_hrz_rgb_rev.svg",
+      "downloadedOn": "2026-12-11",
+      "sha256": "24b858f5645f3e4f1424e3c2ab9a021380e7fd27a1616ec0d1f7a2bec86ee785"
+    },
+    {
+      "file": "allsecure-dark.png",
+      "source": "https://allsecure.rs/wp-content/uploads/2026/08/allsecure-zvanicni-glavni.png",
+      "downloadedOn": "2026-12-11",
+      "sha256": "856feba80fa918b4019005db03ba506c7378e62481f9115e0d1367a89223e353"
+    },
+    {
+      "file": "visa-white.png",
+      "source": "https://upload.wikimedia.org/wikipedia/commons/1/10/Visa_White.png",
+      "downloadedOn": "2026-12-11",
+      "sha256": "650bbcd19831e03ce34e8438f9d06c01b07c57c1512bac484bc07da3ba95930f"
     }
   ]
 }

@@ -29,9 +29,9 @@ Povezan je **sandbox tok za portfolio, zaseban CV i dopunu Generatora (10 objava
 
 ### Dopuna Generatora — dodato 2. decembra 2026.
 
-Korisnik iz Generatora otvara `/pretplata/placanje?proizvod=generator`. Forma sada neposredno koristi **AllSecure sandbox** za test karticom, bez izbora simulatora. Priprema kupovine počinje tek nakon tokenizacije i korisnikovog klika za plaćanje.
+Korisnik iz Generatora otvara `/pretplata/placanje?proizvod=generator`. Forma neposredno koristi **AllSecure sandbox** za test karticom, bez izbora simulatora. Od 11. decembra 2026. priprema kupovine počinje klikom na **Nastavi na unos kartice**, nakon prihvatanja uslova i prije prikaza kartičnih polja. Priprema sama ne tokenizuje karticu i ne šalje DEBIT.
 
-1. `PaymentWorkspace.paySandbox()` poziva `POST /api/artist/promotions/purchases`, uz `operationKey`. Next.js uzima autentifikacioni token iz HttpOnly sesije; browser ne određuje vlasnika ili cijenu.
+1. `PaymentWorkspace.prepareOrder()` poziva `POST /api/artist/promotions/purchases`, uz `operationKey`. Next.js uzima autentifikacioni token iz HttpOnly sesije; browser ne određuje vlasnika ili cijenu. Tek dobijeni ID otključava kartična polja; `paySandbox()` zahtijeva postojeću `PENDING` narudžbinu.
 2. `PromotionPurchaseService.intent()` zaključava nalog, provjerava aktivnog vlasnika i upisuje `PortfolioPurchase`: `GENERATOR_PACK`, `PENDING`, `490 EUR centi`, snapshot sa `credits: 10` i ključem pokušaja. Ponovljeni ili paralelni zahtjev istog naloga i ključa dobija istu kupovinu. Nema upisa `PortfolioProject` ni Guest delivery granta.
 3. `POST /api/artist/promotions/purchases/:id/allsecure-payment` koristi zajednički [allsecure-payment-proxy.ts](../../web/lib/allsecure-payment-proxy.ts). Posrednik provjerava origin, veličinu i oblik zahtjeva, dodaje sesiju i sam izvodi povratni origin.
 4. API prima `POST /payments/allsecure/generator/purchases/:id/debit`. `ArtistAuthGuard` provjerava sesiju; `AllSecureCheckoutService` provjerava vlasništvo, proizvod, iznos, valutu i broj kredita, pa ponavlja provjeru pod zaključavanjem kupovine. Rezerviše jedan pokušaj i poziva postojeći `AllSecureGatewayService.debit()` sa `transactionIndicator: SINGLE`, `withRegister: false`. Ovo ne registruje karticu za pretplatu.
@@ -166,7 +166,17 @@ Putanje u tabelama računaju se od korijena repozitorijuma. Linkovi vode na odgo
 | [apps/api/src/main.ts](../src/main.ts) | `rawBody: true`, globalna DTO validacija i pokretanje API-ja |
 | [apps/api/prisma/schema.prisma](../prisma/schema.prisma) | Definicije tabela kupovine, događaja i grantova |
 
+## ArtBoard mejlovi — dizajn 13
+
+Potvrde kupovine, statusi plaćanja i druga aplikaciona obavještenja koriste izabrani dizajn **Portfolio omot (13)**: ArtBoard logotip, svijetli naslovni blok sa znakom, crni CTA i kontinuirana gradijentna linija. `artboard-mail-frame.ts` dodaje isti okvir jednom, a svaka poruka zadržava svoje stvarne podatke, primaoce, privatne linkove i ključeve za idempotentnost. Prikazno ime pošiljaoca je `ArtBoard`; verifikovana adresa iz `RESEND_FROM_EMAIL` ostaje ista.
+
+PNG logotip, znak i gradijent nalaze se u `apps/web/public/email/`. Regenerišu se komandom `node scripts/build-email-assets.cjs`. Linija koristi pravu gradijentnu PNG sliku i CSS `linear-gradient`, sa jednobojnim rezervnim prikazom kada su slike i CSS pozadine blokirane. Ne zavisi od podrške za SVG u mejl klijentu. Testna isporuka ostaje označena, potvrde čuvaju sve transakcione podatke i ne postaju fiskalni račun. Testovi ove promjene koriste isključivo lažni transport i ne šalju stvarne mejlove.
+
 ## Priprema narudžbine prije naplate
+
+Za novu kupovinu iz naloga (Portfolio/CV, Generator ili Premium), korisnik prvo potvrđuje uslove i bira **Nastavi na unos kartice**. Uspješna priprema prikazuje stvarni broj narudžbine i zaključava iznos. Greška pripreme zadržava kartična polja zatvorena, a ponovni pokušaj koristi isti `operationKey`. Premium promjena iznosa prije uspješne pripreme koristi novi ključ; pripremljen iznos se više ne mijenja. Obnova stranice koristi postojeći ID iz URL-a. Guest narudžbina pripremljena u editoru odmah ima ID i nema dodatni korak pripreme.
+
+Kartični, sigurnosni i partnerski logotipi su jednom prikazani u formi, iznad kartičnih polja; footer na toj ruti zadržava naziv trgovca, bez ponavljanja logotipa. Na ostalim javnim stranicama oznake ostaju u footeru. Verzija uslova plaćanja je `2026-12-11`; web i API treba objaviti zajedno jer API provjerava verziju saglasnosti. Registarski broj, telefon i radno vrijeme u konfiguraciji trenutno su jasno označeni testni podaci (`testDetails=true`), a ne provjereni podaci trgovca.
 
 ### Guest
 

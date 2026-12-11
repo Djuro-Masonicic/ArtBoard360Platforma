@@ -17,24 +17,36 @@ const partners: Brand[] = [
   { name: "AllSecure", file: "allsecure.svg", href: "https://www.allsecure.rs/", width: 88, height: 24 },
 ];
 
-function BrandLinks({ brands, label }: { brands: Brand[]; label: string }) {
+// Reverse artwork supplied for dark backgrounds; checkout keeps its existing files.
+const darkArtwork: Record<string, Pick<Brand, "file" | "width" | "height">> = {
+  "mastercard.svg": { file: "mastercard-symbol.svg", width: 44, height: 34 },
+  "maestro.svg": { file: "maestro-dark.svg", width: 48, height: 40 },
+  "visa.svg": { file: "visa-white.png", width: 52, height: 20 },
+  "mastercard-id-check.svg": { file: "mastercard-id-check-dark.svg", width: 92, height: 27 },
+  "allsecure.svg": { file: "allsecure-dark.png", width: 104, height: 28 },
+};
+
+function BrandLinks({ brands, label, dark = false }: { brands: Brand[]; label: string; dark?: boolean }) {
   return <ul className={styles.group} aria-label={label}>
-    {brands.map(brand => <li key={brand.file}>
+    {brands.map(brand => {
+      const artwork = dark ? darkArtwork[brand.file] ?? brand : brand;
+      return <li key={brand.file}>
       <a href={brand.href} target="_blank" rel="noopener noreferrer" aria-label={`${brand.name} — zvanični sajt (novi prozor)`}>
         {/* Serve original local artwork; no filters, cropping or recoloring. */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={`/payments/${brand.file}`} alt={brand.name} width={brand.width} height={brand.height} decoding="async" />
+        <img src={`/payments/${artwork.file}`} alt={brand.name} width={artwork.width} height={artwork.height} decoding="async" />
       </a>
-    </li>)}
+    </li>; })}
   </ul>;
 }
 
-export function PaymentBranding() {
-  return <section className={styles.branding} aria-label="Kartice i sigurnost plaćanja" data-payment-branding="checkout">
+export function PaymentBranding({ variant = "checkout", tone = "light" }: { variant?: "checkout" | "footer"; tone?: "light" | "dark" }) {
+  const dark = variant === "footer" && tone === "dark";
+  return <section className={`${styles.branding} ${variant === "footer" ? styles.footer : ""}`} aria-label="Kartice i sigurnost plaćanja" data-payment-branding={variant}>
     <div className={styles.methods}>
-      <BrandLinks brands={cards} label="Prihvaćene kartice" />
-      <BrandLinks brands={security} label="3D Secure programi" />
+      <BrandLinks brands={cards} label="Prihvaćene kartice" dark={dark} />
+      <BrandLinks brands={security} label="3D Secure programi" dark={dark} />
     </div>
-    <BrandLinks brands={partners} label="Banka i platni procesor" />
+    <BrandLinks brands={partners} label="Banka i platni procesor" dark={dark} />
   </section>;
 }

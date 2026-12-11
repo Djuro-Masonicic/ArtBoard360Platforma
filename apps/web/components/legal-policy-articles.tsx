@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { CookiePreferences } from "./cookie-preferences";
+import { paymentConversion } from "@/lib/payment-policies";
 import styles from "./legal-policy-document.module.css";
 
 // Original articles retain their wording; payment disclosures were added 2026-12-09.
@@ -134,6 +135,13 @@ export function PurchaseArticles() {
         <p>Ako je uplata potvrđena, a isporuka nije dostupna, sačuvaj broj narudžbine i obrati se podršci. Ne ponavljaj uplatu za istu narudžbinu dok se njen status ne provjeri. Isporučeni fajl možeš ponovo preuzeti u okviru prikazanih prava, bez nove kupovine.</p>
     </LegalArticle>
     <LegalArticle id="reklamacije" number="14" title="Reklamacije, otkazivanje i povraćaj sredstava" delay={-9}>
+        <h3>Odustanak od kupovine digitalnih usluga</h3>
+        <p>Ako kupuješ kao potrošač — fizičko lice, za potrebe izvan svoje poslovne ili profesionalne djelatnosti — imaš pravo da odustaneš od ugovora zaključenog na daljinu u roku od 14 dana od dana zaključenja ugovora, bez navođenja razloga.</p>
+        <p>Odluku pošalji prije isteka roka na <a href="mailto:info@artstudio360.me?subject=Odustanak%20od%20kupovine">info@artstudio360.me</a> ili poštom na adresu „ART STUDIO 360“ D.O.O. Podgorica, Dalmatinska 152, Podgorica, Crna Gora. Navedi kupljenu uslugu, broj narudžbine, datum kupovine, ime i prezime i kontakt e-mail. Dovoljna je jasna izjava da odustaješ; korišćenje obrasca nije obavezno. Ne šalji kartične podatke ni bankarske kodove.</p>
+        <p><a href="/documents/odustanak-od-kupovine.txt" download>Preuzmi obrazac za odustanak (TXT)</a>. Izjavu možeš poslati i sopstvenim riječima. Prijem zahtjeva potvrđujemo na tvoj e-mail.</p>
+        <p>Kupovina PDF izvoza, dopune Generatora ili Premium članstva odnosi se na digitalni sadržaj ili uslugu. Aktivacija članstva, generisanje ili preuzimanje fajla i prihvatanje opštih uslova sami po sebi ne predstavljaju odricanje od zakonskog prava na odustanak. U ovom procesu kupovine ne tražimo posebnu izjavu kojom unaprijed gubiš to pravo.</p>
+        <p>Kod valjanog odustanka vraćamo plaćeni iznos bez nepotrebnog odlaganja, najkasnije u roku od 14 dana od prijema izjave. Povraćaj vršimo na istu karticu kojom je izvršena uplata, preko banke i platnog sistema, bez posebne naknade koju naplaćuje ArtBoard. Vrijeme kada će povraćaj biti vidljiv na računu zavisi od banke izdavaoca. Za digitalnu uslugu nema fizičkog vraćanja robe ni troškova poštarine; kupljena prava obuhvaćena raskidom prestaju nakon obrade zahtjeva.</p>
+        <h3>Reklamacije i neisporučena usluga</h3>
         <p>Reklamaciju kupovine pošalji na <a href="mailto:info@artstudio360.me">info@artstudio360.me</a>. Navedi broj narudžbine, kontakt e-mail, datum i iznos uplate i opis problema. Ne šalji puni broj kartice, CVV/CVC, lozinku ni kod za potvrdu banke. Reklamacija može obuhvatiti neisporučenu uslugu, tehnički neispravan fajl ili duplu naplatu.</p>
         <p>Provjeravamo evidenciju uplate i isporuke i kontaktiramo te radi rješavanja problema i, kada je osnovano, povraćaja sredstava. Odobreni djelimični ili potpuni povraćaj vrši se na istu karticu kojom je kupovina plaćena, preko banke i platnog sistema. Vrijeme knjiženja zavisi i od banke izdavaoca.</p>
         <p>Premium automatsku obnovu možeš otkazati u nalogu, na stranici Pretplata. Time se zaustavljaju buduće obnove; već plaćeni period ostaje dostupan do isteka. Otkazivanje obnove nije automatski zahtjev za povraćaj već izvršene uplate. Zakonska prava potrošača, uključujući pravo na odustanak kada je primjenljivo, nijesu isključena ovim pravilima.</p>
@@ -143,7 +151,8 @@ export function PurchaseArticles() {
         <p>Za odobrenu automatsku obnovu Premium članstva čuvamo referencu registrovane transakcije kod pružaoca platnih usluga, bez punog broja kartice i CVV/CVC-a. Referenca služi samo za naplatu na koju si pristao/la. Iznos, mjesečni period i uslovi otkazivanja prikazuju se prije potvrde. Neuspjeh naplate ne pretvaramo u potvrđenu uplatu.</p>
         <p>Radi potvrde kupovine i rješavanja reklamacija obrađujemo e-mail, podatke narudžbine, status, iznos, valutu i vrijeme transakcije te, kada ih platni sistem vrati, brend kartice, posljednje četiri cifre i autorizacioni kod. Pristup evidenciji ograničen je ovlašćenim osobama. Ne prikupljamo kartične podatke za marketing.</p>
         <h3>Izjava o konverziji</h3>
-        <p>Sva plaćanja se obavljaju u eurima (EUR). Ako kartica nije vezana za EUR, iznos se može preračunati u valutu kartice prema kursu Visa/Mastercard i uslovima banke izdavaoca. Konačan iznos zaduženja u toj valuti može se razlikovati od informativnog preračuna.</p>
+        <p>{paymentConversion.local}</p>
+        <p lang="en">{paymentConversion.english}</p>
     </LegalArticle>
   </>;
 }

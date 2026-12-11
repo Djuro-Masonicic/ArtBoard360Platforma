@@ -53,6 +53,7 @@ export function LegalPolicyDocument() {
         <PrivacyArticles />
         <section className={styles.contactCard} id="kontakt" aria-labelledby="legal-contact-title"><h2 id="legal-contact-title">Imaš pitanje o pravilima?</h2><p>Za pitanja o pravilima, prijave povreda i zahtjeve u vezi s ličnim podacima piši nam.</p>
           <div className={styles.contactActions}><a className={styles.primaryButton} href="mailto:info@artstudio360.me">info@artstudio360.me</a><Link className={styles.secondaryButton} href="/">Nazad na početnu</Link></div>
+          {merchant.testDetails && <p role="note" data-merchant-test-details="">Registarski broj, telefon i radno vrijeme ispod su izmišljeni testni podaci i biće zamijenjeni stvarnim podacima prije produkcijske naplate.</p>}
           <dl className={styles.company} aria-label="Podaci o firmi"><div><dt>Naziv</dt><dd>{merchant.legalName}</dd></div><div><dt>PIB</dt><dd>{merchant.taxId}</dd></div><div><dt>Adresa</dt><dd>{merchant.address}</dd></div><div><dt>E-mail</dt><dd>{merchant.email}</dd></div>
             {merchant.registrationNumber && <div><dt>Registarski broj</dt><dd>{merchant.registrationNumber}</dd></div>}
             {merchant.vatStatus && <div><dt>PDV status</dt><dd>{merchant.vatStatus}{merchant.vatNumber ? ` · ${merchant.vatNumber}` : ""}</dd></div>}

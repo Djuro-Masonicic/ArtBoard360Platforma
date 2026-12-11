@@ -24,13 +24,33 @@
 .group img { display: block; flex: 0 0 auto; max-width: 100%; object-fit: contain; }
 .group a:focus-visible { outline: 2px solid #1677ff; outline-offset: 3px; }
 .branding > .group { justify-content: center; column-gap: 18px; }
+.branding.footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 12px 28px;
+  flex: 0 1 640px;
+  width: 640px;
+  max-width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.footer .methods { gap: 12px 20px; }
+.footer .group { gap: 14px; }
+.footer > .group { column-gap: 20px; }
+.footer .group li { flex-shrink: 0; }
+.footer .group a { background: transparent; border-radius: 0; }
 @container (max-width: 300px) {
   .methods { column-gap: 12px; }
   .methods .group { gap: 4px; }
-  .methods .group:first-child img { width: 50px; height: 30px; }
+  .branding:not(.footer) .methods .group:first-child img { width: 50px; height: 30px; }
 }
 @container (max-width: 230px) {
   .branding > .group { column-gap: 10px; }
-  .branding > .group li:first-child img { width: 96px; height: 23px; }
-  .branding > .group li:last-child img { width: 80px; height: 22px; }
+  .branding:not(.footer) > .group li:first-child img { width: 96px; height: 23px; }
+  .branding:not(.footer) > .group li:last-child img { width: 80px; height: 22px; }
 }

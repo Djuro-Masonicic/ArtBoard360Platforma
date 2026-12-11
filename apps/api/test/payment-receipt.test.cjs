@@ -84,8 +84,8 @@ test('Portfolio, Generator and Premium emails contain one complete receipt insid
   await mail.sendPortfolioPurchaseConfirmation({...common,product:'PORTFOLIO',expiresAt:new Date('2026-12-17T08:33:08Z'),receipt:fixture()});
   await mail.sendGeneratorPurchaseConfirmation({...common,receipt:fixture(raw,'PAID','GENERATOR_PACK')});
   await mail.sendSubscriptionBillingNotice({email:common.email,invoiceId:'invoice-test',amountCents:490,paid:true,suspended:false,attempts:1,nextRetryDate:null,idempotencyKey:'isolated-premium',receipt:fixture(raw,'PAID','PREMIUM')});
-  for(const{body}of messages){assert.equal((body.html.match(/Informacije o naplati/g)||[]).length,1);assert(body.text.includes(raw.uuid));assert(body.html.includes('411111'));assert(body.html.endsWith('</div></div>'));assert(!body.html.includes(raw.returnData.cardNumber));}
-  assert(messages[0].body.html.indexOf('Informacije o naplati')<messages[0].body.html.indexOf('Otvori narudžbinu'));
+  for(const{body}of messages){assert.equal((body.html.match(/Informacije o naplati/g)||[]).length,1);assert(body.text.includes(raw.uuid));assert(body.html.includes('411111'));assert.equal((body.html.match(/data-artboard-mail="13"/g)||[]).length,1);assert(body.html.endsWith('</html>'));assert(body.html.includes('/email/artboard-gradient.png'));assert.equal(body.from,'ArtBoard <noreply@example.invalid>');assert(!body.html.includes(raw.returnData.cardNumber));}
+  assert(messages[0].body.html.indexOf('Otvori narudžbinu')<messages[0].body.html.indexOf('Informacije o naplati'));
   assert.equal(messages[0].options.idempotencyKey,`portfolio-purchase-confirmation/${id}`);
   const out=path.resolve(__dirname,'../../../.tmp/legal-payment-ui');fs.mkdirSync(out,{recursive:true});fs.writeFileSync(path.join(out,'payment-receipt-email.html'),messages[0].body.html);
   fs.writeFileSync(path.join(out,'payment-receipt-fixture.json'),JSON.stringify(fixture(),null,2));

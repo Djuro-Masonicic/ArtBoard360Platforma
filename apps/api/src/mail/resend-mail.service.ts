@@ -4,6 +4,7 @@ import { Resend } from "resend";
 import { env } from "../config/env";
 import { paymentReceiptCopy } from "./payment-receipt-copy";
 import type { PaymentReceipt } from "../modules/payments/payment-receipt";
+import { artBoardMailIdentity, artBoardSender, renderArtBoardMail, type ArtBoardMailAction } from "./artboard-mail-frame";
 
 interface SubmissionMailData {
   submissionId: string;
@@ -64,8 +65,11 @@ interface OpportunityReviewMailData {
   reviewNotes?: string | null;
 }
 
-function paymentMailFrame(title: string, notice: string, details: string, content: string, confirmed = true) {
-  return `<div style="background:#f7f7f9;padding:28px 16px;font-family:Arial,sans-serif;color:#111318"><div style="max-width:560px;margin:auto;background:#fff;border-radius:20px;padding:28px;line-height:1.6"><h1 style="font-size:24px;margin:0 0 18px">${escapeHtml(title)}</h1><p>${escapeHtml(notice)}</p>${details}${content}<p style="font-size:12px;color:#626878">${confirmed ? "Ova poruka je potvrda kupovine, nije fiskalni račun." : "Ova poruka je obavještenje o statusu transakcije, nije fiskalni račun."}</p><p style="font-size:13px">Podrška: info@artstudio360.me</p></div></div>`;
+function paymentMailFrame(title: string, notice: string, details: string, content: string, confirmed = true, action?: ArtBoardMailAction, coverTitle?: string) {
+  const heading = coverTitle ?? (title.includes("nije uspjelo") ? "NOVI POKUŠAJ." : title.includes("Premium") ? "PREMIUM." : title.includes("dopune") ? "GENERATOR." : "PORTFOLIO.");
+  return renderArtBoardMail({ siteBaseUrl: env.siteBaseUrl, category: title.replace(/^ArtBoard\s*[—-]\s*/, ""),
+    title: heading, intro: notice, action, body: details + content,
+    footerNotice: confirmed ? "Ova poruka je potvrda kupovine, nije fiskalni račun." : "Ova poruka je obavještenje o statusu transakcije, nije fiskalni račun." });
 }
 
 /**
@@ -83,7 +87,7 @@ export class ResendMailService {
     const price = (data.amountCents / 100).toFixed(2) + " EUR";
     const message = data.paid ? `Premium uplata ${price} je potvrdjena.` : data.suspended ? "Premium je suspendovan. Mozes ga obnoviti novom uplatom." : `Premium uplata nije uspjela. Pokusaj ${data.attempts} od 3.${data.nextRetryDate ? ` Sljedeci pokusaj: ${data.nextRetryDate} u 18:30.` : " Potrebna je rucna provjera ili nova kartica."}`;
     return this.sendWithLogging({ mailType: "Premium billing notice", recipients: [data.email], subject: data.paid ? "ArtBoard - Premium uplata potvrdjena" : "ArtBoard - Premium naplata", sensitive: true,
-      text: `${message}\nReferenca: ${data.invoiceId}\nPremium članstvo · digitalna aktivacija nakon potvrde uplate\n${receipt.text}\nPretplata: ${url}`, html: paymentMailFrame("ArtBoard — Premium članstvo", message, receipt.html, `<p>Referenca računa: ${escapeHtml(data.invoiceId)}</p><p><a href="${escapeHtml(url)}">Upravljaj pretplatom</a></p>`, data.paid), idempotencyKey: data.idempotencyKey });
+      text: `${message}\nReferenca: ${data.invoiceId}\nPremium članstvo · digitalna aktivacija nakon potvrde uplate\n${receipt.text}\nPretplata: ${url}`, html: paymentMailFrame("ArtBoard — Premium članstvo", message, receipt.html, `<p>Referenca računa: ${escapeHtml(data.invoiceId)}</p>`, data.paid, { label: "Upravljaj pretplatom", href: url }), idempotencyKey: data.idempotencyKey });
   }
 
   async sendPaymentFailureNotice(data: { email: string; receipt: PaymentReceipt }) {
@@ -135,7 +139,7 @@ export class ResendMailService {
     const summary = data.receipt ? receipt.text : `Generator — dopuna 10 objava\nIznos: ${amount}\nNarudžbina: ${data.purchaseId}\nPotvrđeno: ${date}\n${receipt.text}`;
     const text = `${notice}\n\n${summary}\n\nNa tvoj nalog dodato je 10 kupljenih kredita, bez roka isteka. Prvo se koristi uključena kvota, zatim kupljeni krediti.\nPregled kupovine (potrebna je prijava na tvoj nalog):\n${data.orderUrl}\n\nOva poruka je potvrda kupovine, nije fiskalni račun.\nPodrška: info@artstudio360.me`;
     const details = (data.receipt ? "" : `<p><strong>Generator — 10 objava</strong> · ${escapeHtml(amount)}</p><p>Narudžbina: ${escapeHtml(data.purchaseId)}<br>Potvrđeno: ${escapeHtml(date)}</p>`) + receipt.html;
-    const html = paymentMailFrame("ArtBoard — potvrda dopune", notice, details, `<p>Na tvoj nalog dodato je 10 kupljenih kredita, bez roka isteka. Prvo se koristi uključena kvota, zatim kupljeni krediti.</p><p><a href="${escapeHtml(data.orderUrl)}">Pregled kupovine</a> — potrebna je prijava na tvoj nalog.</p>`);
+    const html = paymentMailFrame("ArtBoard — potvrda dopune", notice, details, `<p>Na tvoj nalog dodato je 10 kupljenih kredita, bez roka isteka. Prvo se koristi uključena kvota, zatim kupljeni krediti.</p><p>Za pregled kupovine potrebna je prijava na tvoj nalog.</p>`, true, { label: "Pregled kupovine", href: data.orderUrl });
     const response = await this.sendWithLogging({ mailType: "generator purchase confirmation", recipients: [data.email],
       subject: `${data.testPayment ? "[TEST] " : ""}ArtBoard — potvrda dopune Generatora`, text, html,
       idempotencyKey: `generator-purchase-confirmation/${data.purchaseId}`, sensitive: true });
@@ -156,7 +160,7 @@ export class ResendMailService {
     const summary = data.receipt ? receipt.text : `Proizvod: ${product}\nIznos: ${amount}\nNarudžbina: ${data.purchaseId}\nPotvrđeno: ${date(data.paidAt)}\n${receipt.text}`;
     const text = `${test}\n\n${summary}\n\nOtvori narudžbinu i preuzimanje PDF-a:\n${data.orderUrl}\n\nLink važi do ${date(data.expiresAt)} i omogućava najviše pet preuzimanja. Ne dijeli ga sa drugima. Nalog nije potreban.\n\nOva poruka je potvrda kupovine, nije fiskalni račun.\nPodrška: info@artstudio360.me`;
     const details = (data.receipt ? "" : `<p><strong>${escapeHtml(product)}</strong> · ${escapeHtml(amount)}</p><p style="font-size:13px;line-height:1.6">Narudžbina: ${escapeHtml(data.purchaseId)}<br>Potvrđeno: ${escapeHtml(date(data.paidAt))}</p>`) + receipt.html;
-    const html = paymentMailFrame("ArtBoard — potvrda kupovine", test, details, `<p style="margin:26px 0"><a href="${escapeHtml(data.orderUrl)}" style="display:inline-block;background:#111318;color:#fff;border-radius:24px;padding:14px 22px;text-decoration:none;font-weight:bold">Otvori narudžbinu</a></p><p style="font-size:13px;line-height:1.6">Nalog nije potreban. Link važi do ${escapeHtml(date(data.expiresAt))} i omogućava najviše pet preuzimanja. Ne dijeli ga sa drugima.</p>`);
+    const html = paymentMailFrame("ArtBoard — potvrda kupovine", test, details, `<p style="font-size:13px;line-height:1.6">Nalog nije potreban. Link važi do ${escapeHtml(date(data.expiresAt))} i omogućava najviše pet preuzimanja. Ne dijeli ga sa drugima.</p>`, true, { label: "Otvori narudžbinu", href: data.orderUrl }, data.product === "CV" ? "CV." : "PORTFOLIO.");
     const response = await this.sendWithLogging({ mailType: "portfolio purchase confirmation", recipients: [data.email],
       subject: `${data.testPayment ? "[TEST] " : ""}ArtBoard — potvrda kupovine`, text, html,
       idempotencyKey: `portfolio-purchase-confirmation/${data.purchaseId}`, sensitive: true });
@@ -296,17 +300,10 @@ export class ResendMailService {
       "Preporuka je da nakon prve prijave promijenis lozinku.",
     ].join("\n");
 
-    const html = `
-      <div style="font-family: Arial, sans-serif; line-height: 1.6; color: #1f2430;">
-        <p>Postovani,</p>
-        <p>Tvoj profil na ArtBoard Platformi je odobren za <strong>${escapeHtml(data.artistName)}</strong>.</p>
-        <p>U nastavku su podaci za prvi pristup nalogu:</p>
-        <p><strong>Email:</strong> ${escapeHtml(data.email)}</p>
-        <p><strong>Privremena lozinka:</strong> ${escapeHtml(data.temporaryPassword)}</p>
-        <p><strong>Login:</strong> <a href="${data.loginUrl}">${data.loginUrl}</a></p>
-        <p>Preporuka je da nakon prve prijave promijenis lozinku.</p>
-      </div>
-    `;
+    const html = renderArtBoardMail({ siteBaseUrl: env.siteBaseUrl, category: "Tvoj nalog je aktivan", title: "TVOJ NALOG.",
+      intro: `Profil za ${data.artistName} je odobren. Tvoj ArtBoard nalog je spreman za prvi pristup.`,
+      action: { label: "Uloguj se na ArtBoard", href: data.loginUrl },
+      body: `<p>Podaci za prvi pristup nalogu:</p><p><strong>E-mail:</strong> ${escapeHtml(data.email)}</p><p><strong>Privremena lozinka:</strong> ${escapeHtml(data.temporaryPassword)}</p><p>Preporuka je da nakon prve prijave promijeniš lozinku.</p>` });
 
     await this.sendWithLogging({
       mailType: "artist account setup",
@@ -331,19 +328,10 @@ export class ResendMailService {
       "Ako nijesi poslao/la ovaj zahtjev, slobodno ignorisi poruku.",
     ].join("\n");
 
-    const html = `
-      <div style="font-family: Arial, sans-serif; line-height: 1.6; color: #1f2430;">
-        <p>Pozdrav <strong>${escapeHtml(data.artistName)}</strong>,</p>
-        <p>Primili smo zahtjev za promjenu lozinke tvog ArtBoard naloga.</p>
-        <p>
-          <a href="${escapeHtml(data.resetUrl)}"
-             style="display:inline-block;padding:12px 20px;border-radius:999px;background:#182fc7;color:#ffffff;text-decoration:none;font-weight:700;">
-            Postavi novu lozinku
-          </a>
-        </p>
-        <p>Link vazi 60 minuta. Ako nijesi poslao/la ovaj zahtjev, slobodno ignorisi poruku.</p>
-      </div>
-    `;
+    const html = renderArtBoardMail({ siteBaseUrl: env.siteBaseUrl, category: "Sigurnost naloga", title: "NOVA LOZINKA.",
+      intro: `Pozdrav ${data.artistName}, primili smo zahtjev za promjenu lozinke tvog ArtBoard naloga.`,
+      action: { label: "Postavi novu lozinku", href: data.resetUrl },
+      body: `<p>Link važi 60 minuta. Ako nijesi poslao/la ovaj zahtjev, slobodno ignoriši poruku.</p>` });
 
     await this.sendWithLogging({
       mailType: "artist password reset",
@@ -452,15 +440,20 @@ export class ResendMailService {
       ? [env.emailTestRecipient]
       : input.recipients;
     const cc = isTestDelivery ? undefined : input.cc;
+    const brandedSubject = /\bArtBoard\b/i.test(input.subject) ? input.subject : `ArtBoard — ${input.subject}`;
     const subject = isTestDelivery
-      ? `[TEST za: ${originalRecipients.join(", ")}] ${input.subject}`
-      : input.subject;
+      ? `[TEST za: ${originalRecipients.join(", ")}] ${brandedSubject}`
+      : brandedSubject;
     const testNoticeText = isTestDelivery
       ? `TEST REZIM: Originalni primaoci: ${originalRecipients.join(", ")}\n\n`
       : "";
     const testNoticeHtml = isTestDelivery
       ? `<p style="padding:10px 12px;border:1px solid #f0b429;background:#fff8db;color:#5f4700;font-family:Arial,sans-serif;"><strong>TEST REZIM</strong><br>Originalni primaoci: ${escapeHtml(originalRecipients.join(", "))}</p>`
       : "";
+    const brandedHtml = input.html.includes('data-artboard-mail="13"') ? input.html : renderArtBoardMail({
+      siteBaseUrl: env.siteBaseUrl, ...artBoardMailIdentity(input.mailType), body: input.html,
+    });
+    const brandedText = /\bArtBoard\b/i.test(input.text) ? input.text : `ArtBoard\n\n${input.text}`;
 
     console.info(
       input.sensitive ? `[mail] Starting ${input.mailType}.` : `[mail] Starting ${input.mailType}. to=${recipients.join(",")} cc=${(cc ?? []).join(",")}${isTestDelivery ? ` originalTo=${originalRecipients.join(",")}` : ""}`,
@@ -468,12 +461,12 @@ export class ResendMailService {
 
     try {
       const response = await this.client!.emails.send({
-        from: env.resendFromEmail!,
+        from: artBoardSender(env.resendFromEmail!),
         to: recipients,
         cc,
         subject,
-        text: `${testNoticeText}${input.text}`,
-        html: `${testNoticeHtml}${input.html}`,
+        text: `${testNoticeText}${brandedText}`,
+        html: brandedHtml.replace('<!--ARTBOARD_TEST_NOTICE-->', testNoticeHtml),
         ...(input.replyTo ? { replyTo: input.replyTo } : {}),
       }, input.idempotencyKey ? { idempotencyKey: input.idempotencyKey } : undefined);
 

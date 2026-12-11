@@ -22,6 +22,7 @@ import { toCommunityArtists } from "@/lib/community-artists";
 import { artStudioProjects as projects } from "@/lib/artstudio-projects";
 import { artStudioTestimonials as testimonials } from "@/lib/artstudio-testimonials";
 import styles from "./art-studio-home.module.css";
+import { FooterPaymentInfo } from "./footer-payment-info";
 
 const asset = (id: string, extension = "jpg") => `/artstudio-home/${id}.${extension}`;
 
@@ -915,7 +916,7 @@ function Contact() {
 }
 
 function StudioFooter() {
-  return <footer className={styles.footer}><a className={styles.brand} href="#top"><BrandDots /><strong>Art Studio 360</strong></a><nav><a href="#o-nama">O nama</a><a href="#radovi">Naš rad</a><a href="#kontakt">Kontakt</a><a href="/artboard" target="_blank" rel="noreferrer">ArtBoard <ArrowUpRight size={13} /></a></nav><p>© 2026 Art Studio 360 · Podgorica, Crna Gora</p></footer>;
+  return <footer className={styles.footer}><a className={styles.brand} href="#top"><BrandDots /><strong>Art Studio 360</strong></a><nav><a href="#o-nama">O nama</a><a href="#radovi">Naš rad</a><a href="#kontakt">Kontakt</a><a href="/artboard" target="_blank" rel="noreferrer">ArtBoard <ArrowUpRight size={13} /></a></nav><p>© 2026 Art Studio 360 · Podgorica, Crna Gora</p><FooterPaymentInfo dark /></footer>;
 }
 
 function BrandDots() {

@@ -243,37 +243,49 @@ export function PaymentWorkspace({ context }: { context: PaymentContext }) {
     return () => { abort.abort(); clearTimeout(timer); clearTimeout(deadline); };
   }, [c.purchase?.id, c.purchase?.status, bankStarted]);
 
-  async function paySandbox(transactionToken: string) {
-    if (!sandboxAvailable || bankLock.current || bankStarted || busy || paid) return;
-    if (!consent) throw Error("Prihvati uslove kupovine prije plaćanja.");
-    if (guest && (!consent || !email.trim())) throw Error("Provjeri e-mail i prihvati uslove korišćenja.");
+  async function prepareOrder() {
+    if (!sandboxAvailable || !c.checkoutAvailable || bankLock.current || bankStarted || busy || paid || c.purchase || !consent) return;
     bankLock.current = true;
     setBusy(true);
     setError("");
     setBankMessage("");
-    let id = c.purchase?.id;
+    setBankPhase("preparing");
+    try {
+      if (!isPremium && !generator && (!c.portfolio?.id || hasAllowance)) throw Error("Pripremi narudžbinu u Portfolio Builderu. Raspoloživi izvoz se koristi bez plaćanja.");
+      attempt.current ??= { operationKey: crypto.randomUUID(), deliverySecret: newDeliverySecret() };
+      const prepared = await fetch(isPremium ? "/api/artist/subscription/billing/intents" : generator ? "/api/artist/promotions/purchases" : `/api/portfolio-commerce/projects/${c.portfolio!.id}/purchase`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(isPremium ? { amountCents: amount, operationKey: attempt.current.operationKey, consent } : generator ? { operationKey: attempt.current.operationKey } : attempt.current), cache: "no-store", signal: AbortSignal.timeout(35000),
+      });
+      const purchase = await prepared.json();
+      if (!prepared.ok) throw Error(Array.isArray(purchase.message) ? purchase.message.join(" ") : purchase.message || "Priprema narudžbine nije uspjela.");
+      if (typeof purchase.id !== "string" || !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(purchase.id) ||
+        !["PENDING", "PAID", "FAILED", "CANCELED"].includes(purchase.status)) throw Error("Priprema narudžbine nije pouzdano potvrđena. Pokušaj ponovo.");
+      if (purchase.amountCents !== undefined && purchase.amountCents !== amount) throw Error("Iznos pripremljene narudžbine se razlikuje. Osvježi stranicu prije plaćanja.");
+      const id = purchase.id;
+      setContext(old => ({ ...old, amountLocked: true, amountCents: amount,
+        status: purchase.status, purchase: { id, status: purchase.status, allsecureStarted: Boolean(purchase.allsecureStarted) } }));
+      // A return address is safe to persist; never put delivery secrets in URLs.
+      window.history.replaceState(null, "", `/pretplata/placanje?proizvod=${c.product}&narudzbina=${id}`);
+      if (purchase.status !== "PENDING" || purchase.allsecureStarted) {
+        await refreshBankStatus(id);
+      }
+    } catch (e) { setError(e instanceof Error ? e.message : "Priprema narudžbine nije uspjela."); }
+    finally { bankLock.current = false; setBusy(false); setBankPhase("idle"); }
+  }
+
+  async function paySandbox(transactionToken: string) {
+    if (!sandboxAvailable || bankLock.current || bankStarted || busy || paid) return;
+    if (!consent) throw Error("Prihvati uslove kupovine prije plaćanja.");
+    if (!c.purchase || c.purchase.status !== "PENDING") throw Error("Prvo pripremi narudžbinu prije unosa kartice.");
+    if (guest && !email.trim()) throw Error("Provjeri e-mail i prihvati uslove korišćenja.");
+    bankLock.current = true;
+    setBusy(true);
+    setError("");
+    setBankMessage("");
+    const id = c.purchase.id;
     let redirecting = false;
     try {
-      if (!id) {
-        setBankPhase("preparing");
-        if (!isPremium && !generator && (!c.portfolio?.id || hasAllowance)) throw Error("Pripremi narudžbinu u Portfolio Builderu. Raspoloživi izvoz se koristi bez plaćanja.");
-        attempt.current ??= { operationKey: crypto.randomUUID(), deliverySecret: newDeliverySecret() };
-        const prepared = await fetch(isPremium ? "/api/artist/subscription/billing/intents" : generator ? "/api/artist/promotions/purchases" : `/api/portfolio-commerce/projects/${c.portfolio!.id}/purchase`, {
-          method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(isPremium ? { amountCents: amount, operationKey: attempt.current.operationKey, consent } : generator ? { operationKey: attempt.current.operationKey } : attempt.current), cache: "no-store", signal: AbortSignal.timeout(35000),
-        });
-        const purchase = await prepared.json();
-        if (!prepared.ok) throw Error(Array.isArray(purchase.message) ? purchase.message.join(" ") : purchase.message || "Priprema narudžbine nije uspjela.");
-        id = purchase.id as string;
-        setContext(old => ({ ...old, amountCents: purchase.amountCents ?? amount,
-          purchase: { id: id!, status: purchase.status, allsecureStarted: Boolean(purchase.allsecureStarted) } }));
-        // Keep a return address in the URL, but never put the delivery secret there.
-        window.history.replaceState(null, "", `/pretplata/placanje?proizvod=${c.product}&narudzbina=${id}`);
-        if (purchase.status !== "PENDING" || purchase.allsecureStarted) {
-          await refreshBankStatus(id!);
-          return;
-        }
-      }
       setBankAttempted(true);
       setBankPhase("submitting");
       const debitPath = isPremium ? `/api/artist/subscription/billing/attempts/${id}/allsecure-payment` : generator ? `/api/artist/promotions/purchases/${id}/allsecure-payment` : `/api/portfolio-commerce/purchases/${id}/allsecure-payment`;
@@ -389,7 +401,7 @@ export function PaymentWorkspace({ context }: { context: PaymentContext }) {
                     <AmountSlider
                       cents={amount}
                       allowed={c.catalog.premiumAmountsCents}
-                      onChange={value => { if (!c.purchase && !c.amountLocked && !busy) setAmount(value); }}
+                      onChange={value => { if (!c.purchase && !c.amountLocked && !busy && value !== amount) { attempt.current = null; setAmount(value); } }}
                     />
                     <div className={styles.benefits}>
                       <h3 data-ab-type="eyebrow">Premium uključuje</h3>
@@ -652,8 +664,10 @@ export function PaymentWorkspace({ context }: { context: PaymentContext }) {
               <dl className={styles.orderSummary} aria-label="Sažetak narudžbine">
                 <div><dt>Trgovac</dt><dd>{paymentMerchant.legalName}</dd></div>
                 {c.purchase && <div><dt>Broj narudžbine</dt><dd className={styles.orderNumber}>{c.purchase.id}</dd></div>}
+                <div><dt>Iznos za plaćanje (EUR)</dt><dd>{money(amount)}</dd></div>
                 <div><dt>Digitalna dostava</dt><dd>Besplatna · 0 €</dd></div>
               </dl>
+              <PaymentBranding />
               {isPremium && sandbox && !paid && !bankStarted && <label className={styles.consent}><input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} /><span>Saglasan/na sam sa mjesečnom naplatom {money(amount)} do otkazivanja. Obnova je na datum dospijeća u 18:30 (Crna Gora). Ako nema dovoljno sredstava, najviše tri pokušaja na različite dane. Prihvatam <Link href="/uslovi-koriscenja">Uslove korišćenja</Link>.</span></label>}
               {!isPremium && !paid && !bankStarted ? (
                 <label className={styles.consent}>
@@ -673,7 +687,14 @@ export function PaymentWorkspace({ context }: { context: PaymentContext }) {
                   </span>
                 </label>
               ) : null}
-              {sandboxAvailable && sandbox && !paid && !bankStarted && consent && (
+              {sandboxAvailable && !paid && !bankStarted && !c.purchase && <>
+                <button className={styles.submit} type="button" disabled={busy || !consent || !c.checkoutAvailable || (!isPremium && !generator && (!c.portfolio?.id || hasAllowance))}
+                  onClick={event => { if (event.currentTarget.form?.reportValidity()) void prepareOrder(); }}>
+                  Nastavi na unos kartice
+                </button>
+                <p className={styles.footnote}>Pripremi narudžbinu i provjeri njen broj prije unosa kartice. Ovim korakom se ništa ne naplaćuje.</p>
+              </>}
+              {sandboxAvailable && sandbox && !paid && !bankStarted && c.purchase?.status === "PENDING" && consent && (
                 <AllSecureCardFields onToken={paySandbox} amountLabel={money(amount)}
                   onTokenizing={active => setBankPhase(current => active ? "tokenizing" : current === "tokenizing" ? "idle" : current)}
                   disabled={busy || !c.checkoutAvailable || !consent || (!isPremium && !generator && !c.purchase && (!c.portfolio?.id || hasAllowance))} />
@@ -739,7 +760,6 @@ export function PaymentWorkspace({ context }: { context: PaymentContext }) {
                 </Link>
               ) : null}
               {error ? <p role="alert">{error}</p> : null}
-              <PaymentBranding />
             </form>
           </div>
         </div>

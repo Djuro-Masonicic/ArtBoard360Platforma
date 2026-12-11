@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="sr-Latn">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>20 dizajna mejlova · ArtBoard</title>
+  <link rel="icon" href="/artboard-logo/ArtBoard-Gradient.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/mail-dizajni/gallery.css">
+</head>
+<body>
+  <header class="intro">
+    <a href="/artboard" class="brand-link" aria-label="ArtBoard početna"><img src="/artboard-logo/ArtBoard-Horizontal-Gradient-Mark-Black-Text.svg" alt="ArtBoard" width="165" height="38"></a>
+    <div class="intro-copy"><p class="eyebrow">DIZAJN MEJLOVA / 01—20</p><h1>ArtBoard, u tvom sandučetu.</h1><p>Dvadeset različitih pravaca. Ista poruka, jasan pošiljalac i prepoznatljiv ArtBoard.</p></div>
+    <div class="intro-note"><span class="brand-dots" aria-hidden="true"><i></i><i></i><i></i></span><p>Otvori dizajn koji ti privuče pažnju.<br>Izaberi broj koji ti se najviše sviđa.</p></div>
+  </header>
+  <main>
+    <section class="toolbar" aria-label="Podešavanja pregleda">
+      <label class="scenario-label">Vrsta poruke<select id="scenario"><option value="purchase">Potvrda kupovine</option><option value="failure">Neuspješna naplata</option><option value="premium">Premium obnova</option><option value="welcome">Dobrodošlica</option></select></label>
+      <div class="view-switch" role="group" aria-label="Veličina prikaza"><button type="button" data-view="desktop" aria-pressed="true">Računar</button><button type="button" data-view="mobile" aria-pressed="false">Telefon</button></div>
+      <button type="button" id="favorites-filter" aria-pressed="false">Izdvojeni <span id="favorites-count">0</span></button>
+      <span class="preview-note">Svi podaci su testni. Ovo je galerija dizajna.</span>
+    </section>
+    <div class="gallery-count" aria-live="polite"><span id="visible-count">20 dizajna</span><span>Klikni na mejl za cijeli prikaz ↗</span></div>
+    <section id="gallery" class="gallery" aria-label="Dizajni ArtBoard mejlova"></section>
+    <div id="empty-state" class="empty-state" hidden><h2>Još nema izdvojenih dizajna.</h2><p>Označi zvjezdicu pored onih koje želiš da uporediš.</p><button type="button" id="show-all">Prikaži svih 20</button></div>
+  </main>
+  <footer class="gallery-footer"><strong>ArtBoard / email studio</strong><span>Prijedlozi za izbor vizuelnog stila.</span></footer>
+  <dialog id="design-dialog" aria-labelledby="dialog-title">
+    <div class="dialog-header"><div><span id="dialog-index" class="eyebrow"></span><h2 id="dialog-title"></h2></div><div class="dialog-controls"><div class="view-switch" role="group" aria-label="Veličina otvorenog mejla"><button type="button" data-view="desktop" aria-pressed="true">Računar</button><button type="button" data-view="mobile" aria-pressed="false">Telefon</button></div><button type="button" id="close-dialog" class="icon-button" aria-label="Zatvori pregled">×</button></div></div>
+    <div class="mail-envelope"><div class="sender-avatar"><img src="/artboard-logo/ArtBoard-Gradient.svg" alt="" width="26" height="26"></div><div><strong>ArtBoard</strong><span>obavjestenja@artboard.example · testni pošiljalac</span><p id="mail-subject"></p></div><span class="sender-label">PRIKAZ MEJLA</span></div>
+    <div class="full-preview" id="full-preview"><iframe id="full-frame" title="Cijeli ArtBoard mejl" sandbox="allow-same-origin"></iframe></div>
+    <div class="dialog-footer"><button type="button" id="previous-design" aria-label="Prethodni dizajn">← Prethodni</button><button type="button" id="dialog-favorite" aria-pressed="false">☆ Izdvoji dizajn</button><button type="button" id="next-design" aria-label="Sljedeći dizajn">Sljedeći →</button></div>
+  </dialog>
+  <script type="module" src="/mail-dizajni/gallery.js"></script>
+</body>
+</html>
