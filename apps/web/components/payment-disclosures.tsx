@@ -10,7 +10,7 @@ export function PaymentDisclosures({ checkout = false }: { checkout?: boolean })
       {merchant.registrationNumber && <><br />Registarski broj: {merchant.registrationNumber}</>}
       {merchant.supportHours && <><br />Radno vrijeme podrške: {merchant.supportHours}</>}
     </p>
-    {merchant.testDetails && <p role="note" data-merchant-test-details="">Registarski broj, telefon i radno vrijeme su izmišljeni testni podaci. Za podršku koristi navedeni e-mail.</p>}
+    {merchant.testDetails && <p role="note" data-merchant-test-details="">Prikazani broj telefona je testni i nije aktivan. Za podršku koristi navedeni e-mail.</p>}
   </>;
   const policyLinks = <nav aria-label="Uslovi kupovine">
     <Link href="/uslovi-koriscenja#kupovina">Kupovina i isporuka</Link>
