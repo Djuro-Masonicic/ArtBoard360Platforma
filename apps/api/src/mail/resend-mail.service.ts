@@ -66,7 +66,7 @@ interface OpportunityReviewMailData {
 }
 
 function paymentMailFrame(title: string, notice: string, details: string, content: string, confirmed = true, action?: ArtBoardMailAction, coverTitle?: string) {
-  const heading = coverTitle ?? (title.includes("nije uspjelo") ? "NOVI POKUŠAJ." : title.includes("Premium") ? "PREMIUM." : title.includes("dopune") ? "GENERATOR." : "PORTFOLIO.");
+  const heading = !confirmed ? "PLAĆANJE NIJE USPJELO." : coverTitle ?? (title.includes("Premium") ? "PREMIUM." : title.includes("dopune") ? "GENERATOR." : "PORTFOLIO.");
   return renderArtBoardMail({ siteBaseUrl: env.siteBaseUrl, category: title.replace(/^ArtBoard\s*[—-]\s*/, ""),
     title: heading, intro: notice, action, body: details + content,
     footerNotice: confirmed ? "Ova poruka je potvrda kupovine, nije fiskalni račun." : "Ova poruka je obavještenje o statusu transakcije, nije fiskalni račun." });
