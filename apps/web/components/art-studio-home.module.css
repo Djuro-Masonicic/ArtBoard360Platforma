@@ -163,6 +163,9 @@
 }
 
 .hero {
+  --rail-gap: clamp(12px, 1vw, 20px);
+  --rail-tile: clamp(96px, 11vw, 220px);
+  --rail-width: calc(2 * var(--rail-tile) + var(--rail-gap));
   --studio-hero-font: var(--font-alcyone), Alcyone, system-ui, sans-serif;
   --studio-hero-heading-size: clamp(34px, 4.5vw, 88px);
   --studio-hero-body-size: clamp(16px, 1.25vw, 22px);
@@ -171,10 +174,11 @@
   display: grid;
   height: 100svh;
   min-height: 520px;
-  grid-template-columns: clamp(160px, 16vw, 320px) minmax(0, 1fr) clamp(160px, 16vw, 320px);
+  grid-template-columns: var(--rail-width) minmax(0, 1fr) var(--rail-width);
+  grid-template-rows: minmax(0, 1fr);
   align-items: stretch;
-  gap: clamp(24px, 4vw, 80px);
-  padding: 0;
+  gap: clamp(18px, 2vw, 40px);
+  padding: 0 clamp(12px, 1.2vw, 24px);
   overflow: hidden;
 }
 
@@ -187,7 +191,7 @@
   align-items: center;
   justify-content: center;
   gap: var(--studio-hero-copy-gap);
-  padding: clamp(24px, 5vh, 56px) clamp(8px, 1.5vw, 24px);
+  padding: 96px clamp(8px, 1.5vw, 24px) 48px;
   font-family: var(--studio-hero-font);
   text-align: center;
 }
@@ -236,17 +240,13 @@
 }
 
 .heroRail {
-  --rail-gap: clamp(10px, 1.1vw, 18px);
-  /* Four cards per lane: grow with the viewport height so their edges overlap
-     rather than revealing gaps on taller displays. The 44s loop stays intact. */
-  --rail-tile: clamp(144px, max(12.5vw, 28svh), 340px);
   position: relative;
   z-index: 1;
   display: flex;
   align-self: stretch;
-  gap: calc(var(--rail-gap) * 1.6);
-  margin-inline: -56px;
-  padding-inline: 56px;
+  min-width: 0;
+  min-height: 0;
+  gap: var(--rail-gap);
   overflow-x: visible;
   overflow-y: clip;
   mask-image: linear-gradient(to bottom, transparent 0, rgba(0, 0, 0, 0.08) 5%, rgba(0, 0, 0, 0.35) 11%, rgba(0, 0, 0, 0.75) 18%, #000 25%, #000 75%, rgba(0, 0, 0, 0.75) 82%, rgba(0, 0, 0, 0.35) 89%, rgba(0, 0, 0, 0.08) 95%, transparent 100%);
@@ -261,12 +261,28 @@
   flex: none;
 }
 
+.heroTrack {
+  display: flex;
+  flex-direction: column;
+  animation: heroFly 44s linear infinite;
+  animation-delay: -11s;
+  will-change: transform;
+}
+
+.reverse .heroTrack { animation-delay: -16.5s; }
+
+.heroGroup {
+  display: flex;
+  flex-direction: column;
+  gap: var(--rail-gap);
+  padding-bottom: var(--rail-gap);
+}
+
 .heroCard {
-  position: absolute;
-  top: 100%;
-  left: 0;
+  position: relative;
   display: block;
   width: 100%;
+  flex: none;
   overflow: hidden;
   aspect-ratio: 3 / 4;
   border-radius: 14px;
@@ -274,11 +290,7 @@
   outline-offset: -1px;
   background: #1b1a19;
   box-shadow: 0 22px 40px -18px rgba(0, 0, 0, 0.7);
-  animation: heroFly 44s linear infinite;
-  will-change: transform;
 }
-
-.reverse .heroCard { animation-name: heroFlyReverse; }
 
 .heroCard img {
   position: absolute;
@@ -310,8 +322,8 @@
 .posterSquareYellow { background: var(--red); }
 .posterSquareYellow i { width: 52%; aspect-ratio: 1; background: var(--yellow); }
 
-@keyframes heroFly { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(0, calc(-100svh - 100%), 0); } }
-@keyframes heroFlyReverse { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(0, calc(-100svh - 100%), 0); } }
+/* Three identical groups keep short laptop columns filled throughout the loop. */
+@keyframes heroFly { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(0, calc(-100% / 3), 0); } }
 
 .darkSection {
   position: relative;
@@ -998,6 +1010,16 @@
   .supporter { min-width: 0; flex-direction: row; align-items: center; padding: 24px 0 0; border-top: 1px solid #d7d3d3; border-left: 0; }
 }
 
+@media (min-width: 901px) and (max-height: 700px) {
+  .hero {
+    --studio-hero-heading-size: clamp(32px, min(4.5vw, 7svh), 68px);
+    --studio-hero-copy-gap: clamp(16px, 3svh, 24px);
+  }
+  .heroCopy { padding-block: 84px 28px; }
+  .heroCopy > p:not(.eyebrow) { font-size: clamp(14px, 1.25vw, 18px); line-height: 1.55; }
+  .heroCopy :is(.redButton, .darkOutlineButton) { min-height: 42px; padding-inline: 22px; font-size: 12px; }
+}
+
 @media (max-width: 900px) {
   .hero { height: auto; min-height: 100svh; grid-template-columns: minmax(0, 1fr); }
   .heroRail { display: none; }
@@ -1076,7 +1098,7 @@
   .areaMedia,
   .areaMedia img,
   .areaBody > a svg { transition: none; }
-  .heroCard,
+  .heroTrack,
   .gradientText,
   .artboardGradient,
   .toolsGradient,
@@ -1110,10 +1132,7 @@
   .artistCarouselCard:focus-visible { transform: none; }
   .platformFeature:hover .cardFan,
   .platformFeature:focus-within .cardFan { --o: 0.5; }
-  .heroCard:nth-child(1) { top: 4%; }
-  .heroCard:nth-child(2) { top: 36%; }
-  .heroCard:nth-child(3) { top: 68%; }
-  .heroCard:nth-child(4) { display: none; }
+  .heroTrack { will-change: auto; }
   .page * { scroll-behavior: auto !important; }
 }
 

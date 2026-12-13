@@ -26,6 +26,8 @@
 html {
   max-width: 100%;
   overflow-x: clip;
+  /* Horizontal trackpad overscroll must not navigate away from the page. */
+  overscroll-behavior-x: none;
   -ms-overflow-style: none;
   scrollbar-width: none;
 }

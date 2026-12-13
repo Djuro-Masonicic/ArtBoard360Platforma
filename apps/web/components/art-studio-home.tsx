@@ -258,27 +258,21 @@ function HeroRail({ images, side }: { images: string[]; side: "left" | "right" }
     <div aria-hidden="true" className={`${styles.heroRail} ${styles[side]}`}>
       {heroRailCards[side].map((cards, laneIndex) => (
         <div className={`${styles.heroLane} ${laneIndex === 1 ? styles.reverse : ""}`} key={laneIndex}>
-          {cards.map((card, cardIndex) => {
-            const animationDelay = -(cardIndex * 11 + laneIndex * 5.5);
-
-            if ("imageIndex" in card) {
-              return (
-                <span className={styles.heroCard} key={`${laneIndex}-${cardIndex}`} style={{ animationDelay: `${animationDelay}s` }}>
-                  <img alt="" src={images[card.imageIndex]!} width={600} height={800} decoding="async" draggable={false} />
-                </span>
-              );
-            }
-
-            return (
-              <span
-                className={`${styles.heroCard} ${styles.poster} ${styles[card.poster]}`}
-                key={`${laneIndex}-${cardIndex}`}
-                style={{ animationDelay: `${animationDelay}s` }}
-              >
-                <i />
-              </span>
-            );
-          })}
+          <div className={styles.heroTrack}>
+            {[0, 1, 2].map((groupIndex) => (
+              <div className={styles.heroGroup} key={groupIndex}>
+                {cards.map((card, cardIndex) => "imageIndex" in card ? (
+                  <span className={styles.heroCard} key={cardIndex}>
+                    <img alt="" src={images[card.imageIndex]!} width={600} height={800} decoding="async" draggable={false} />
+                  </span>
+                ) : (
+                  <span className={`${styles.heroCard} ${styles.poster} ${styles[card.poster]}`} key={cardIndex}>
+                    <i />
+                  </span>
+                ))}
+              </div>
+            ))}
+          </div>
         </div>
       ))}
     </div>

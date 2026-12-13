@@ -193,6 +193,30 @@
   .artboard-faq__title
 ) { line-height: var(--ab-home-title-leading) !important; }
 
+/* Match the first section, including headings with older ID-specific rules. */
+.artboard-platform-page :is(
+  .artboard-why__headline,
+  .artboard-toolkit__intro h2,
+  .artboard-community__title,
+  .artboard-journey__title,
+  .artboard-verification__title,
+  .artboard-testimonials__title,
+  .artboard-opportunities__title,
+  .artboard-pricing__title,
+  .artboard-disciplines__title
+) {
+  font-size: var(--ab-home-section-heading-size) !important;
+  letter-spacing: var(--ab-type-heading-spacing) !important;
+}
+.artboard-platform-page #faq .artboard-faq__title {
+  font-size: clamp(30px, 3.5vw, 50px);
+  letter-spacing: var(--ab-type-heading-spacing);
+}
+.artboard-platform-page #utisci .artboard-testimonials__title > span {
+  font-size: inherit;
+  line-height: inherit;
+}
+
 /* One neutral ink for the light sections and neutral graphics. */
 .artboard-platform-page .artboard-redesign-hero :is(h1 > strong, .artboard-redesign-hero__description, .artboard-redesign-hero__tagline),
 .artboard-platform-page #zasto :is(.artboard-why__description, .artboard-why__card-body > p),
