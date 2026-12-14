@@ -90,9 +90,9 @@ export function PortfolioBuilderLanding({
           </div>
 
           <div className={styles.features} aria-label="Mogućnosti Portfolio Buildera">
-            {builderFeatures.map(({ label, icon, color }) => (
+            {builderFeatures.map(({ label, icon }) => (
               <div className={styles.feature} key={label}>
-                <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">{icon}</svg>
+                <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">{icon}</svg>
                 <span>{label}</span>
               </div>
             ))}
@@ -100,8 +100,6 @@ export function PortfolioBuilderLanding({
         </section>
 
         <section className={styles.actionPanel} aria-label="Izaberi način kreiranja portfolija">
-          <div className={styles.starField} aria-hidden="true" />
-
           <div className={styles.actionContent}>
             {errorMessage ? (
               <div className={styles.errorMessage} role="alert">

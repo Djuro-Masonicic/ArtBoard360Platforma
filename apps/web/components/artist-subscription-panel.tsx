@@ -8,15 +8,14 @@ import { artBoardFreeFeatures, artBoardPremiumFeatures as premiumFeatures, artBo
 import { updateSubscriptionRenewal } from "@/services/artist-subscriptions";
 import styles from "./artist-subscription-panel.module.css";
 import { UiLoader } from "./ui-loader";
+import { UsageMeter } from "./usage-meter";
 
 const freeFeatures = artBoardFreeFeatures.map(label => ({ label, comingSoon: false }));
 
 function Check() { return <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12.5l4.2 4.2L19 7" /></svg>; }
 function Usage({ title, text, total, used }: { title: string; text: string; total?: number; used?: number | null }) {
   return <div className={styles.usageBox}><div className={styles.usageLine}><strong>{title}</strong><span>{text}</span></div>
-    {total !== undefined && used !== null && used !== undefined ? <div className={styles.segments} role="img" aria-label={title + ": " + used + " od " + total + " iskorišćeno"}>
-      {Array.from({ length: total }, (_, i) => <span key={i} data-active={i < used} style={i < used ? { backgroundSize: total * 100 + "% 100%", backgroundPosition: (total === 1 ? 0 : i / (total - 1) * 100) + "% 0" } : undefined} />)}
-    </div> : null}
+    {total !== undefined && used !== null && used !== undefined ? <UsageMeter used={used} limit={total} label={title + ": " + used + " od " + total + " iskorišćeno"} /> : null}
   </div>;
 }
 

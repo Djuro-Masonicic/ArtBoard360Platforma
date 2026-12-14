@@ -111,10 +111,10 @@ export function ArtBoardPlatformHero({ artworks }: { artworks: HeroArtworkPrevie
         </p>
 
         <div className="artboard-redesign-hero__actions">
-          <Link className="artboard-redesign-hero__primary" href={siteRoutes.artistApplication}>
+          <Link className="artboard-redesign-hero__primary ab-cta-primary" href={siteRoutes.artistApplication}>
             Prijavi se besplatno
           </Link>
-          <Link className="artboard-redesign-hero__secondary" href={siteRoutes.artists}>
+          <Link className="artboard-redesign-hero__secondary ab-cta-secondary" href={siteRoutes.artists}>
             Istraži umjetnike
           </Link>
         </div>

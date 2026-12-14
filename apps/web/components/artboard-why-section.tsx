@@ -99,7 +99,7 @@ export function ArtBoardWhySection() {
               alati koji ti olakšavaju promociju i prilike koje te povezuju sa pravim ljudima. ArtBoard sve to
               objedinjuje na jednom mjestu.
             </p>
-            <Link className="artboard-why__cta" href={siteRoutes.artistApplication}>Isprobaj besplatno</Link>
+            <Link className="artboard-why__cta ab-cta-primary" href={siteRoutes.artistApplication}>Isprobaj besplatno</Link>
           </div>
 
           <div className="artboard-why__logo ab-zlogo" data-reveal=""><WhyLogo /></div>

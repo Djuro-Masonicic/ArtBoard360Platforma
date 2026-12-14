@@ -442,8 +442,8 @@ export function ArtBoardCommunitySection({ artists, railOnly = false, direction 
         ) : <p className="artboard-community__empty">{searchTerm.trim() ? "Nema umjetnika za ovu pretragu." : "Radovi umjetnika trenutno nisu dostupni."}</p>}
 
         {!railOnly && <div className="artboard-community__actions" data-community-reveal="" data-reveal="">
-          <Link className="artboard-community__button artboard-community__button--primary" href="/umjetnici">Pogledaj sve umjetnike</Link>
-          <Link className="artboard-community__button artboard-community__button--secondary" href="/prijava">Prijavi se besplatno</Link>
+          <Link className="artboard-community__button artboard-community__button--primary ab-cta-primary" href="/umjetnici">Pogledaj sve umjetnike</Link>
+          <Link className="artboard-community__button artboard-community__button--secondary ab-cta-secondary" href="/prijava">Prijavi se besplatno</Link>
         </div>}
       </div>
     </section>

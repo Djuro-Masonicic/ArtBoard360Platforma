@@ -1,3 +1,9 @@
+/* Shared ArtBoard control styles. */
+.primary { composes: ab-cta-adaptive from global; }
+.outline { composes: ab-cta-secondary from global; }
+.toggle { composes: ab-cta-secondary from global; }
+.stepIcon { composes: ab-ui-icon from global; }
+
 @font-face {
   font-family: Alcyone;
   src: url("../app/fonts/Alcyone-Regular.woff2") format("woff2");
@@ -637,7 +643,7 @@
   height: 9px;
   width: 9px;
   border-radius: 50%;
-  background: #fe171d;
+  background: var(--ab-ui-dot-red);
 }
 .liveHead p {
   font-size: 12px;

@@ -204,7 +204,7 @@ export function DemoCardCheckout({ onComplete }: DemoCardCheckoutProps) {
         </div>
 
         <button
-          className="mt-6 inline-flex h-[50px] w-full items-center justify-center rounded-full bg-[#111318] px-6 text-[14px] font-extrabold text-white transition hover:bg-[#2c313f] disabled:cursor-not-allowed disabled:opacity-60"
+          className="ab-cta-primary mt-6 inline-flex h-[50px] w-full items-center justify-center rounded-full bg-[#111318] px-6 text-[14px] font-extrabold text-white transition hover:bg-[#2c313f] disabled:cursor-not-allowed disabled:opacity-60"
           disabled={isPending}
           type="submit"
         >

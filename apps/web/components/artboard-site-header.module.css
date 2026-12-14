@@ -1,3 +1,12 @@
+/* Shared ArtBoard control styles. */
+.signupLink { composes: ab-cta-primary from global; }
+.mobileSignupLink { composes: ab-cta-primary from global; }
+.portfolioMobileAction { composes: ab-cta-primary from global; }
+.menuButton { composes: ab-cta-secondary from global; }
+.navigationDot { composes: ab-ui-dot from global; }
+.navigationLink[data-tone="red"], .mobileLink[data-tone="red"] { --ab-ui-dot-blue: var(--ab-ui-dot-red); }
+.navigationLink[data-tone="yellow"], .mobileLink[data-tone="yellow"] { --ab-ui-dot-blue: var(--ab-ui-dot-gold); }
+
 .frame {
   position: fixed;
   top: 0;

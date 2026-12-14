@@ -1,3 +1,7 @@
+/* Shared ArtBoard control styles. */
+.submit { composes: ab-cta-primary from global; }
+.download { composes: ab-cta-primary from global; }
+
 .frame { margin: -32px -20px; padding-top: 77px; background: #f7f7f9; }
 .page { --payment-gradient: linear-gradient(90deg, #0d74ff, #8a3bf2, #fe171d, #ff8a1f, #ffd31b); padding: clamp(40px, 6vw, 88px) clamp(20px, 4vw, 56px) clamp(64px, 8vw, 120px); background: #f7f7f9; color: #111318; font-family: var(--font-alcyone), system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
 .inner { max-width: 1180px; margin: 0 auto; }

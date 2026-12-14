@@ -1,3 +1,8 @@
+/* Shared ArtBoard control styles. */
+.enterButton { composes: ab-cta-primary from global; }
+.leaveButton { composes: ab-cta-secondary from global; }
+.closeButton { composes: ab-cta-secondary from global; }
+
 .overlay {
   position: fixed;
   z-index: 10000;

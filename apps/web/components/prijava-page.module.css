@@ -1,3 +1,16 @@
+/* Shared ArtBoard control styles. */
+.entryButton { composes: ab-cta-primary from global; }
+.primaryButton { composes: ab-cta-primary from global; }
+.submitButton { composes: ab-cta-primary from global; }
+.entryButtonSecondary { composes: ab-cta-secondary from global; }
+.ghostButton { composes: ab-cta-secondary from global; }
+.addFieldButton { composes: ab-cta-secondary from global; }
+.clearMaterialsButton { composes: ab-cta-secondary from global; }
+.uploadIcon { composes: ab-ui-icon from global; }
+.presentationInfoButton { composes: ab-ui-icon from global; }
+.statementInfoButton { composes: ab-ui-icon from global; }
+.rulesInfoButton { composes: ab-ui-icon from global; }
+
 .page {
   position: relative;
   isolation: isolate;

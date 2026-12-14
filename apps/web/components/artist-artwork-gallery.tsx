@@ -139,7 +139,7 @@ export function ArtistArtworkGallery({ artistName, artworks }: ArtistArtworkGall
         >
           <button
             aria-label="Zatvori galeriju"
-            className="absolute right-5 top-5 z-20 inline-flex h-12 w-12 cursor-pointer items-center justify-center rounded-full border border-white/18 bg-black/20 text-white transition hover:bg-white/10 sm:right-8 sm:top-8"
+            className="ab-cta-primary absolute right-5 top-5 z-20 inline-flex h-12 w-12 cursor-pointer items-center justify-center rounded-full border border-white/18 bg-black/20 text-white transition hover:bg-white/10 sm:right-8 sm:top-8"
             onClick={() => setActiveIndex(null)}
             type="button"
           >
@@ -150,7 +150,7 @@ export function ArtistArtworkGallery({ artistName, artworks }: ArtistArtworkGall
             <>
               <button
                 aria-label="Prethodni rad"
-                className="absolute left-3 top-1/2 z-20 inline-flex h-14 w-14 cursor-pointer -translate-y-1/2 items-center justify-center rounded-full bg-black/20 text-white transition hover:bg-white/10 sm:left-6"
+                className="ab-cta-primary absolute left-3 top-1/2 z-20 inline-flex h-14 w-14 cursor-pointer -translate-y-1/2 items-center justify-center rounded-full bg-black/20 text-white transition hover:bg-white/10 sm:left-6"
                 onClick={showPreviousArtwork}
                 type="button"
               >
@@ -159,7 +159,7 @@ export function ArtistArtworkGallery({ artistName, artworks }: ArtistArtworkGall
 
               <button
                 aria-label="Sljedeci rad"
-                className="absolute right-3 top-1/2 z-20 inline-flex h-14 w-14 cursor-pointer -translate-y-1/2 items-center justify-center rounded-full bg-black/20 text-white transition hover:bg-white/10 sm:right-6"
+                className="ab-cta-primary absolute right-3 top-1/2 z-20 inline-flex h-14 w-14 cursor-pointer -translate-y-1/2 items-center justify-center rounded-full bg-black/20 text-white transition hover:bg-white/10 sm:right-6"
                 onClick={showNextArtwork}
                 type="button"
               >

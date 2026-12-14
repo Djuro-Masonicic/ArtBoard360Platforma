@@ -87,7 +87,7 @@ export function ArtBoardPricingSection({ standalone = false }: { standalone?: bo
                 <li key={feature}><Check aria-hidden="true" size={16} strokeWidth={2.6} /><span>{feature}</span></li>
               ))}
             </ul>
-            <Link className="artboard-pricing__action" href={siteRoutes.artistApplication}>Prijavi se besplatno</Link>
+            <Link className="artboard-pricing__action ab-cta-secondary" href={siteRoutes.artistApplication}>Prijavi se besplatno</Link>
           </article>
 
           <article
@@ -110,7 +110,7 @@ export function ArtBoardPricingSection({ standalone = false }: { standalone?: bo
               ))}
             </ul>
             <Link
-              className="artboard-pricing__action"
+              className="artboard-pricing__action ab-cta-primary"
               href={standalone ? "/artist/subscribe" : siteRoutes.subscription}
             >
               Izaberi svoj iznos

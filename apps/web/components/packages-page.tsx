@@ -15,7 +15,7 @@ function Features({ items }: { items: readonly { label: string; comingSoon?: boo
     <p className={styles.included} data-ab-type="eyebrow">Uključeno</p>
     <ul className={styles.features}>
       {items.map(({ label, comingSoon }) => <li key={label}>
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#1a7cff"
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
           strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M5 12.5l4.2 4.2L19 7" />
         </svg>

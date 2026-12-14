@@ -1,6 +1,9 @@
 .page {
   --ab-type-body-weight: 400;
   --ab-type-eyebrow-weight: 500;
+  --studio-heading-large: clamp(34px, 4.1vw, 88px);
+  --studio-heading-small: clamp(30px, 3.5vw, 50px);
+  --studio-heading-spacing: 0.2px;
   --studio-content-gap: 26px;
   --studio-icon-background: #e3e4e8;
   --studio-icon-color: var(--ab-color-ink);
@@ -163,11 +166,12 @@
 }
 
 .hero {
-  --rail-gap: clamp(12px, 1vw, 20px);
-  --rail-tile: clamp(96px, 11vw, 220px);
-  --rail-width: calc(2 * var(--rail-tile) + var(--rail-gap));
+  --rail-gap: clamp(18px, 1.6vw, 30px);
+  --rail-tile: clamp(132px, 13vw, 240px);
+  /* Show the inner column and just a glimpse of the outer column. */
+  --rail-peek: calc(var(--rail-tile) * 0.26);
+  --rail-width: calc(var(--rail-tile) + var(--rail-gap) + var(--rail-peek));
   --studio-hero-font: var(--font-alcyone), Alcyone, system-ui, sans-serif;
-  --studio-hero-heading-size: clamp(34px, 4.5vw, 88px);
   --studio-hero-body-size: clamp(16px, 1.25vw, 22px);
   --studio-hero-copy-gap: clamp(26px, 2.2vw, 38px);
   position: relative;
@@ -177,8 +181,8 @@
   grid-template-columns: var(--rail-width) minmax(0, 1fr) var(--rail-width);
   grid-template-rows: minmax(0, 1fr);
   align-items: stretch;
-  gap: clamp(18px, 2vw, 40px);
-  padding: 0 clamp(12px, 1.2vw, 24px);
+  gap: clamp(28px, 4vw, 80px);
+  padding: 0;
   overflow: hidden;
 }
 
@@ -211,10 +215,8 @@
 .heroCopy h1 {
   max-width: 24ch;
   margin: 0;
-  font-size: var(--studio-hero-heading-size);
   font-weight: var(--ab-type-heading-weight);
   line-height: 1.08;
-  letter-spacing: 0;
   text-wrap: balance;
 }
 
@@ -343,9 +345,7 @@
 .centerTitle {
   margin: 0;
   color: var(--surface);
-  font-size: clamp(30px, 3.5vw, 50px);
   line-height: 1.08;
-  letter-spacing: 0;
   text-align: center;
 }
 
@@ -564,7 +564,7 @@
 }
 
 .missionCopy .eyebrow { display: inline-flex; align-items: center; gap: 10px; color: rgba(243, 242, 242, 0.6); letter-spacing: 0; }
-.missionCopy h2 { max-width: 24ch; margin: 0; font-size: clamp(26px, min(3.44vw, 7.04vh), 54px); line-height: 1.08; letter-spacing: 0; text-wrap: balance;  font-weight: var(--ab-type-heading-weight);}
+.missionCopy h2 { max-width: 24ch; margin: 0; line-height: 1.08; text-wrap: balance; font-weight: var(--ab-type-heading-weight); }
 .missionNoWrap { display: inline-block; white-space: nowrap; }
 .missionCopy h2 .missionAccent { color: var(--yellow); }
 .missionCopy > p:not(.eyebrow) { max-width: 46ch; margin: 0; color: rgba(243, 242, 242, 0.78); font-size: clamp(15px, 1.35vw, 18px); line-height: 1.62; text-wrap: pretty; }
@@ -846,7 +846,7 @@
 .teamHeading h2,
 .projectsHeading h2,
 .testimonials h2,
-.contactIntro h2 { margin: 28px 0 0; font-size: clamp(44px, 5.4vw, 78px); line-height: 1.08; }
+.contactIntro h2 { margin: 28px 0 0; line-height: 1.08; }
 .teamHeading h2 span,
 .testimonials h2 span { color: var(--red); }
 .teamHeading > p:last-child { max-width: 900px; margin: 34px 0 0; color: rgba(243, 242, 242, 0.72); font-size: clamp(16px, 1.3vw, 20px); line-height: 1.58; }
@@ -916,7 +916,7 @@
 .testimonials { position: relative; z-index: 1; overflow: hidden; padding: clamp(24px, 3vw, 48px) 0 clamp(72px, 9vw, 132px); background: transparent; color: #f3f2f2; }
 .testimonials header { max-width: 1400px; margin: 0 auto; padding: 0 clamp(20px, 5vw, 72px); text-align: center; }
 .testimonials header .eyebrow { display: inline-flex; align-items: center; gap: 10px; color: rgba(243, 242, 242, 0.6); }
-.testimonials h2 { max-width: 24ch; margin: 18px auto 0; font-size: clamp(32px, min(4.3vw, 6.3vh), 68px); line-height: 1.08; letter-spacing: 0; text-wrap: balance; }
+.testimonials h2 { max-width: 24ch; margin: 18px auto 0; line-height: 1.08; text-wrap: balance; }
 .testimonials h2 span { color: var(--yellow); }
 .testimonialStage { position: relative; max-width: 1400px; margin: clamp(36px, 4.5vw, 64px) auto 0; padding: 0 clamp(56px, 5vw, 72px); }
 .testimonialRailWrap { position: relative; }
@@ -951,7 +951,7 @@
 .contact { max-width: none; padding: clamp(48px, 6vw, 96px) clamp(20px, 5vw, 72px); }
 .contactInner { position: relative; display: grid; max-width: 1400px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); align-items: stretch; gap: clamp(24px, 3vw, 56px); margin: 0 auto; }
 .contactIntro { position: relative; z-index: 1; display: flex; min-width: 0; flex-direction: column; justify-content: center; gap: clamp(18px, 2.2vw, 28px); padding: clamp(8px, 2vw, 32px) 0; }
-.contactIntro h2 { max-width: 18ch; margin: 0; font-size: clamp(26px, min(3.44vw, 5.04vh), 54px); line-height: 1.08; letter-spacing: -0.04em; }
+.contactIntro h2 { max-width: 18ch; margin: 0; line-height: 1.08; }
 .contactIntro h2 span { color: var(--yellow); }
 .contactIntro > p:not(.eyebrow) { max-width: 46ch; margin: 0; color: rgba(243, 242, 242, 0.75); font-size: clamp(15px, 1.35vw, 18px); line-height: 1.62; text-wrap: pretty; }
 .contactOptions { display: flex; max-width: 520px; flex-direction: column; gap: 12px; margin-top: 4px; }
@@ -1012,7 +1012,6 @@
 
 @media (min-width: 901px) and (max-height: 700px) {
   .hero {
-    --studio-hero-heading-size: clamp(32px, min(4.5vw, 7svh), 68px);
     --studio-hero-copy-gap: clamp(16px, 3svh, 24px);
   }
   .heroCopy { padding-block: 84px 28px; }
@@ -1062,9 +1061,6 @@
   .team,
   .projects,
   .contact { padding-inline: 20px; }
-  .teamHeading h2,
-  .projectsHeading h2,
-  .testimonials h2 { font-size: clamp(39px, 11vw, 52px); }
   .teamCard h3 { font-size: clamp(22px, 7vw, 29px); }
   .quote { min-height: 520px; grid-template-columns: 1fr; gap: 10px; }
   .quote > span { display: none; }
@@ -1144,6 +1140,16 @@
 .page h2 { letter-spacing: var(--ab-type-heading-spacing); }
 .page h3 { letter-spacing: var(--ab-type-card-spacing); }
 .page :is(h1, h2, h3, h4, h5, h6) * { font-weight: inherit; letter-spacing: inherit; }
+
+/* Exactly two Studio title scales, without changing the embedded ArtBoard sections. */
+.page :is(.heroCopy h1, .teamHeading h2, .testimonials h2) {
+  font-size: var(--studio-heading-large);
+  letter-spacing: var(--studio-heading-spacing);
+}
+.page :is(.centerTitle, .missionCopy h2, .projectsHeading h2, .contactIntro h2) {
+  font-size: var(--studio-heading-small);
+  letter-spacing: var(--studio-heading-spacing);
+}
 
 .page :is(p, blockquote, .toolDescription, .featureBody > p, .lightHeading > div, .contactField input, .contactField textarea) {
   font-weight: var(--ab-type-body-weight);

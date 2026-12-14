@@ -1,3 +1,7 @@
+/* Shared ArtBoard control styles. */
+.primaryButton { composes: ab-cta-primary from global; }
+.secondaryButton { composes: ab-cta-secondary from global; }
+
 .document { --legal-gradient: linear-gradient(90deg,#0d74ff,#0d74ff 12%,#8a3bf2 32%,#fe171d 52%,#ff8a1f 76%,#ffd31b); background: #f7f7f9; color: #111318; font-family: var(--font-alcyone),system-ui,sans-serif; -webkit-font-smoothing: antialiased; }
 .hero { position: relative; overflow: hidden; background: #f7f7f9; padding: clamp(56px,8vw,112px) clamp(20px,4vw,56px) clamp(8px,2vw,24px); }
 .heroInner { position: relative; max-width: 1280px; margin: 0 auto; }

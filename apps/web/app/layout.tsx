@@ -13,6 +13,7 @@ import { getArtistBySlug } from "@/services/artists";
 import "lenis/dist/lenis.css";
 import "./globals.css";
 import "./artboard/typography.css";
+import "./artboard/ui.css";
 
 const alcyone = localFont({
   display: "swap",

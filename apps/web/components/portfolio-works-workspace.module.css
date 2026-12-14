@@ -1,3 +1,8 @@
+/* Shared ArtBoard control styles. */
+.next { composes: ab-cta-adaptive from global; }
+.choose { composes: ab-cta-secondary from global; }
+.previous { composes: ab-cta-secondary from global; }
+
 .mobileValidation { display:none; }
 .workspace {
   --works-card:#fff; --works-ink:#111318; --works-secondary:#4a5061;

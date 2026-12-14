@@ -1,3 +1,7 @@
+/* Shared ArtBoard control styles. */
+.primaryButton { composes: ab-cta-primary from global; }
+.secondaryButton { composes: ab-cta-secondary from global; }
+
 .page {
   display: flex;
   width: auto;

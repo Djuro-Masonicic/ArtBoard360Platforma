@@ -1,6 +1,6 @@
 import Link from "@/components/ui-link";
 import { paymentMerchant as merchant } from "@/lib/payment-merchant";
-import { paymentConversion } from "@/lib/payment-policies";
+import { paymentCardProtection, paymentCardRefund, paymentConversion, paymentMethodsDescription } from "@/lib/payment-policies";
 import styles from "./payment-disclosures.module.css";
 
 export function PaymentDisclosures({ checkout = false }: { checkout?: boolean }) {
@@ -24,7 +24,10 @@ export function PaymentDisclosures({ checkout = false }: { checkout?: boolean })
       <div className={styles.detailBody}>
         {merchantDetails}
         <p>Sve cijene i plaćanja su u eurima (EUR). Digitalna isporuka nema dodatni trošak dostave. Prije potvrde provjeri sadržaj narudžbine i konačni iznos.</p>
-        <p>Kartične podatke obrađuje AllSecure putem zaštićenih polja. ArtBoard ne prima i ne čuva puni broj kartice ni CVV/CVC. Banka može zatražiti 3D Secure potvrdu.</p>
+        <p>{paymentMethodsDescription}</p>
+        <p>{paymentCardProtection.transport}</p>
+        <p>{paymentCardProtection.threeDSecure}</p>
+        <p>{paymentCardRefund}</p>
         <p>{paymentConversion.local}</p>
         <p lang="en">{paymentConversion.english}</p>
         {policyLinks}

@@ -39,6 +39,7 @@ export function ArtistsBrowser({ artists, totalArtists }: ArtistsBrowserProps) {
   const [sortValue, setSortValue] = useState("name-asc");
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const showcaseArtists = useMemo(() => toCommunityArtists(artists), [artists]);
+  const communityAvatars = showcaseArtists.filter((artist) => artist.avatarUrl).slice(0, 3);
 
   const disciplines = useMemo(() => getDisciplineOptions(artists), [artists]);
   const cities = useMemo(() => getCityOptions(artists), [artists]);
@@ -101,10 +102,18 @@ export function ArtistsBrowser({ artists, totalArtists }: ArtistsBrowserProps) {
                 profile.
               </p>
 
-              <div className={styles.stats} id="stats" data-ab-type="stats">
-                <Stat value={Math.max(70, totalArtists)} label="Objavljenih umjetnika" />
-                <Stat value={1013} label="Objavljenih radova" formatValue />
-                <Stat value={26} label="Umjetničkih disciplina" suffix="" />
+              <div className={styles.stats} id="stats">
+                <div className={styles.communityAvatars} aria-label="ArtBoard umjetnici">
+                  {communityAvatars.map((artist) => (
+                    <Link className={styles.communityAvatar} href={`/umjetnik/${artist.slug}`} key={artist.id} aria-label={artist.name}>
+                      <img src={artist.avatarUrl!} alt="" width="64" height="64" decoding="async" />
+                    </Link>
+                  ))}
+                </div>
+                <div className={styles.stat}>
+                  <ArtBoardAnimatedStat value={totalArtists} suffix="" />
+                  <span>Aktivnih ArtBoard umjetnika</span>
+                </div>
               </div>
             </div>
           </div>
@@ -246,8 +255,6 @@ export function ArtistsBrowser({ artists, totalArtists }: ArtistsBrowserProps) {
 
       <section className={styles.ctaSection} id="pridruzi">
         <div className={styles.ctaPanel}>
-          <div className={styles.ctaStars} aria-hidden="true" />
-          <div className={`${styles.ctaStars} ${styles.ctaStarsSecond}`} aria-hidden="true" />
           <div className={styles.ctaInner}>
             <div className={styles.ctaCopy}>
               <p className={styles.ctaEyebrow}>
@@ -296,25 +303,6 @@ export function ArtistsBrowser({ artists, totalArtists }: ArtistsBrowserProps) {
         </div>
       </section>
     </>
-  );
-}
-
-function Stat({
-  formatValue = false,
-  label,
-  suffix = "+",
-  value,
-}: {
-  formatValue?: boolean;
-  label: string;
-  suffix?: string;
-  value: number;
-}) {
-  return (
-    <div className={styles.stat}>
-      <ArtBoardAnimatedStat formatValue={formatValue} suffix={suffix} value={value} />
-      <span>{label}</span>
-    </div>
   );
 }
 

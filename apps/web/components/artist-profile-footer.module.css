@@ -219,6 +219,8 @@
   border-radius: 14px;
   background: #0b0d12;
   color: #fff;
+  background-image: var(--ab-dark-texture);
+  background-size: var(--ab-dark-texture-size);
 }
 .artboardHomeFooter::before { display: none; }
 .artboardHomeFooter .identity > p,

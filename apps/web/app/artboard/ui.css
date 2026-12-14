@@ -1,0 +1,140 @@
+/* Shared ArtBoard controls. CSS modules opt in through global compositions. */
+:root {
+  --ab-ui-icon-surface: #e3e4e8;
+  --ab-ui-icon-ink: #282a2f;
+  --ab-ui-icon-ring: rgba(40, 42, 47, .12);
+  --ab-ui-dot-blue: linear-gradient(135deg, #1673f2, #7447ff 60%, #d52b91);
+  --ab-ui-dot-red: linear-gradient(135deg, #ec2a30, #ff7040 65%, #ffc531);
+  --ab-ui-dot-gold: linear-gradient(135deg, #ff9a22, #ffd531 65%, #ffe68a);
+  --ab-dark-texture: radial-gradient(circle at 17px 32px, #ffffff8c 0 1px, transparent 1.8px),
+    radial-gradient(circle at 111px 157px, #2556e8b8 0 1.5px, transparent 2.2px),
+    radial-gradient(circle at 256px 54px, #d926329e 0 1px, transparent 1.8px),
+    radial-gradient(circle at 330px 229px, #ffc53191 0 1px, transparent 1.7px),
+    radial-gradient(circle at 82px 270px, #ffffff66 0 1px, transparent 1.7px),
+    radial-gradient(circle at 398px 135px, #ffffff80 0 .7px, transparent 1.5px);
+  --ab-dark-texture-size: 430px 310px, 510px 390px, 470px 350px, 590px 430px, 530px 370px, 610px 470px;
+}
+html[data-artboard-ui] {
+  --ab-cta-surface: #fff;
+  --ab-cta-ink: var(--ab-color-ink);
+  --ab-cta-border: #cdd0d9;
+  --ab-ui-fill-animation: abUiCtaFill 3s ease-in-out infinite alternate;
+  --ab-ui-outline-animation: abUiCtaOutline 3s ease-in-out infinite alternate;
+  --ab-ui-transition: 220ms;
+}
+html[data-artboard-ui] [data-theme="dark"] {
+  --ab-cta-surface: #111318;
+  --ab-cta-ink: #f3f4f7;
+  --ab-cta-border: #3b4050;
+  --ab-ui-icon-ring: rgba(227, 228, 232, .19);
+}
+html[data-artboard-ui] :is(.ab-cta-primary, .ab-cta-secondary, .ab-cta-adaptive, .ab-cta-primary-group > button, .ab-cta-secondary-group > button) {
+  box-sizing: border-box;
+  border: 2px solid var(--ab-cta-border) !important;
+  box-shadow: none !important;
+  text-shadow: none;
+  transition: color var(--ab-ui-transition), border-color var(--ab-ui-transition), transform var(--ab-ui-transition);
+}
+html[data-artboard-ui] :is(.ab-cta-primary, .ab-cta-adaptive, .ab-cta-primary-group > button):not(.ab-cta-secondary) {
+  border-color: var(--ab-color-ink) !important;
+}
+html[data-artboard-ui] :is(.ab-cta-primary, .ab-cta-adaptive, .ab-cta-primary-group > button):not(.ab-cta-secondary):not(:disabled):not([aria-disabled="true"]):is(:hover, :focus-visible) {
+  border-color: transparent !important;
+  background-color: transparent !important;
+  background-image: var(--ab-brand-cta-gradient) !important;
+  background-origin: border-box !important;
+  background-clip: border-box !important;
+  background-size: 240% 100% !important;
+  color: #fff !important;
+  animation: var(--ab-ui-fill-animation) !important;
+}
+html[data-artboard-ui] :is(.ab-cta-secondary, .ab-cta-secondary-group > button):not(:disabled):not([aria-disabled="true"]):is(:hover, :focus-visible) {
+  border-color: transparent !important;
+  background-color: transparent !important;
+  background-image: linear-gradient(var(--ab-cta-surface), var(--ab-cta-surface)), var(--ab-brand-cta-gradient) !important;
+  background-origin: padding-box, border-box !important;
+  background-clip: padding-box, border-box !important;
+  background-size: 100% 100%, 240% 100% !important;
+  color: var(--ab-cta-ink) !important;
+  animation: var(--ab-ui-outline-animation) !important;
+}
+html[data-artboard-ui] [data-theme="dark"] .ab-cta-adaptive:not(.ab-cta-secondary) {
+  --ab-cta-surface: #fff;
+  --ab-cta-ink: var(--ab-color-ink);
+  border-color: #fff !important;
+}
+html[data-artboard-ui] [data-theme="dark"] .ab-cta-adaptive:not(.ab-cta-secondary):not(:disabled):not([aria-disabled="true"]):is(:hover, :focus-visible) {
+  background-image: linear-gradient(#fff, #fff), var(--ab-brand-cta-gradient) !important;
+  background-origin: padding-box, border-box !important;
+  background-clip: padding-box, border-box !important;
+  background-size: 100% 100%, 240% 100% !important;
+  color: var(--ab-color-ink) !important;
+  animation: var(--ab-ui-outline-animation) !important;
+}
+html[data-artboard-ui] :is(.ab-cta-primary, .ab-cta-secondary, .ab-cta-adaptive, .ab-cta-primary-group > button, .ab-cta-secondary-group > button):focus-visible {
+  outline: 2px solid #1673f2 !important;
+  outline-offset: 4px;
+}
+html[data-artboard-ui] .ab-ui-icon {
+  background: var(--ab-ui-icon-surface) !important;
+  color: var(--ab-ui-icon-ink) !important;
+  border-radius: 50% !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  animation: none !important;
+  transition: background-color var(--ab-ui-transition), color var(--ab-ui-transition), box-shadow var(--ab-ui-transition);
+}
+html[data-artboard-ui] .ab-ui-icon > svg {
+  width: 22px;
+  height: 22px;
+  max-width: 70%;
+  max-height: 70%;
+  flex-shrink: 0;
+}
+html[data-artboard-ui] .ab-ui-icon svg [stroke]:not([stroke="none"]),
+html[data-artboard-ui] .ab-ui-icon svg[stroke]:not([stroke="none"]) { stroke: currentColor; }
+html[data-artboard-ui] .ab-ui-icon svg [fill]:not([fill="none"]) { fill: currentColor; }
+html[data-artboard-ui] :is(.ab-ui-icon:hover, .ab-ui-icon-trigger:is(:hover, :focus-within) .ab-ui-icon) {
+  background: var(--ab-ui-icon-ink) !important;
+  color: #fff !important;
+  box-shadow: 0 0 0 6px var(--ab-ui-icon-ring) !important;
+}
+html[data-artboard-ui] :is([aria-current="step"], [aria-current="page"]) .ab-ui-icon {
+  background: var(--ab-ui-icon-ink) !important;
+  color: #fff !important;
+}
+html[data-artboard-ui] :is(.ab-cta-primary, .ab-cta-secondary, .ab-cta-adaptive)::before,
+html[data-artboard-ui] :is(.ab-cta-primary, .ab-cta-secondary, .ab-cta-adaptive)::after {
+  display: none !important;
+}
+/* The Generator's reference markup and custom content controls share the same UI. */
+html[data-artboard-ui] .promotion-root [data-ab-step] > span:first-child {
+  background: var(--ab-ui-icon-surface) !important;
+  color: var(--ab-ui-icon-ink) !important;
+  box-shadow: none !important;
+  animation: none !important;
+  transition: background-color 220ms, color 220ms, box-shadow 220ms;
+}
+html[data-artboard-ui] .promotion-root [data-ab-step]:is(:hover, :focus-visible, [aria-current="step"]) > span:first-child {
+  background: var(--ab-ui-icon-ink) !important;
+  color: #fff !important;
+  box-shadow: 0 0 0 6px var(--ab-ui-icon-ring) !important;
+}
+html[data-artboard-ui] .ab-ui-dot { background: var(--ab-ui-dot-blue) !important; }
+html[data-artboard-ui] .ab-ui-dot-red { background: var(--ab-ui-dot-red) !important; }
+html[data-artboard-ui] .ab-ui-dot-gold { background: var(--ab-ui-dot-gold) !important; }
+/* Discipline filters share the lighter one-pixel border of the landing pills. */
+html[data-artboard-ui] button.ab-discipline-chip { border-width: 1px !important; }
+@keyframes abUiCtaFill { from { background-position: 0% 50%; } to { background-position: 100% 50%; } }
+@keyframes abUiCtaOutline { from { background-position: 0 0, 0% 50%; } to { background-position: 0 0, 100% 50%; } }
+@media (prefers-reduced-motion: reduce) {
+  html[data-artboard-ui] {
+    --ab-ui-fill-animation: none;
+    --ab-ui-outline-animation: none;
+    --ab-ui-transition: 0s;
+  }
+  html[data-artboard-ui] :is(.ab-cta-primary, .ab-cta-secondary, .ab-cta-adaptive, .ab-cta-primary-group > button, .ab-cta-secondary-group > button, .ab-ui-icon) {
+    animation: none !important;
+    transition: none !important;
+  }
+}

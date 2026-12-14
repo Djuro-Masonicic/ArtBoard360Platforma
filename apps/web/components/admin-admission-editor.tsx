@@ -592,7 +592,7 @@ function LinksEditor({
       <div className="flex items-center justify-between gap-3">
         <h3 className="text-[18px] font-semibold text-[#2f3138]">{label}</h3>
         <button
-          className="inline-flex items-center justify-center rounded-full border border-[#d5dce7] bg-white px-4 py-2 text-[14px] font-medium text-[#4d5562] transition hover:border-[#bcc7d6]"
+          className="ab-cta-secondary inline-flex items-center justify-center rounded-full border border-[#d5dce7] bg-white px-4 py-2 text-[14px] font-medium text-[#4d5562] transition hover:border-[#bcc7d6]"
           onClick={addLink}
           type="button"
         >
@@ -612,7 +612,7 @@ function LinksEditor({
 
             {links.length > 1 ? (
               <button
-                className="inline-flex items-center justify-center rounded-full border border-[#d5dce7] bg-white px-4 py-2 text-[14px] font-medium text-[#4d5562] transition hover:border-[#bcc7d6]"
+                className="ab-cta-secondary inline-flex items-center justify-center rounded-full border border-[#d5dce7] bg-white px-4 py-2 text-[14px] font-medium text-[#4d5562] transition hover:border-[#bcc7d6]"
                 onClick={() => onRemove(index)}
                 type="button"
               >

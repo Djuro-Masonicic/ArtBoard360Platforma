@@ -159,6 +159,7 @@ export function ArtBoardSiteHeader({ session = null }: ArtBoardSiteHeaderProps) 
               <Link
                 aria-current={isActive ? "page" : undefined}
                 className={`${styles.mobileLink} ${isActive ? styles.mobileActive : ""}`}
+                data-tone={item.tone}
                 href={item.href}
                 key={item.label}
                 onClick={() => setIsMenuOpen(false)}

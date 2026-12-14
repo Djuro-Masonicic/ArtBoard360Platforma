@@ -1,3 +1,15 @@
+/* Shared ArtBoard control styles. */
+.gradientButton { composes: ab-cta-primary from global; }
+.exportPrimaryButton { composes: ab-cta-primary from global; }
+.sidebarPreviewButton { composes: ab-cta-adaptive from global; }
+.nextStepButton { composes: ab-cta-adaptive from global; }
+.outlineButton { composes: ab-cta-secondary from global; }
+.changeProfileImageButton { composes: ab-cta-secondary from global; }
+.exportActionCard { composes: ab-cta-secondary-group from global; }
+.profileLanguage { composes: ab-cta-secondary-group from global; }
+.stepIcon { composes: ab-ui-icon from global; }
+.activeStep { composes: ab-ui-icon-trigger from global; }
+
 .mobileAccountLink, .mobileThemeButton, .mobilePreviewActions, .mobilePreviewStyle { display: none; }
 .mobileSteps { min-width: 0; }
 .studio {

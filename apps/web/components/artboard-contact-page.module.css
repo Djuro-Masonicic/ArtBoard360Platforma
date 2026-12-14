@@ -1,3 +1,10 @@
+/* Shared ArtBoard control styles. */
+.submitButton { composes: ab-cta-primary from global; }
+.contactChoices { composes: ab-cta-secondary-group from global; }
+.topicButtons { composes: ab-cta-secondary-group from global; }
+.serviceIcon { composes: ab-ui-icon from global; }
+.supportIcon { composes: ab-ui-icon from global; }
+
 .page {
   position: relative;
   min-height: calc(100vh - 78px);
@@ -285,8 +292,9 @@
   background: #ffd028;
 }
 
-.topicButtons button:first-child i { background: #1a7cff; }
-.topicButtons button:nth-child(2) i { background: #ff2d55; }
+.topicButtons button:first-child i { background: var(--ab-ui-dot-blue); }
+.topicButtons button:nth-child(2) i { background: var(--ab-ui-dot-red); }
+.topicButtons button:nth-child(3) i { background: var(--ab-ui-dot-gold); }
 .topicButtons .services { border-color: #1a7cff; background: rgba(26, 124, 255, 0.13); color: #111318; }
 .topicButtons .support { border-color: #ff2d55; background: rgba(255, 45, 85, 0.13); color: #111318; }
 .topicButtons .other { border-color: #ffd028; background: rgba(255, 208, 40, 0.16); color: #111318; }

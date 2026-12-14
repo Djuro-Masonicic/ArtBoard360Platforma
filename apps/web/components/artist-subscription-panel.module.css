@@ -1,3 +1,8 @@
+/* Shared ArtBoard control styles. */
+.primary { composes: ab-cta-primary from global; }
+.outline { composes: ab-cta-secondary from global; }
+.gradientAction { composes: ab-cta-secondary from global; }
+
 .frame { margin: -32px -20px; padding-top: 77px; background: #f7f7f9; }
 .page { --subscription-gradient: linear-gradient(90deg,#0d74ff,#0d74ff 12%,#8a3bf2 32%,#fe171d 52%,#ff8a1f 76%,#ffd31b); max-width: 1200px; margin: 0 auto; padding: clamp(28px,4vw,56px) clamp(16px,4vw,56px) clamp(64px,7vw,104px); color: #111318; font-family: var(--font-alcyone),system-ui,sans-serif; -webkit-font-smoothing: antialiased; }
 .eyebrow { font-size: 11px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: #6b7080; }
@@ -30,9 +35,6 @@
 .usageLine { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; }
 .usageLine strong { font-size: 14px; font-weight: 800; }
 .usageLine > span { font-size: 13.5px; font-weight: 700; color: #3b4050; }
-.segments { display: flex; gap: 5px; }
-.segments span { flex: 1 1 0; height: 7px; border-radius: 999px; background: #e3e6ee; }
-.segments span[data-active="true"] { background-image: linear-gradient(90deg,#0d74ff 0%,#8a3bf2 24%,#fe171d 50%,#ff8a1f 74%,#ffd31b 100%); }
 .note { margin: 0; font-size: 13px; line-height: 1.55; font-weight: 500; color: #6b7080; }
 .actions { display: flex; flex-direction: column; gap: 12px; position: sticky; top: 96px; }
 .actions h2 { margin: 0; font-size: clamp(21px,2vw,26px); line-height: 1.2; letter-spacing: -.03em; font-weight: 800; text-wrap: balance; }

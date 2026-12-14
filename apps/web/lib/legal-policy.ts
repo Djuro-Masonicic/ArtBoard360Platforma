@@ -20,7 +20,7 @@ export const LEGAL_ARTICLES = [
   { id: "izmjene", label: "12 Izmjene i pravo", part: "terms" },
   { id: "kupovina", label: "13 Kupovina i isporuka", part: "purchase" },
   { id: "reklamacije", label: "14 Reklamacije i povraćaj", part: "purchase" },
-  { id: "sigurnost-placanja", label: "15 Sigurnost plaćanja", part: "purchase" },
+  { id: "sigurnost-placanja", label: "15 Uslovi plaćanja i sigurnost", part: "purchase" },
   { id: "privatnost", label: "16 Lični podaci", part: "privacy" },
   { id: "kolacici", label: "17 Kolačići", part: "privacy" },
 ] as const;

@@ -1,3 +1,10 @@
+/* Shared ArtBoard control styles. */
+.primary { composes: ab-cta-adaptive from global; }
+.secondary { composes: ab-cta-secondary from global; }
+.add { composes: ab-cta-secondary from global; }
+.tool { composes: ab-cta-secondary from global; }
+.menu { composes: ab-cta-secondary-group from global; }
+
 .workspace { display:flex; flex-direction:column; gap:18px; color:var(--collection-ink,#111318); }
 .workspace, .dialog { --collection-card:#fff; --collection-ink:#111318; --collection-muted:#6b7184; --collection-field:#f7f7f9; --collection-line:#e3e6ee; }
 :global([data-theme="dark"]) .workspace, .dialog[data-theme="dark"] { --collection-card:#151925; --collection-ink:#f2f3f7; --collection-muted:#a0a7ba; --collection-field:#202636; --collection-line:#343c50; }

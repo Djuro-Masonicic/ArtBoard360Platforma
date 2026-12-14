@@ -1,3 +1,9 @@
+/* Shared ArtBoard control styles. */
+.dashboardIcon { composes: ab-ui-icon from global; }
+.toolIcon { composes: ab-ui-icon from global; }
+.dashboard { composes: ab-ui-icon-trigger from global; }
+.tool { composes: ab-ui-icon-trigger from global; }
+
 .account { position: relative; display: flex; flex: 0 0 auto; align-items: center; color: #111318; font-family: inherit; }
 .trigger { display: grid; width: 44px; height: 44px; flex: 0 0 44px; place-items: center; overflow: hidden; padding: 3px; border: 1px solid #dfe2ea; border-radius: 50%; background: #f3f4f8; color: #343946; cursor: pointer; transition: border-color 160ms ease; }
 .trigger:hover, .trigger[aria-expanded="true"] { border-color: #1677ff; }

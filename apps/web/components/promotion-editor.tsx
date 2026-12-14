@@ -14,6 +14,7 @@ import { PromotionContentControls,PromotionPanoramaControls,PromotionArtworkCont
 import '@artboard/promotion-renderer/reference-light.css';
 import '@artboard/promotion-renderer/reference-dark.css';
 import './promotion-editor.css';
+import { promotionUiElement } from './promotion-ui-element';
 
 export function PromotionEditor({initial}:{initial:PromotionData}){
   const [data,setData]=useState(initial),[state,setState]=useState(()=>initialState(initial.draft.config,initial.source,initial.usage));
@@ -128,9 +129,9 @@ export function PromotionEditor({initial}:{initial:PromotionData}){
   if(config.template===6)v.collectionTitleField=<label className="promotion-collection-title"><span>Naslov objave</span><input aria-label="Naslov objave" value={state.publicationTitle||''} maxLength={180} placeholder="Lorem ipsum" onChange={e=>update({publicationTitle:e.target.value})}/></label>;
   if(config.template===9&&config.version===1)v.collectionTitleField=<PromotionCollageTitle config={config} update={update}/>;
   v.slideNavigation=<div className="promotion-slide-navigation" role="group" aria-label="Navigacija slajdova">
-    <button type="button" aria-label="Prethodni slajd" disabled={slide===0} onClick={()=>moveSlide(-1)}><ChevronLeft size={20}/></button>
+    <button className="ab-cta-secondary" type="button" aria-label="Prethodni slajd" disabled={slide===0} onClick={()=>moveSlide(-1)}><ChevronLeft size={20}/></button>
     <span role="status" aria-live="polite" aria-atomic="true">Slajd {slide+1} od {count}</span>
-    <button type="button" aria-label="Sljedeći slajd" disabled={slide>=count-1} onClick={()=>moveSlide(1)}><ChevronRight size={20}/></button>
+    <button className="ab-cta-secondary" type="button" aria-label="Sljedeći slajd" disabled={slide>=count-1} onClick={()=>moveSlide(1)}><ChevronRight size={20}/></button>
   </div>;
   v.stageEvents={tabIndex:count>1?0:undefined,role:'group','aria-label':count?`Pregled slajda ${slide+1} od ${count}`:'Pregled objave',
     onKeyDown:(e:React.KeyboardEvent<HTMLDivElement>)=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();moveSlide(e.key==='ArrowLeft'?-1:1);}},
@@ -152,5 +153,5 @@ export function PromotionEditor({initial}:{initial:PromotionData}){
   // Operation feedback lives outside the scrollable preview, in a body portal.
   v.hasFlash=false;
   if(!data.available){v.hasFlash=true;v.flashText='Generisanje nije dostupno dok se ne podese privatni storage i Chrome. Draft i pregled su dostupni.';}
-  return <div ref={root} className="promotion-root" data-theme={theme} data-busy={busy?'true':'false'} data-status={error?'error':success?'success':'idle'}>{validation.notice}<EditorFeedbackNotice message={themeError||message} tone={themeError||error?'error':success?'success':'info'} theme={theme} marker="promo-feedback" /><UiLoadingOverlay active={generating} label="Pripremamo tvoju objavu" detail="Generišemo slajdove i fajlove za preuzimanje." />{busy && !generating ? <UiLoader className="promotion-loading-state" variant="inline" label="Obrađujemo zahtjev…" /> : null}{renderUi(theme,v,createElement,Fragment)}</div>;
+  return <div ref={root} className="promotion-root" data-theme={theme} data-busy={busy?'true':'false'} data-status={error?'error':success?'success':'idle'}>{validation.notice}<EditorFeedbackNotice message={themeError||message} tone={themeError||error?'error':success?'success':'info'} theme={theme} marker="promo-feedback" /><UiLoadingOverlay active={generating} label="Pripremamo tvoju objavu" detail="Generišemo slajdove i fajlove za preuzimanje." />{busy && !generating ? <UiLoader className="promotion-loading-state" variant="inline" label="Obrađujemo zahtjev…" /> : null}{renderUi(theme,v,promotionUiElement,Fragment)}</div>;
 }

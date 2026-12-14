@@ -1,3 +1,7 @@
+/* Shared ArtBoard control styles. */
+.button { composes: ab-cta-primary from global; }
+.secondary { composes: ab-cta-secondary from global; }
+
 .workspace { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
 .heading { margin: 0; font-size: 28px; font-weight: 800; letter-spacing: -.03em; color: #111318; }
 .helper { margin: 6px 0 0; color: #596274; line-height: 1.6; }

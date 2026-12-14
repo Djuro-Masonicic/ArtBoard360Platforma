@@ -413,7 +413,7 @@ export function PaymentWorkspace({ context }: { context: PaymentContext }) {
                               height="16"
                               viewBox="0 0 24 24"
                               fill="none"
-                              stroke="#1a7cff"
+                              stroke="currentColor"
                               strokeWidth="2.4"
                               aria-hidden="true"
                             >

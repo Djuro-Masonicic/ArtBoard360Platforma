@@ -1,3 +1,9 @@
+/* Shared ArtBoard control styles. */
+.next { composes: ab-cta-adaptive from global; }
+.previous { composes: ab-cta-secondary from global; }
+.add { composes: ab-cta-secondary from global; }
+.remove { composes: ab-cta-secondary from global; }
+
 .workspace { --cv-card:#fff; --cv-ink:#111318; --cv-secondary:#4a5061; --cv-muted:#6b7184; --cv-label:#3b4050; --cv-row:#fbfbfc; --cv-edge:#eceef3; --cv-field:#f7f7f9; --cv-line:#e3e6ee; display:flex; flex-direction:column; gap:18px; min-width:0; color:var(--cv-ink); -webkit-font-smoothing:antialiased; }
 :global([data-theme="dark"]) .workspace { --cv-card:#0b0d15; --cv-ink:#f3f4f7; --cv-secondary:#c4c8d4; --cv-muted:#aab0bf; --cv-label:#c4c8d4; --cv-row:#11141e; --cv-edge:#252a38; --cv-field:#171a23; --cv-line:#343846; }
 .header { display:flex; flex-wrap:wrap; align-items:flex-end; gap:16px 24px; padding:6px 4px 4px; }

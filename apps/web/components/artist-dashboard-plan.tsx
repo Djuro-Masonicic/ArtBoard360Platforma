@@ -5,6 +5,7 @@ import type { SubscriptionOverview } from "@/lib/subscription-overview";
 import { subscriptionDate, subscriptionMoney } from "@/lib/subscription-overview";
 import { getDashboardPayments } from "@/services/artist-dashboard";
 import { UiLoader } from "./ui-loader";
+import { UsageMeter } from "./usage-meter";
 import styles from "./artist-dashboard.module.css";
 
 type PlanUsageCardProps = {
@@ -19,9 +20,7 @@ function PlanUsageCard({ title, plan, allowance, used, limit, usage, period, ext
     <div className={styles.usageDetails}>
       <span className={styles.usageLabel}>Uključeno u {plan}</span>
       <span className={styles.usageValue}>{allowance}</span>
-      <div className={styles.segments} role="img" aria-label={limit === undefined ? "Neograničeno" : used === null ? "Potrošnja trenutno nije dostupna" : `${used} od ${limit} iskorišćeno`}>
-        {limit === undefined ? <span data-unlimited="true" /> : Array.from({ length: limit }, (_, i) => <span key={i} data-used={used !== null && i < used} />)}
-      </div>
+      <UsageMeter used={used} limit={limit} />
       <span className={styles.helper}>{usage}</span>
       <span className={styles.helper}>{period}</span>
       {extra ? <span className={styles.helper}>{extra}</span> : null}

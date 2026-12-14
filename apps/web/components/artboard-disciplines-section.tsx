@@ -8,6 +8,7 @@ import { siteRoutes } from "@/lib/site-routes";
 import { ArtBoardVerificationSideOrbits } from "./artboard-verification-side-orbits";
 
 import { artboardDisciplines as disciplines, DisciplineIcon } from "./artboard-discipline-icons";
+import disciplineStyles from "./artboard-discipline-chip.module.css";
 
 // A stable shuffled order prevents hydration shifts while keeping the reveal visually random.
 const disciplineRevealOrder = [14, 2, 21, 7, 18, 0, 11, 23, 5, 16, 9, 3, 20, 13, 24, 6, 17, 1, 22, 10, 4, 19, 8, 15, 12];
@@ -74,7 +75,8 @@ export function ArtBoardDisciplinesSection({ artworks = [] }: { artworks?: { id:
         <ul className="artboard-disciplines__list">
           {disciplines.map(({ label, icon, tone }, index) => (
             <li
-              className={`artboard-disciplines__item artboard-disciplines__item--${tone}`}
+              className={`${disciplineStyles.chip} artboard-disciplines__item artboard-disciplines__item--${tone}`}
+              data-tone={tone}
               data-discipline-item
               key={label}
               style={{ "--discipline-delay": `${100 + (disciplineRevealOrder[index] ?? index) * 12}ms` } as CSSProperties}
@@ -86,7 +88,7 @@ export function ArtBoardDisciplinesSection({ artworks = [] }: { artworks?: { id:
         </ul>
 
         <Link
-          className="artboard-disciplines__action"
+          className="artboard-disciplines__action ab-cta-primary"
           data-disciplines-reveal
           href={siteRoutes.artistApplication}
           style={{ "--disciplines-delay": "160ms" } as CSSProperties}

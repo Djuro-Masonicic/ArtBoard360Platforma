@@ -10,12 +10,9 @@ import profileStyles from "./artist-profile-footer.module.css";
 
 export function SiteFooter() {
   const pathname = usePathname();
-  if (pathname === "/artboard") {
-    return <div className={profileStyles.artboardHomeFooterFrame}><ArtBoardFooter id="kontakt" home /></div>;
-  }
   if (getSiteSurface(pathname) === "artboard") {
     // The legal document already has its own #kontakt content section.
-    return <ArtBoardFooter id={pathname === "/uslovi-koriscenja" ? "artboard-footer" : "kontakt"} showPaymentBranding={pathname !== "/pretplata/placanje"} />;
+    return <div className={profileStyles.artboardHomeFooterFrame}><ArtBoardFooter id={pathname === "/uslovi-koriscenja" ? "artboard-footer" : "kontakt"} home showPaymentBranding={pathname !== "/pretplata/placanje"} /></div>;
   }
   return <ArtStudioFooter />;
 }
@@ -66,7 +63,6 @@ function ArtBoardFooter({ id, home = false, showPaymentBranding = true }: { id: 
 
         <div className={profileStyles.bottom}>
           <p>© 2026 ArtBoard · Art Studio 360 · Podgorica, Crna Gora</p>
-          <a href="mailto:info@artstudio360.me">info@artstudio360.me</a>
         </div>
         <FooterPaymentInfo dark={home} showBranding={showPaymentBranding} />
       </div>

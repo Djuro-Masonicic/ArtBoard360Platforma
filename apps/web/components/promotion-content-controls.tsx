@@ -8,10 +8,10 @@ export function PromotionLibraryFilters({query,collectionId,collections,total,vi
   const filtered=query.trim()!==''||collectionId!=='all';
   return <div className="promotion-library-tools">
     <div className="promotion-library-filters">
-      <label className="promotion-library-search"><span>Pretraži radove</span><div><Search size={18} aria-hidden="true"/><input type="search" aria-label="Pretraži radove po nazivu" placeholder="Naziv rada…" value={query} onChange={e=>onQuery(e.target.value)}/>{query&&<button type="button" aria-label="Obriši pretragu" onClick={()=>onQuery('')}><X size={16}/></button>}</div></label>
+      <label className="promotion-library-search"><span>Pretraži radove</span><div><Search size={18} aria-hidden="true"/><input type="search" aria-label="Pretraži radove po nazivu" placeholder="Naziv rada…" value={query} onChange={e=>onQuery(e.target.value)}/>{query&&<button className="ab-cta-secondary" type="button" aria-label="Obriši pretragu" onClick={()=>onQuery('')}><X size={16}/></button>}</div></label>
       <label className="promotion-library-category"><span>Kolekcija</span><div><SlidersHorizontal size={17} aria-hidden="true"/><select aria-label="Filtriraj radove po kolekciji" value={collectionId} onChange={e=>onCollection(e.target.value)}><option value="all">Svi radovi</option>{collections.map(c=><option key={c.id} value={c.id}>{c.title}</option>)}<option value="uncollected">Van kolekcija</option></select></div></label>
     </div>
-    <div className="promotion-library-results"><span role="status" aria-live="polite">Prikazano {visible} od {total} radova</span>{filtered&&<button type="button" onClick={onReset}>Poništi filtere</button>}</div>
+    <div className="promotion-library-results"><span role="status" aria-live="polite">Prikazano {visible} od {total} radova</span>{filtered&&<button className="ab-cta-secondary" type="button" onClick={onReset}>Poništi filtere</button>}</div>
     {visible===0&&<div className="promotion-library-empty"><Search size={24} aria-hidden="true"/><strong>Nema radova za ovaj izbor</strong><span>Probaj drugi naziv ili kolekciju. Izabrani radovi ostaju u objavi.</span></div>}
   </div>;
 }
@@ -38,7 +38,7 @@ export function PromotionContentControls({config,source,update}:{config:Promotio
   const reorder=(from:string|null,to:string|null)=>{if(!from||!to||from===to)return;const ids=[...config.artworkIds],a=ids.indexOf(from),b=ids.indexOf(to);if(a<0||b<0)return;ids.splice(a,1);ids.splice(b,0,from);update({sel:ids.map(id=>source.works.findIndex(w=>w.id===id)),slide:0});};
   const end=()=>{drag.current=null;target.current=null;setDragging(null);setOver(null);setDragPoint(null);};
   return <section className="promotion-controls" aria-label="Pravila i izvor radova">
-    <div className="promotion-controls-heading"><h2>{rules.carousel?'Radovi ili kolekcija':'Izbor radova'}</h2><button type="button" aria-expanded={open} aria-controls="promotion-selection-body" onClick={()=>setOpen(!open)}>{open?'Zatvori izbor radova':'Otvori izbor radova'}</button></div>
+    <div className="promotion-controls-heading"><h2>{rules.carousel?'Radovi ili kolekcija':'Izbor radova'}</h2><button className="ab-cta-secondary" type="button" aria-expanded={open} aria-controls="promotion-selection-body" onClick={()=>setOpen(!open)}>{open?'Zatvori izbor radova':'Otvori izbor radova'}</button></div>
     <p role="status">Izabrano {config.artworkIds.length} od najviše {rules.max} radova.</p>
     <div id="promotion-selection-body" className="promotion-controls-body" hidden={!open}>
     <p>{rules.hint}</p>
@@ -59,8 +59,8 @@ export function PromotionContentControls({config,source,update}:{config:Promotio
           onPointerUp={()=>{reorder(drag.current,target.current);end();}} onPointerCancel={end}>⠿</button>
         <img className="promotion-order-thumbnail" src={source.works.find(w=>w.id===id)?.imageUrl} alt="" draggable={false}/>
         <span>{i+1}. {config.artworkEdits?.find(e=>e.artworkId===id)?.title??source.works.find(w=>w.id===id)?.title??'Rad'}</span><div>
-        <button type="button" disabled={i===0} aria-label={`Pomjeri rad ${i+1} gore`} onClick={()=>move(i,-1)}>↑</button>
-        <button type="button" disabled={i===config.artworkIds.length-1} aria-label={`Pomjeri rad ${i+1} dolje`} onClick={()=>move(i,1)}>↓</button>
+        <button className="ab-cta-secondary" type="button" disabled={i===0} aria-label={`Pomjeri rad ${i+1} gore`} onClick={()=>move(i,-1)}>↑</button>
+        <button className="ab-cta-secondary" type="button" disabled={i===config.artworkIds.length-1} aria-label={`Pomjeri rad ${i+1} dolje`} onClick={()=>move(i,1)}>↓</button>
         <button className="promotion-remove-work" type="button" aria-label={`Ukloni rad ${i+1}`} title="Ukloni iz objave" onClick={()=>update({sel:config.artworkIds.filter(workId=>workId!==id).map(workId=>source.works.findIndex(w=>w.id===workId))})}><X size={16} aria-hidden="true"/></button>
       </div></li>)}
     </ol>}
@@ -88,7 +88,7 @@ export function PromotionArtworkControls({config,source,editWorkId,update}:{conf
       <label>Vertikalni položaj rada · {crop.y}%<input aria-label="Vertikalni položaj rada" type="range" min="0" max="100" value={crop.y} onChange={e=>set({crop:{...crop,y:Number(e.target.value)}})}/></label>
       <p>Kadar se primjenjuje na prikaze ovog rada u izabranom šablonu. Provjeri i sve slajdove zajedno; naslov i opis prikazuju se tamo gdje ih šablon koristi.</p>
     </>}
-    <button type="button" onClick={()=>update({artworkEdits:edits.filter(e=>e.artworkId!==id)})}>Vrati podešavanja ovog rada</button>
+    <button className="ab-cta-secondary" type="button" onClick={()=>update({artworkEdits:edits.filter(e=>e.artworkId!==id)})}>Vrati podešavanja ovog rada</button>
   </section>;
 }
 
@@ -116,7 +116,7 @@ export function PromotionPanoramaControls({config,source,update}:{config:Promoti
       <label>Horizontalni položaj · {crop.x}%<input aria-label="Horizontalni položaj" type="range" min="0" max="100" value={crop.x} onChange={e=>set({x:Number(e.target.value)})}/></label>
       <label>Vertikalni položaj · {crop.y}%<input aria-label="Vertikalni položaj" type="range" min="0" max="100" value={crop.y} onChange={e=>set({y:Number(e.target.value)})}/></label>
     </div>
-    <button type="button" onClick={()=>set({fit:'contain',zoom:1,x:50,y:50})}>Vrati cijeli rad</button>
+    <button className="ab-cta-secondary" type="button" onClick={()=>set({fit:'contain',zoom:1,x:50,y:50})}>Vrati cijeli rad</button>
     {metrics&&<p role="status">Izvor {dimensions!.width} × {dimensions!.height} px · približno {Math.round(metrics.cropped*100)}% slike van kadra. {metrics.scale>1.05?`Slika se uvećava ${metrics.scale.toFixed(2)}×; izvoz može biti manje oštar.`:'Rezolucija se ne uvećava značajno.'}</p>}
     {failed&&<p role="alert">Dimenzije slike nijesu učitane. Provjeri prikaz prije preuzimanja.</p>}
     <p>Prije izvoza pregledaj sva tri slajda i zajednički prikaz. Vertikalna slika nije zabranjena; ti biraš i prihvataš kadar.</p>

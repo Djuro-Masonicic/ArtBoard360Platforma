@@ -138,7 +138,7 @@ export default async function AdminPortfolioDetailPage({ params }: AdminPortfoli
                 </NavigationButton>
               ) : null}
               <NavigationButton
-                className="inline-flex h-10 items-center justify-center rounded-full border border-[#d7dee9] bg-white px-4 text-[14px] font-semibold text-[#4f5762] transition hover:border-[#182fc7] hover:text-[#182fc7]"
+                className="ab-cta-secondary inline-flex h-10 items-center justify-center rounded-full border border-[#d7dee9] bg-white px-4 text-[14px] font-semibold text-[#4f5762] transition hover:border-[#182fc7] hover:text-[#182fc7]"
                 href={`/portfolio-builder/${project.id}/preview`}
               >
                 Otvori preview

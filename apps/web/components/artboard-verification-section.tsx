@@ -96,10 +96,10 @@ export function ArtBoardVerificationSection() {
           </div>
 
           <div className="artboard-verification__actions">
-            <Link className="artboard-verification__button artboard-verification__button--primary ab-hdr-cta" href="/prijava">
+            <Link className="artboard-verification__button artboard-verification__button--primary ab-hdr-cta ab-cta-primary" href="/prijava">
               Prijavi se besplatno
             </Link>
-            <Link className="artboard-verification__button artboard-verification__button--secondary ab-cta-s" href="#faq">
+            <Link className="artboard-verification__button artboard-verification__button--secondary ab-cta-s ab-cta-secondary" href="#faq">
               Kako ide pregled
             </Link>
           </div>

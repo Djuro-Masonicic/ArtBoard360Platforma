@@ -126,13 +126,8 @@
 .artboard-platform-page {
   --ab-home-dark-surface: #0b0c12;
   --ab-home-dark-texture:
-    radial-gradient(circle at 17px 32px, #ffffff8c 0 1px, transparent 1.8px),
-    radial-gradient(circle at 111px 157px, #2556e8b8 0 1.5px, transparent 2.2px),
-    radial-gradient(circle at 256px 54px, #d926329e 0 1px, transparent 1.8px),
-    radial-gradient(circle at 330px 229px, #ffc53191 0 1px, transparent 1.7px),
-    radial-gradient(circle at 82px 270px, #ffffff66 0 1px, transparent 1.7px),
-    radial-gradient(circle at 398px 135px, #ffffff80 0 .7px, transparent 1.5px);
-  --ab-home-dark-texture-size: 430px 310px, 510px 390px, 470px 350px, 590px 430px, 530px 370px, 610px 470px;
+    var(--ab-dark-texture);
+  --ab-home-dark-texture-size: var(--ab-dark-texture-size);
   --ab-home-gradient: var(--ab-brand-cta-gradient);
   --ab-home-ink: var(--ab-color-ink);
   --ab-home-muted: #5b6070;
@@ -142,6 +137,7 @@
   --ab-home-outline-animation: abHomeOutlineFlow;
   --ab-home-section-gutter: clamp(8px, 1.1vw, 16px);
   --ab-home-section-space: clamp(56px, 7.5vw, 120px);
+  --ab-home-verification-inset: clamp(32px, 4vw, 64px);
   --ab-home-title-leading: 1.08;
   --ab-hero-copy-top: clamp(112px, 12vh, 144px);
   /* ArtBoard homepage typography. Font sizes and heading tracking stay local. */
@@ -308,9 +304,14 @@
 /* The white card bridges the dark journey section and the light page below. */
 .artboard-platform-page #prijava.artboard-verification {
   overflow: visible;
-  padding: clamp(32px, 4vw, 64px) clamp(20px, 4vw, 56px);
+  margin-bottom: 0;
+  padding: var(--ab-home-verification-inset) clamp(20px, 4vw, 56px);
   border-radius: 0;
   background: none;
+}
+/* Count the card's lower inset once in the shared light-section spacing. */
+.artboard-platform-page #prijava + #utisci.artboard-testimonials {
+  padding-top: max(0px, calc(var(--ab-home-section-space) - var(--ab-home-verification-inset)));
 }
 .artboard-platform-page #prijava.artboard-verification::before {
   position: absolute;

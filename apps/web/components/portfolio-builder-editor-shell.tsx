@@ -1722,7 +1722,7 @@ function ArtworkEditModal({
               </p>
             </div>
             <button
-              className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-white/[0.1] bg-white/[0.04] text-[18px] font-black text-[#9aa0ae] transition hover:border-white/30 hover:text-white"
+              className="ab-cta-secondary grid h-10 w-10 shrink-0 place-items-center rounded-full border border-white/[0.1] bg-white/[0.04] text-[18px] font-black text-[#9aa0ae] transition hover:border-white/30 hover:text-white"
               onClick={onClose}
               type="button"
             >

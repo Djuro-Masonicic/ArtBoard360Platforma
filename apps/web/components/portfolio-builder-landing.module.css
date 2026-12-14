@@ -1,9 +1,17 @@
-﻿.page {
+/* Shared ArtBoard control styles. */
+.optionCard { composes: ab-cta-secondary from global; }
+.openDraftButton { composes: ab-cta-secondary from global; }
+.draftFilters { composes: ab-cta-secondary-group from global; }
+.optionIcon { composes: ab-ui-icon from global; }
+
+.page {
+  --portfolio-ink: #282a2f;
+  --portfolio-background: #f7f7f9;
   --portfolio-gradient: linear-gradient(90deg, #0d74ff, #0d74ff 12%, #8a3bf2 32%, #fe171d 52%, #ff8a1f 76%, #ffd31b);
   width: 100%;
   padding-top: 68px;
-  background: #f7f7f9;
-  color: #111318;
+  background: var(--portfolio-background);
+  color: var(--portfolio-ink);
 }
 
 .main {
@@ -19,7 +27,7 @@
   justify-content: space-between;
   gap: clamp(32px, 5vw, 64px);
   padding: clamp(40px, 6vw, 96px) clamp(20px, 4vw, 56px) clamp(40px, 5vw, 72px) calc(max(0px, 50vw - 640px) + clamp(20px, 4vw, 56px));
-  background: #f7f7f9;
+  background: var(--portfolio-background);
 }
 
 .introCopy {
@@ -53,7 +61,7 @@
 
 .title {
   margin: 0;
-  color: #111318;
+  color: var(--portfolio-ink);
   font-size: clamp(36px, 4.3vw, 60px);
   font-weight: 800;
   line-height: 1.08;
@@ -117,23 +125,7 @@
   flex-direction: column;
   justify-content: center;
   padding: clamp(40px, 6vw, 96px) calc(max(0px, 50vw - 640px) + clamp(20px, 4vw, 56px)) clamp(40px, 5vw, 72px) clamp(20px, 4vw, 56px);
-  background: #111318;
-}
-
-.starField {
-  position: absolute;
-  inset: -25%;
-  opacity: .3;
-  background-image:
-    radial-gradient(1.5px 1.5px at 40px 60px, rgba(255, 255, 255, .95), transparent),
-    radial-gradient(1.2px 1.2px at 160px 20px, rgba(255, 255, 255, .75), transparent),
-    radial-gradient(1px 1px at 90px 180px, rgba(255, 255, 255, .6), transparent),
-    radial-gradient(1.7px 1.7px at 240px 140px, rgba(199, 215, 255, .9), transparent),
-    radial-gradient(1px 1px at 300px 260px, rgba(255, 255, 255, .55), transparent),
-    radial-gradient(1.3px 1.3px at 20px 280px, rgba(255, 214, 150, .7), transparent);
-  background-size: 320px 320px;
-  pointer-events: none;
-  animation: starsDrift 90s linear infinite;
+  background: var(--portfolio-background);
 }
 
 .actionContent {
@@ -158,7 +150,7 @@
   border-radius: 22px;
   background: #fff;
   background-size: 200% 100%;
-  color: #111318;
+  color: var(--portfolio-ink);
   font: inherit;
   text-align: left;
   cursor: pointer;
@@ -173,11 +165,11 @@
   padding: clamp(20px, 2.2vw, 28px);
   border-radius: 20.5px;
   background: #fff;
-  color: #111318;
+  color: var(--portfolio-ink);
 }
 
 .optionHeader { display: flex; align-items: center; gap: 14px; }
-.optionIcon { display: flex; height: 44px; flex: 0 0 44px; align-items: center; justify-content: center; }
+.optionIcon { display: flex; height: 44px; flex: 0 0 44px; align-items: center; justify-content: center; border-radius: 50%; }
 .optionHeading { display: flex; min-width: 0; flex: 1 1 auto; flex-direction: column; gap: 5px; }
 .optionHeading > span {
   font-size: 11px;
@@ -209,7 +201,7 @@
   align-items: center;
   gap: 10px;
   padding: 4px 0;
-  color: #111318;
+  color: var(--portfolio-ink);
   font-size: 12.5px;
   font-weight: 800;
   line-height: 1.2;
@@ -226,7 +218,7 @@
   box-shadow: 0 22px 44px rgba(0, 0, 0, .32);
   transform: translateY(-3px);
 }
-.optionCard:focus-visible { outline: 2px solid #fff; outline-offset: 4px; }
+.optionCard:focus-visible { outline: 2px solid #1673f2; outline-offset: 4px; }
 .optionCard:is(:hover, :focus-visible) .arrow { transform: translateX(4px); }
 .profileCard:is(:hover, :focus-visible) .cardAction { color: #0d74ff; }
 .manualCard:is(:hover, :focus-visible) .cardAction { color: #e63743; }
@@ -234,14 +226,13 @@
 
 .divider { display: flex; align-items: center; gap: 14px; padding: 2px 8px; animation: contentRise .8s ease-out .55s both; }
 .divider span { height: 1px; flex: 1 1 auto; }
-.divider span:first-child { background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .22)); }
-.divider span:last-child { background: linear-gradient(90deg, rgba(255, 255, 255, .22), transparent); }
-.divider strong { color: rgba(255, 255, 255, .58); font-size: 11px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
+.divider span:first-child { background: linear-gradient(90deg, transparent, #dfe2e9); }
+.divider span:last-child { background: linear-gradient(90deg, #dfe2e9, transparent); }
+.divider strong { color: #6b7080; font-size: 11px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
 .errorMessage { padding: 14px 18px; border: 1px solid #ffc3cc; border-radius: 14px; background: #fff1f3; color: #a41836; font-size: 13px; line-height: 1.5; }
 
 @keyframes contentRise { from { opacity: 0; transform: translateY(22px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes gradientFlow { from { background-position: 0% 50%; } to { background-position: 100% 50%; } }
-@keyframes starsDrift { from { background-position: 0 0; } to { background-position: 320px 640px; } }
 
 @media (max-width: 900px) {
   .features { grid-template-columns: 1fr 1fr; column-gap: 16px; }
@@ -256,7 +247,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .eyebrowEntrance, .eyebrow, .title, .title span, .description, .features, .profileEntrance, .manualEntrance, .optionCard, .divider, .starField, .savedProjects::before { animation: none; }
+  .eyebrowEntrance, .eyebrow, .title, .title span, .description, .features, .profileEntrance, .manualEntrance, .optionCard, .divider { animation: none; }
   .optionCard, .cardAction, .arrow { transition: none; }
 }
 
@@ -279,36 +270,7 @@
   overflow: hidden;
   width: 100%;
   padding: clamp(70px, 7vw, 108px) clamp(24px, 5vw, 80px) clamp(80px, 8vw, 124px);
-  background: #0b0c12;
-}
-
-.savedProjects::before {
-  position: absolute;
-  inset: -30%;
-  z-index: -2;
-  opacity: 0.48;
-  background-image:
-    radial-gradient(1.5px 1.5px at 40px 60px, rgba(255, 255, 255, 0.95), transparent),
-    radial-gradient(1.2px 1.2px at 160px 20px, rgba(255, 255, 255, 0.75), transparent),
-    radial-gradient(1px 1px at 90px 180px, rgba(255, 255, 255, 0.6), transparent),
-    radial-gradient(1.7px 1.7px at 240px 140px, rgba(199, 215, 255, 0.9), transparent),
-    radial-gradient(1px 1px at 300px 260px, rgba(255, 255, 255, 0.55), transparent),
-    radial-gradient(1.3px 1.3px at 20px 280px, rgba(255, 214, 150, 0.7), transparent);
-  background-size: 320px 320px;
-  content: "";
-  pointer-events: none;
-  animation: starsDrift 100s linear infinite;
-}
-
-.savedProjects::after {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  background:
-    radial-gradient(circle at 100% 0%, rgba(255, 45, 85, 0.07), transparent 34%),
-    radial-gradient(circle at 0% 100%, rgba(26, 124, 255, 0.06), transparent 38%);
-  content: "";
-  pointer-events: none;
+  background: var(--portfolio-background);
 }
 
 .savedProjectsInner {
@@ -328,7 +290,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  color: #aab0bf;
+  color: #6b7080;
   font-size: 12px;
   font-weight: 800;
   text-transform: uppercase;
@@ -342,7 +304,7 @@
 
 .savedProjectsHeader h2 {
   margin: 16px 0 0;
-  color: #f3f4f7;
+  color: var(--portfolio-ink);
   font-size: clamp(34px, 3.3vw, 48px);
   font-weight: 800;
   line-height: 1;
@@ -677,8 +639,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .gradientDot,
-.savedProjects::before {
+  .gradientDot {
     animation: none;
   }
 }

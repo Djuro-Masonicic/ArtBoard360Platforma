@@ -379,7 +379,7 @@ function ModuleLink({
 }) {
   return (
     <NavigationButton
-      className="group flex min-h-[174px] flex-col rounded-[16px] border border-[#e2e8f0] bg-[#f8fbff] p-5 text-left transition hover:border-[#c8d4e6] hover:bg-white"
+      className="ab-cta-secondary group flex min-h-[174px] flex-col rounded-[16px] border border-[#e2e8f0] bg-[#f8fbff] p-5 text-left transition hover:border-[#c8d4e6] hover:bg-white"
       href={href}
     >
       <div className="flex w-full items-start justify-between gap-4">
