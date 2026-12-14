@@ -91,3 +91,9 @@
 .historyList { display: flex; flex-direction: column; gap: 12px; }
 .historyRow { display: flex; flex-wrap: wrap; gap: 8px 20px; justify-content: space-between; border-top: 1px solid #ececf1; padding-top: 12px; font-size: 14px; }
 .historyRow span:last-child { color: #6b7080; }
+.sandboxReview { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; margin-top: clamp(18px,2.4vw,28px); }
+.sandboxReview h2 { margin: 0; font-size: 22px; line-height: 1.25; letter-spacing: -.015em; }
+.sandboxReview p { margin: 0; max-width: 760px; font-size: 14px; line-height: 1.6; }
+.sandboxReview .actionStack { max-width: 760px; }
+.sandboxReview .sandboxConsent { display: flex; flex-direction: row; align-items: flex-start; gap: 10px; font-size: 14px; line-height: 1.6; }
+.sandboxConsent input { flex: 0 0 auto; margin: 4px 0 0; width: 18px; height: 18px; accent-color: #282a2f; }

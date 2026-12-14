@@ -19,7 +19,7 @@ export interface SubscriptionOverview {
     instagram: { known: boolean; limit: number; used: number | null; periodEnd: string | null; reserved?:number; purchased?:number; remaining?:number };
     qr: { known: boolean; available: boolean | null };
   };
-  capabilities: { canCancel: boolean; canReactivate: boolean; canChangeAmount: boolean; canUpdatePaymentMethod: boolean; providerConnected: boolean; generatorConnected: boolean };
+  capabilities: { canCancel: boolean; canReactivate: boolean; canChangeAmount: boolean; canUpdatePaymentMethod: boolean; providerConnected: boolean; generatorConnected: boolean; canTestRecurring?: boolean };
   prices: { premiumMinimumCents: number; extraExportCents: number; instagramPackCents: number; currency: string };
   limitations: string[];
 }

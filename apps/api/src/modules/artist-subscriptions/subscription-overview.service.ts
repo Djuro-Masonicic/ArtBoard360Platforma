@@ -5,6 +5,7 @@ import { portfolioPrices, premiumMonthlyAmounts } from "../portfolio-projects/po
 import { isManagedRecurring, canManageLocalSubscription, hasPremiumAccess, subscriptionState, subscriptionQuotaWindow } from "./subscription-access";
 import { qrEntitlement } from "../qr-cards/qr-card.access";
 import { promotionUsage } from "../promotions/promotion.access";
+import { canReviewSandboxRenewal } from "../payments/premium-sandbox-review";
 @Injectable()
 export class SubscriptionOverviewService {
   constructor(private readonly prisma: PrismaService, private readonly commerce: PortfolioCommerceService) {}
@@ -42,7 +43,7 @@ export class SubscriptionOverviewService {
         instagram, qr: { known: true, available: qr.available } },
       capabilities: { canCancel: bank ? !s?.cancelAtPeriodEnd : premium && state !== "CANCELED_PENDING_EXPIRY" && local,
         canReactivate: premium && state === "CANCELED_PENDING_EXPIRY" && (local || bank && s?.status === "ACTIVE"),
-        canChangeAmount: bank && premium && s?.status === "ACTIVE", canUpdatePaymentMethod: bank && state === "SUSPENDED", providerConnected: bank, generatorConnected: Boolean(generatorReady) },
+        canChangeAmount: bank && premium && s?.status === "ACTIVE", canUpdatePaymentMethod: bank && state === "SUSPENDED", providerConnected: bank, generatorConnected: Boolean(generatorReady), canTestRecurring: canReviewSandboxRenewal(account.email) },
       prices: { premiumMinimumCents: premiumMonthlyAmounts[0], extraExportCents: portfolioPrices.extraExportCents, instagramPackCents: 490, currency: "EUR" },
       limitations: bank ? ["Kartica je registrovana kod AllSecure; broj kartice i CVV se ne cuvaju u ArtBoardu.", ...(!generatorReady ? ["Instagram potrosnja trenutno nije dostupna."] : [])]
         : ["Promjena iznosa i kartice dostupna je za AllSecure pretplate.", ...(!generatorReady ? ["Instagram potrosnja trenutno nije dostupna."] : [])],

@@ -62,7 +62,7 @@ before(async () => {
   };
 });
 beforeEach(()=>{ clockDate='2026-12-01T11:38:00Z';calls=[];statusCalls=[];failureCode=null;networkFailure=false;mailFailure=false;mails=[];onDebit=null;
-  env.premiumRecurringEnabled=true;env.billingWorkerEnabled=true;env.appEnv='test';env.allsecureSandboxEnabled=true;app.get(GuestProcessingGuard).buckets.clear(); });
+  env.premiumRecurringEnabled=true;env.billingWorkerEnabled=true;env.appEnv='test';env.allsecureSandboxEnabled=true;env.allsecureApiOrigin='https://asxgw.paymentsandbox.cloud';app.get(GuestProcessingGuard).buckets.clear(); });
 after(async()=>{global.fetch=originalFetch;await app?.close();await prisma?.$disconnect();});
 async function artist(){const artist=await prisma.artist.create({data:{name:'Billing Test',slug:'billing-'+randomUUID()}});const a=await prisma.artistAccount.create({data:{artistId:artist.id,email:randomUUID()+'@example.invalid',name:'Billing Test'}});const token=randomUUID();sessions.set(token,{id:a.id});return {...a,token};}
 async function request(a,path,body,method='POST'){
@@ -256,4 +256,82 @@ test('actual Payments and subscription modules boot together with real DI on iso
   const full=await NestFactory.createApplicationContext(FullModule,{logger:false,abortOnError:false});
   try {assert(full.get(PremiumBillingService));assert(full.get(AllSecureWebhookService));}
   finally {await full.close();}
+});
+
+async function reviewAccount(a, email='allsecureprovera@gmail.com') {
+  const previous=await prisma.artistAccount.findUnique({where:{email},select:{id:true}});
+  if(previous)await prisma.artistAccount.update({where:{id:previous.id},data:{email:randomUUID()+'@example.invalid'}});
+  await prisma.artistAccount.update({where:{id:a.id},data:{email}});
+  return a;
+}
+async function reviewActivated(email) {
+  const a=await reviewAccount(await activated(),email);
+  clockDate=new Date(new Date(clockDate).getTime()+60000).toISOString();calls=[];mails=[];
+  return a;
+}
+const reviewPath='/artist-subscriptions/billing/sandbox-renewal';
+const reviewBody=(operationKey=randomUUID(),amountCents=890)=>({operationKey,amountCents,consent:true});
+
+test('review renewal requires authenticated allowlisted account and confirmed INITIAL',async()=>{
+  assert.equal((await request(null,reviewPath,reviewBody())).status,401);
+  const ordinary=await activated();calls=[];
+  assert.deepEqual((await request(ordinary,reviewPath,undefined,'GET')).body,{enabled:false});
+  assert.equal((await request(ordinary,reviewPath,reviewBody())).status,403);
+  const free=await reviewAccount(await artist());
+  assert.equal((await request(free,reviewPath,undefined,'GET')).body.canRun,false);
+  assert.equal((await request(free,reviewPath,reviewBody())).status,409);
+  assert.equal(calls.length,0);
+});
+
+test('review renewal fails closed outside sandbox and rejects unconfirmed or spoofed payloads',async()=>{
+  const a=await reviewActivated();const count=await prisma.subscriptionInvoice.count();
+  for(const override of [{consent:false},{artistAccountId:randomUUID()},{operationKey:'not-a-uuid'}])
+    assert.equal((await request(a,reviewPath,{...reviewBody(),...override})).status,400);
+  for(const [key,value] of [['appEnv','production'],['allsecureSandboxEnabled',false],['premiumRecurringEnabled',false],['allsecureApiOrigin','https://live.example.invalid']]) {
+    const before=env[key];env[key]=value;
+    assert.deepEqual((await request(a,reviewPath,undefined,'GET')).body,{enabled:false});
+    assert.equal((await request(a,reviewPath,reviewBody())).status,403);env[key]=before;
+  }
+  assert.equal(await prisma.subscriptionInvoice.count(),count);assert.equal(calls.length,0);
+});
+
+test('review renewal submits true RECURRING before billing time with existing reference and settles normally',async()=>{
+  const a=await reviewActivated();const before=await sub(a),initial=await prisma.subscriptionPaymentAttempt.findUniqueOrThrow({where:{id:a.initial},include:{invoice:true}});
+  env.billingWorkerEnabled=false;
+  const view=await request(a,reviewPath,undefined,'GET');assert.equal(view.body.canRun,true);assert.equal(view.body.amountCents,890);
+  const r=await request(a,reviewPath,reviewBody());assert.equal(r.status,201);assert.equal(r.body.status,'PAID');assert.equal(calls.length,1);
+  assert.equal(calls[0].transactionIndicator,'RECURRING');assert.equal(calls[0].withRegister,false);assert.equal(calls[0].referenceUuid,before.registeredTransactionId);assert.equal(calls[0].transactionToken,undefined);
+  assert.equal(calls[0].amount,'8.90');assert.equal(calls[0].currency,'EUR');assert.equal(mails.length,1);
+  const after=await sub(a);assert.equal(after.currentPeriodStart.toISOString(),new Date(clockDate).toISOString());assert(hasPremiumAccess(after,new Date(clockDate)));
+  assert.equal((await prisma.subscriptionInvoice.findUniqueOrThrow({where:{id:initial.invoiceId}})).periodStart.toISOString(),initial.invoice.periodStart.toISOString());
+  const detail=await request(a,`/artist-subscriptions/billing/attempts/${r.body.id}`,undefined,'GET');assert.equal(detail.body.receipt.status,'PAID');
+  const logs=await prisma.allSecureLog.findMany({where:{artistAccountId:a.id,operation:'PREMIUM_SANDBOX_RENEWAL'}});assert.equal(logs.length,1);
+});
+
+test('review renewal concurrent clicks, new keys and page reload never submit another debit',async()=>{
+  const a=await reviewActivated(),key=randomUUID();
+  const results=await Promise.all([request(a,reviewPath,reviewBody(key)),request(a,reviewPath,reviewBody(key))]);
+  results.push(await request(a,reviewPath,reviewBody()));
+  assert(results.every(r=>r.status===201));assert.equal(new Set(results.map(r=>r.body.id)).size,1);assert.equal(calls.length,1);
+  const reloaded=await request(a,reviewPath,undefined,'GET');assert.equal(reloaded.body.canRun,false);assert.equal(reloaded.body.attempt.status,'PAID');
+  const again=await request(a,reviewPath,reviewBody());assert.equal(again.body.id,results[0].body.id);assert.equal(calls.length,1);
+});
+
+test('review renewal rejects canceled membership, changed price and cross-account operation key',async()=>{
+  const a=await reviewActivated();await billing.setRenewal(a.id,false);
+  assert.equal((await request(a,reviewPath,reviewBody())).status,409);await billing.setRenewal(a.id,true);
+  await billing.changeAmount(a.id,1600);assert.equal((await request(a,reviewPath,reviewBody())).status,409);assert.equal(calls.length,0);
+  const key=randomUUID(),paid=await request(a,reviewPath,reviewBody(key,1600));assert.equal(paid.body.status,'PAID');assert.equal(calls[0].amount,'16.00');
+  const b=await reviewActivated('allprovera@gmail.com');
+  assert.equal((await request(b,reviewPath,reviewBody(key,1600))).status,409);assert.equal(calls.length,0);
+});
+
+test('review renewal unknown transport result and decline stay durable without resubmission',async()=>{
+  const a=await reviewActivated();networkFailure=true;
+  const first=await request(a,reviewPath,reviewBody());assert.equal(first.body.status,'PENDING');transactions.delete(first.body.id);
+  assert.equal((await request(a,reviewPath,reviewBody())).body.id,first.body.id);assert.equal(calls.length,1);
+  assert.equal((await request(a,reviewPath,undefined,'GET')).body.attempt.status,'PENDING');assert.equal(calls.length,1);
+  networkFailure=false;const b=await reviewActivated('allprovera@gmail.com');failureCode=2009;
+  const declined=await request(b,reviewPath,reviewBody());assert.equal(declined.body.status,'FAILED');assert((await sub(b)).suspendedAt);
+  assert.equal((await request(b,reviewPath,reviewBody())).body.id,declined.body.id);assert.equal(calls.length,1);
 });

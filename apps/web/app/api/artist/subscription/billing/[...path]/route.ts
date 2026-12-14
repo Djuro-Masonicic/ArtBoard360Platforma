@@ -7,8 +7,8 @@ async function proxy(request: Request, context: { params: Promise<{ path: string
   const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
   const attempt = path[0] === "attempts" && uuid.test(path[1] ?? "");
   if (request.method === "POST" && attempt && path.length === 3 && path[2] === "allsecure-payment") return proxyAllSecurePayment(request, path[1]!, "premium");
-  const read = request.method === "GET" && attempt && (path.length === 2 || path.length === 3 && path[2] === "checkout-context");
-  const write = request.method === "POST" && path.length === 1 && ["intents", "amount"].includes(path[0]!);
+  const read = request.method === "GET" && (attempt && (path.length === 2 || path.length === 3 && path[2] === "checkout-context") || path.length === 1 && path[0] === "sandbox-renewal");
+  const write = request.method === "POST" && path.length === 1 && ["intents", "amount", "sandbox-renewal"].includes(path[0]!);
   if (!read && !write) return new Response(null, { status: 404 });
   if (write && request.headers.get("origin") !== new URL(request.url).origin) return new Response(null, { status: 403 });
   const token = await getArtistSessionToken();

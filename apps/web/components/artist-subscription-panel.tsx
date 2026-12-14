@@ -9,6 +9,7 @@ import { updateSubscriptionRenewal } from "@/services/artist-subscriptions";
 import styles from "./artist-subscription-panel.module.css";
 import { UiLoader } from "./ui-loader";
 import { UsageMeter } from "./usage-meter";
+import { PremiumSandboxRenewal } from "./premium-sandbox-renewal";
 
 const freeFeatures = artBoardFreeFeatures.map(label => ({ label, comingSoon: false }));
 
@@ -138,6 +139,7 @@ export function ArtistSubscriptionPanel({ initialOverview }: { initialOverview: 
         {overview.limitations.length > 0 ? <p id="subscription-limitations" className={styles.note}>{overview.limitations.join(" ")}</p> : null}
       </aside>
     </div>
+    {caps.canTestRecurring ? <PremiumSandboxRenewal revision={overview.revision} /> : null}
     {b.invoices?.length ? <section className={styles.card + " " + styles.history} aria-label="Istorija Premium naplate"><h2>Istorija Premium naplate</h2><div className={styles.historyList}>{b.invoices.map(i => <div className={styles.historyRow} key={i.id}><span>{date(i.periodStart)} - {date(i.periodEnd)}</span><strong>{money(i.amountCents)}</strong><span>{({ PAID: "Plaćeno", OPEN: "Čeka naplatu", ACTION_REQUIRED: "Potrebna nova uplata", EXHAUSTED: "Tri neuspjela pokušaja", CANCELED: "Otkazano" } as Record<string,string>)[i.status] ?? i.status}</span></div>)}</div></section> : null}
     <section className={styles.plans} aria-label="Planovi"><span className={styles.eyebrow}>Planovi</span><div className={styles.planGrid}>
       {[false, true].map(isPremium => <div key={String(isPremium)} className={isPremium ? styles.premiumFrame : styles.freeFrame}>

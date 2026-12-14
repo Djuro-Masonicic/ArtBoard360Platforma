@@ -12,6 +12,7 @@ import { parseAllSecureWebhookPayload, type AllSecureWebhookPayload } from "./al
 import { addDays, afterBillingTime, atBillingTime, dateLabel, localDate, nextMonth, RECURRING_CONSENT_VERSION } from "./billing-calendar";
 import { ResendMailService } from "../../mail/resend-mail.service";
 import { buildPaymentReceipt, readPaymentReceipt, storePaymentReceipt } from "./payment-receipt";
+import { canReviewSandboxRenewal } from "./premium-sandbox-review";
 
 const uncertain = ["SUBMITTED", "PENDING", "UNKNOWN"];
 const active = ["CREATED", ...uncertain];
@@ -262,16 +263,7 @@ export class PremiumBillingService {
       try {
         const attempt = await this.claimRenewal(s.artistAccountId);
         if (!attempt) continue; processed++;
-        await this.audit.run(async () => {
-          await this.audit.bindSubscriptionAttempt(attempt.id);
-          try {
-            const urls = this.urls(attempt.id);
-            const r = await this.gateway.debit({ merchantTransactionId: attempt.id, referenceUuid: attempt.reference, amount: (attempt.amount / 100).toFixed(2), currency: "EUR",
-              transactionIndicator: "RECURRING", withRegister: false, description: "ArtBoard Premium - obnova", ...urls });
-            await this.bindResponse(attempt.id, r.uuid);
-            await this.reconcile(attempt.id);
-          } catch { await this.markUnknown(attempt.id); }
-        });
+        await this.submitRenewal(attempt);
       } catch { this.logger.error("Premium renewal requires review; no sensitive response logged."); }
     }
     }
@@ -283,6 +275,70 @@ export class PremiumBillingService {
       for (const row of mails) if (row.notificationKey !== row.notificationSentKey) await this.notify(row.id);
     }
     return { processed, reconciled };
+  }
+
+  private async submitRenewal(attempt: { id: string; amount: number; reference: string }, sandboxReview = false) {
+    await this.audit.run(async () => {
+      await this.audit.bindSubscriptionAttempt(attempt.id);
+      if (sandboxReview) await this.audit.record({ direction: "INTERNAL", operation: "PREMIUM_SANDBOX_RENEWAL", stage: "CONFIRMED" });
+      try {
+        const r = await this.gateway.debit({ merchantTransactionId: attempt.id, referenceUuid: attempt.reference, amount: (attempt.amount / 100).toFixed(2), currency: "EUR",
+          transactionIndicator: "RECURRING", withRegister: false, description: "ArtBoard Premium - obnova", ...this.urls(attempt.id) });
+        await this.bindResponse(attempt.id, r.uuid);
+        await this.reconcile(attempt.id);
+      } catch { await this.markUnknown(attempt.id); }
+    });
+  }
+
+  private async sandboxReviewState(tx: Tx, owner: string) {
+    const a = await this.account(tx, owner);
+    if (!canReviewSandboxRenewal(a.email)) throw new ForbiddenException("Testna obnova nije dostupna ovom nalogu.");
+    const s = a.subscription;
+    const initial = s ? await tx.subscriptionPaymentAttempt.findFirst({ where: { invoice: { subscriptionId: s.id }, kind: "INITIAL", status: "SUCCEEDED" }, orderBy: { createdAt: "desc" } }) : null;
+    const previous = initial ? await tx.subscriptionPaymentAttempt.findFirst({ where: { invoice: { subscriptionId: s!.id }, kind: "RECURRING", createdAt: { gte: initial.createdAt } }, orderBy: { createdAt: "asc" } }) : null;
+    const outstanding = s ? await tx.subscriptionInvoice.count({ where: { subscriptionId: s.id, status: { in: ["OPEN", "ACTION_REQUIRED", "EXHAUSTED"] } } }) : 0;
+    const amountCents = s?.pendingAmountCents ?? s?.monthlyAmountCents ?? null;
+    const canRun = Boolean(initial && !previous && !outstanding && s && isManagedRecurring(s) && hasPremiumAccess(s, this.clock.now()) && s.status === "ACTIVE" && !s.cancelAtPeriodEnd && amountCents && s.renewalAnchorDay);
+    return { s, initial, previous, amountCents, canRun };
+  }
+
+  async sandboxRenewalInfo(owner: string) {
+    const a = await this.prisma.artistAccount.findUnique({ where: { id: owner }, select: { email: true, isActive: true } });
+    if (!a?.isActive) throw new NotFoundException("Nalog nije pronađen.");
+    if (!canReviewSandboxRenewal(a.email)) return { enabled: false };
+    const state = await this.prisma.$transaction(tx => this.sandboxReviewState(tx, owner));
+    return { enabled: true, canRun: state.canRun, amountCents: state.amountCents,
+      attempt: state.previous ? await this.getAttempt(owner, state.previous.id) : null,
+      message: state.previous ? "Testna obnova je već pokrenuta. Provjeri postojeću transakciju."
+        : state.canRun ? "Pokreni jednu ubrzanu recurring naplatu bez ponovnog unosa kartice."
+        : "Prvo aktiviraj Premium uspješnom uplatom. Pretplata mora biti aktivna, bez otkazivanja i nerazriješenih naplata." };
+  }
+
+  async runSandboxRenewal(owner: string, operationKey: string, amountCents: number, consent: boolean) {
+    if (consent !== true) throw new BadRequestException("Potvrdi iznos testne recurring naplate.");
+    const state = await this.prisma.$transaction(async tx => {
+      await this.lock(tx, owner);
+      const review = await this.sandboxReviewState(tx, owner);
+      const old = await tx.subscriptionPaymentAttempt.findUnique({ where: { operationKey }, include: { invoice: { include: { subscription: true } } } });
+      if (old) {
+        if (old.invoice.subscription.artistAccountId !== owner || old.kind !== "RECURRING" || old.invoice.amountCents !== amountCents) throw new ConflictException("Identifikator pripada drugoj naplati.");
+        return { existing: old.id };
+      }
+      // Also deduplicate different operation keys/tabs after the same INITIAL.
+      if (review.previous) return { existing: review.previous.id };
+      if (!review.canRun || !review.s?.registeredTransactionId) throw new ConflictException("Testna obnova trenutno nije dostupna. Provjeri status pretplate.");
+      if (amountCents !== review.amountCents) throw new ConflictException("Iznos je promijenjen. Osvježi stranicu i ponovo potvrdi iznos.");
+      this.amount(amountCents); this.gateway.assertConfigured(); this.urls(randomUUID());
+      const now = this.clock.now(), today = localDate(now), s = review.s;
+      if (now <= s.currentPeriodStart) throw new ConflictException("Početna uplata je upravo potvrđena. Pokušaj za nekoliko trenutaka.");
+      // A new sandbox period starts now; historical invoices and original payment
+      // timestamps stay intact. Only verified settlement updates the subscription.
+      const invoice = await tx.subscriptionInvoice.create({ data: { subscriptionId: s.id, periodStart: now, periodEnd: atBillingTime(nextMonth(today, s.renewalAnchorDay!)), dueDate: dateLabel(today), amountCents, automaticAttempts: 1 } });
+      const attempt = await tx.subscriptionPaymentAttempt.create({ data: { invoiceId: invoice.id, operationKey, kind: "RECURRING", status: "SUBMITTED", attemptDate: dateLabel(today), submittedAt: now } });
+      return { attempt: { id: attempt.id, amount: amountCents, reference: s.registeredTransactionId! } };
+    });
+    if (state.attempt) await this.submitRenewal(state.attempt, true);
+    return this.getAttempt(owner, state.attempt?.id ?? state.existing!, false);
   }
 
   private async claimRenewal(owner: string) {

@@ -11,6 +11,11 @@ class IntentDto {
   @Equals(true) consent!: boolean;
 }
 class AmountDto { @IsInt() amountCents!: number; }
+class SandboxRenewalDto {
+  @IsUUID() operationKey!: string;
+  @IsInt() amountCents!: number;
+  @Equals(true) consent!: boolean;
+}
 class PayDto {
   @Equals(true) consent!: boolean;
   @Equals(merchant.paymentTermsVersion) termsVersion!: string;
@@ -34,6 +39,13 @@ export class PremiumBillingController {
   @Header("Cache-Control", "private, no-store")
   @Post("artist-subscriptions/billing/amount")
   amount(@Req() r: ArtistRequest, @Body() dto: AmountDto) { return this.billing.changeAmount(r.artistUser!.id, dto.amountCents); }
+  @Header("Cache-Control", "private, no-store")
+  @Get("artist-subscriptions/billing/sandbox-renewal")
+  sandboxInfo(@Req() r: ArtistRequest) { return this.billing.sandboxRenewalInfo(r.artistUser!.id); }
+  @Header("Cache-Control", "private, no-store")
+  @Post("artist-subscriptions/billing/sandbox-renewal")
+  @UseGuards(GuestProcessingGuard)
+  sandboxRenewal(@Req() r: ArtistRequest, @Body() dto: SandboxRenewalDto) { return this.billing.runSandboxRenewal(r.artistUser!.id, dto.operationKey, dto.amountCents, dto.consent); }
   @Header("Cache-Control", "private, no-store")
   @Post("payments/allsecure/premium/attempts/:id/debit")
   @HttpCode(200)
