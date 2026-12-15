@@ -30,3 +30,15 @@ test('a failed worker never renders its counters as a successful result', () => 
   const text=formatBillingSummary({checkOnly:false,success:false,exitCode:1,result:{mode:'run',processed:1,reconciled:0}});
   assert.match(text,/nije uspješno završen/);assert(!text.includes('Obrađeni pokušaji naplate: 1'));
 });
+
+test('first-renewal counters preserve only validated public fields',()=>{
+  const check=readBillingReport(report({...ready,sandboxFirstRenewal:{enabled:true,delayMinutes:30,due:1,private:'HIDDEN'}}),true);
+  assert.deepEqual(check.sandboxFirstRenewal,{enabled:true,delayMinutes:30,due:1});
+  assert.match(formatBillingSummary({checkOnly:true,success:true,exitCode:0,result:check}),/Prve sandbox obnove spremne nakon 30 minuta: 1/);
+  assert(!JSON.stringify(check).includes('HIDDEN'));
+  const run=readBillingReport(report({mode:'run',processed:1,reconciled:0,firstRenewalsProcessed:1}),false);
+  assert.equal(run.firstRenewalsProcessed,1);
+  assert.match(formatBillingSummary({success:true,exitCode:0,result:run}),/prve ubrzane sandbox obnove: 1/);
+  assert.equal(readBillingReport(report({...ready,sandboxFirstRenewal:{enabled:true,delayMinutes:30,due:-1}}),true),null);
+  assert.equal(readBillingReport(report({mode:'run',processed:1,reconciled:0,firstRenewalsProcessed:2}),false),null);
+});

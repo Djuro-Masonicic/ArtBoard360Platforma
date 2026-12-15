@@ -12,7 +12,7 @@ import { parseAllSecureWebhookPayload, type AllSecureWebhookPayload } from "./al
 import { addDays, afterBillingTime, atBillingTime, dateLabel, localDate, nextMonth, RECURRING_CONSENT_VERSION } from "./billing-calendar";
 import { ResendMailService } from "../../mail/resend-mail.service";
 import { buildPaymentReceipt, readPaymentReceipt, storePaymentReceipt } from "./payment-receipt";
-import { canReviewSandboxRenewal } from "./premium-sandbox-review";
+import { canReviewSandboxRenewal, FIRST_SANDBOX_RENEWAL_DELAY_MS, sandboxFirstRenewalsEnabled, sandboxReviewEmails } from "./premium-sandbox-review";
 import { PREMIUM_CARD_CONSENT_VERSION } from "./premium-card-consent";
 import { cardRenewalBlocked, pendingCardRemoval } from "./premium-card-registration";
 
@@ -254,7 +254,8 @@ export class PremiumBillingService {
     this.enabled();
     if (!env.billingWorkerEnabled) throw new ForbiddenException("Billing worker nije uključen na ovoj instanci.");
     const now = this.clock.now(), today = localDate(now);
-    if (!afterBillingTime(now)) return { skipped: "BEFORE_1830", processed: 0 };
+    const firstRenewalsEnabled = sandboxFirstRenewalsEnabled();
+    if (!afterBillingTime(now) && !firstRenewalsEnabled) return { skipped: "BEFORE_1830", processed: 0 };
     // Reconcile outstanding operations before considering a new charge.
     let reconciled = 0, statusCursor: string | undefined;
     for (;;) {
@@ -264,8 +265,20 @@ export class PremiumBillingService {
       for (const a of unresolved) { await this.reconcile(a.id); reconciled++; }
     }
     await this.prisma.artistSubscription.updateMany({ where: { provider: "allsecure", graceUntil: { lte: now }, status: "PAST_DUE", suspendedAt: null }, data: { suspendedAt: now } });
-    let processed = 0, dueCursor: string | undefined;
-    for (;;) {
+    let processed = 0, firstRenewalsProcessed = 0, dueCursor: string | undefined;
+    if (firstRenewalsEnabled) {
+      for (const candidate of await this.firstSandboxRenewalCandidates(now)) {
+        try {
+          const attempt = await this.claimFirstSandboxRenewal(candidate.owner, candidate.initialId, now);
+          if (!attempt) continue;
+          processed++; firstRenewalsProcessed++;
+          await this.submitRenewal(attempt);
+        } catch { this.logger.error("First sandbox renewal requires review; no sensitive response logged."); }
+      }
+    }
+    // The accelerated review path runs all day. Monthly billing keeps its civil
+    // 18:30 cutoff and existing retry rules, regardless of scheduler frequency.
+    for (; afterBillingTime(now);) {
       const due = await this.prisma.artistSubscription.findMany({ where: { provider: "allsecure", cancelAtPeriodEnd: false, suspendedAt: null, nextBillingDate: { lte: dateLabel(today) }, artistAccount: { isActive: true }, ...(dueCursor ? { id: { gt: dueCursor } } : {}) }, orderBy: { id: "asc" }, take: 100 });
       if (!due.length) break;
       dueCursor = due[due.length - 1]!.id;
@@ -284,7 +297,60 @@ export class PremiumBillingService {
       mailCursor = mails[mails.length - 1]!.id;
       for (const row of mails) if (row.notificationKey !== row.notificationSentKey) await this.notify(row.id);
     }
-    return { processed, reconciled };
+    return { processed, reconciled, ...(firstRenewalsEnabled ? { firstRenewalsProcessed } : {}) };
+  }
+
+  private firstSandboxRenewalReady(state: {
+    canRun: boolean; previous: unknown; initial: SubscriptionPaymentAttempt | null;
+    s: { registeredTransactionId: string | null } | null;
+  }, now: Date) {
+    return Boolean(state.canRun && !state.previous && state.initial?.settledAt &&
+      state.initial.gatewayTransactionId === state.s?.registeredTransactionId &&
+      state.initial.settledAt.getTime() + FIRST_SANDBOX_RENEWAL_DELAY_MS <= now.getTime());
+  }
+
+  private async firstSandboxRenewalCandidates(now: Date) {
+    if (!sandboxFirstRenewalsEnabled()) return [];
+    const accounts = await this.prisma.artistAccount.findMany({ where: { email: { in: sandboxReviewEmails }, isActive: true,
+      subscription: { is: { provider: "allsecure", status: "ACTIVE", cancelAtPeriodEnd: false, suspendedAt: null } } },
+      select: { id: true }, orderBy: { id: "asc" } });
+    const candidates: { owner: string; initialId: string }[] = [];
+    for (const account of accounts) {
+      const state = await this.prisma.$transaction(async tx => {
+        await tx.$executeRawUnsafe("SET TRANSACTION READ ONLY");
+        return this.sandboxReviewState(tx, account.id);
+      });
+      if (this.firstSandboxRenewalReady(state, now)) candidates.push({ owner: account.id, initialId: state.initial!.id });
+    }
+    return candidates;
+  }
+
+  async sandboxFirstRenewalReadiness() {
+    return { enabled: sandboxFirstRenewalsEnabled(), delayMinutes: FIRST_SANDBOX_RENEWAL_DELAY_MS / 60000,
+      due: (await this.firstSandboxRenewalCandidates(this.clock.now())).length };
+  }
+
+  private async claimFirstSandboxRenewal(owner: string, initialId: string, now: Date) {
+    this.gateway.assertConfigured(); this.urls(randomUUID());
+    return this.prisma.$transaction(async tx => {
+      await this.lock(tx, owner);
+      if (!sandboxFirstRenewalsEnabled()) return null;
+      const state = await this.sandboxReviewState(tx, owner);
+      // Recheck under the same lock as manual renewal, cancellation and card
+      // removal. Any prior RECURRING outcome consumes this one accelerated test.
+      if (state.initial?.id !== initialId || !this.firstSandboxRenewalReady(state, now)) return null;
+      const s = state.s!, today = localDate(now), amount = state.amountCents!;
+      this.amount(amount);
+      const invoice = await tx.subscriptionInvoice.create({ data: { subscriptionId: s.id, periodStart: now,
+        periodEnd: atBillingTime(nextMonth(today, s.renewalAnchorDay!)), dueDate: dateLabel(today), amountCents: amount, automaticAttempts: 1 } });
+      const attempt = await tx.subscriptionPaymentAttempt.create({ data: { invoiceId: invoice.id, operationKey: randomUUID(),
+        kind: "RECURRING", status: "SUBMITTED", attemptDate: dateLabel(today), submittedAt: now } });
+      await tx.allSecureLog.create({ data: { correlationId: randomUUID(), environment: env.appEnv, sandbox: true,
+        direction: "INTERNAL", operation: "PREMIUM_SANDBOX_FIRST_RENEWAL", stage: "RESERVED", artistAccountId: owner,
+        product: "PREMIUM", amountCents: amount, currency: "EUR", metadata: { initialAttemptId: initialId, attemptId: attempt.id,
+          delayMinutes: FIRST_SANDBOX_RENEWAL_DELAY_MS / 60000 } } });
+      return { id: attempt.id, amount, reference: s.registeredTransactionId! };
+    });
   }
 
   private async submitRenewal(attempt: { id: string; amount: number; reference: string }, sandboxReview = false) {

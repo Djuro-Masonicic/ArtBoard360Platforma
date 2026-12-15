@@ -80,7 +80,7 @@ before(async () => {
   };
 });
 beforeEach(()=>{ clockDate='2026-12-01T11:38:00Z';calls=[];statusCalls=[];failureCode=null;networkFailure=false;mailFailure=false;mails=[];onDebit=null;cardCalls=[];cardMode='success';onDeregister=null;
-  env.premiumRecurringEnabled=true;env.billingWorkerEnabled=true;env.appEnv='test';env.allsecureSandboxEnabled=true;env.allsecureApiOrigin='https://asxgw.paymentsandbox.cloud';app.get(GuestProcessingGuard).buckets.clear(); });
+  env.premiumRecurringEnabled=true;env.billingWorkerEnabled=true;env.premiumSandboxFirstRenewalEnabled=false;env.appEnv='test';env.allsecureSandboxEnabled=true;env.allsecureApiOrigin='https://asxgw.paymentsandbox.cloud';app.get(GuestProcessingGuard).buckets.clear(); });
 after(async()=>{global.fetch=originalFetch;await app?.close();await prisma?.$disconnect();});
 async function artist(){const artist=await prisma.artist.create({data:{name:'Billing Test',slug:'billing-'+randomUUID()}});const a=await prisma.artistAccount.create({data:{artistId:artist.id,email:randomUUID()+'@example.invalid',name:'Billing Test'}});const token=randomUUID();sessions.set(token,{id:a.id});return {...a,token};}
 async function request(a,path,body,method='POST'){
@@ -610,4 +610,92 @@ test('due preparation refuses a failed backup, before billing time, other due ac
   await prisma.subscriptionPaymentAttempt.create({data:{invoiceId:i.id,kind:'RECURRING',status:'UNKNOWN',operationKey:randomUUID(),attemptDate:calendar.dateLabel('2026-12-01')}});
   await assert.rejects(()=>prepareSandboxDueTest(prisma,a.email,{now:new Date(clockDate),apply:true,saveBackup:async()=>{}}),/UNFINISHED_BILLING_MUST_BE_RESOLVED/);
   assert.deepEqual(await sub(a),before);assert.equal(calls.length,1); // Only the foreign fixture's INITIAL.
+});
+
+async function firstRenewalFixture(email='allprovera@gmail.com') {
+  const a=await reviewActivated(email);await clearDue(a);calls=[];mails=[];
+  env.premiumSandboxFirstRenewalEnabled=true;
+  return a;
+}
+
+test('accelerated first renewal is opt-in, sandbox-only and restricted to approved review accounts',async()=>{
+  const a=await firstRenewalFixture();clockDate='2026-12-01T12:08:00Z';
+  const before=await sub(a);
+  env.premiumSandboxFirstRenewalEnabled=false;
+  assert.deepEqual(await billing.sandboxFirstRenewalReadiness(),{enabled:false,delayMinutes:30,due:0});
+  assert.equal((await billing.runDue()).processed,0);
+  env.premiumSandboxFirstRenewalEnabled=true;
+  env.allsecureApiOrigin='https://live.example.invalid';assert.equal((await billing.sandboxFirstRenewalReadiness()).enabled,false);
+  assert.equal((await billing.runDue()).processed,0);
+  env.allsecureApiOrigin='https://asxgw.paymentsandbox.cloud';env.appEnv='production';
+  assert.equal((await billing.sandboxFirstRenewalReadiness()).enabled,false);await assert.rejects(()=>billing.runDue());
+  env.appEnv='test';env.billingWorkerEnabled=false;assert.equal((await billing.sandboxFirstRenewalReadiness()).enabled,false);
+  env.billingWorkerEnabled=true;
+  await prisma.artistAccount.update({where:{id:a.id},data:{email:randomUUID()+'@ordinary.invalid'}});
+  assert.equal((await billing.sandboxFirstRenewalReadiness()).due,0);assert.equal((await billing.runDue()).processed,0);
+  assert.equal(calls.length,0);assert.deepEqual(await sub(a),before);
+});
+
+test('thirty-minute readiness is read-only; parallel workers charge once before 18:30 and later ticks do not repeat it',async()=>{
+  const a=await firstRenewalFixture('djuromas@gmail.com'),before=await sub(a);
+  clockDate='2026-12-01T12:07:59Z';assert.equal((await billing.sandboxFirstRenewalReadiness()).due,0);
+  assert.equal((await billing.runDue()).processed,0);assert.equal(calls.length,0);
+  clockDate='2026-12-01T12:08:00Z';
+  const invoiceCount=await prisma.subscriptionInvoice.count({where:{subscriptionId:before.id}});
+  assert.deepEqual(await billing.sandboxFirstRenewalReadiness(),{enabled:true,delayMinutes:30,due:1});
+  assert.equal(await prisma.subscriptionInvoice.count({where:{subscriptionId:before.id}}),invoiceCount);
+  assert.deepEqual(await sub(a),before);assert.equal(calls.length,0);
+  const results=await Promise.all([billing.runDue(),billing.runDue()]);
+  assert.equal(results.reduce((n,r)=>n+r.firstRenewalsProcessed,0),1);assert.equal(calls.length,1);
+  assert.equal(calls[0].referenceUuid,before.registeredTransactionId);assert.equal(calls[0].transactionIndicator,'RECURRING');assert.equal(calls[0].withRegister,false);
+  const next=await sub(a);assert.equal(next.currentPeriodEnd.toISOString(),'2027-01-01T17:30:00.000Z');
+  assert.equal(await prisma.allSecureLog.count({where:{artistAccountId:a.id,operation:'PREMIUM_SANDBOX_FIRST_RENEWAL',stage:'RESERVED'}}),1);
+  assert.equal((await billing.sandboxFirstRenewalReadiness()).due,0);
+  for(const time of ['2026-12-01T12:38:00Z','2026-12-01T17:38:00Z','2026-12-02T12:38:00Z']){
+    clockDate=time;assert.equal((await billing.runDue()).processed,0);
+  }
+  assert.equal(calls.length,1);assert.equal((await dashboardPayments(a.id)).meta.total,2);
+  clockDate='2027-01-01T17:31:00Z';
+  const monthly=await billing.runDue();assert.equal(monthly.firstRenewalsProcessed,0);assert.equal(monthly.processed,1);
+  assert.equal(calls.length,2);assert.equal((await sub(a)).currentPeriodEnd.toISOString(),'2027-02-01T17:30:00.000Z');
+});
+
+test('cancelled subscription and removed card cannot receive an accelerated renewal',async()=>{
+  const a=await firstRenewalFixture();clockDate='2026-12-01T12:08:00Z';await billing.setRenewal(a.id,false);
+  assert.equal((await billing.sandboxFirstRenewalReadiness()).due,0);assert.equal((await billing.runDue()).processed,0);
+  await billing.setRenewal(a.id,true);assert.equal((await billing.sandboxFirstRenewalReadiness()).due,1);
+  await removeCard(a);assert.equal((await billing.runDue()).processed,0);assert.equal(calls.length,0);
+});
+
+test('an uncertain accelerated attempt is reconciled without sending another debit',async()=>{
+  await firstRenewalFixture();clockDate='2026-12-01T12:08:00Z';networkFailure=true;
+  assert.equal((await billing.runDue()).firstRenewalsProcessed,1);assert.equal(calls.length,1);
+  const id=calls[0].merchantTransactionId;transactions.delete(id);
+  clockDate='2026-12-01T12:38:00Z';assert.equal((await billing.runDue()).firstRenewalsProcessed,0);assert.equal(calls.length,1);
+  assert.equal((await billing.sandboxFirstRenewalReadiness()).due,0);
+});
+
+test('a failed accelerated attempt is not repeated on the next scheduler ticks',async()=>{
+  await firstRenewalFixture();clockDate='2026-12-01T12:08:00Z';failureCode=2006;
+  assert.equal((await billing.runDue()).firstRenewalsProcessed,1);assert.equal(calls.length,1);
+  clockDate='2026-12-01T12:38:00Z';assert.equal((await billing.runDue()).processed,0);
+  clockDate='2026-12-02T17:38:00Z';assert.equal((await billing.runDue()).processed,0);assert.equal(calls.length,1);
+});
+
+test('a manual recurring test consumes the accelerated slot and a new INITIAL gets its own slot',async()=>{
+  const a=await firstRenewalFixture();await request(a,reviewPath,reviewBody());
+  clockDate='2026-12-01T12:08:00Z';assert.equal((await billing.sandboxFirstRenewalReadiness()).due,0);
+  assert.equal((await billing.runDue()).processed,0);assert.equal(calls.length,1);
+  clockDate='2027-02-02T11:38:00Z';const i=await intent(a);assert.equal((await pay(a,i.id)).status,200);assert.equal((await hook(i.id)).status,200);
+  calls=[];clockDate='2027-02-02T12:08:00Z';assert.equal((await billing.sandboxFirstRenewalReadiness()).due,1);
+  assert.equal((await billing.runDue()).firstRenewalsProcessed,1);assert.equal(calls.length,1);
+  assert.equal((await billing.runDue()).processed,0);assert.equal(calls.length,1);
+});
+
+test('a manual first renewal racing the scheduler shares one debit and invoice',async()=>{
+  const a=await firstRenewalFixture();clockDate='2026-12-01T12:08:00Z';
+  const results=await Promise.all([billing.runDue(),request(a,reviewPath,reviewBody())]);
+  assert.equal(results[1].status,201);assert.equal(calls.length,1);
+  assert.equal((await dashboardPayments(a.id)).meta.total,2);
+  assert.equal((await billing.runDue()).firstRenewalsProcessed,0);assert.equal(calls.length,1);
 });

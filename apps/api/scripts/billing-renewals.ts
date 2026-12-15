@@ -27,6 +27,7 @@ async function main() {
         date: localDate(new Date()),
         due: await prisma.artistSubscription.count({ where: { provider: "allsecure", cancelAtPeriodEnd: false, suspendedAt: null, nextBillingDate: { lte: dateLabel(localDate(new Date())) } } }),
         unresolved: await prisma.subscriptionPaymentAttempt.count({ where: { status: { in: ["SUBMITTED", "PENDING", "UNKNOWN"] } } }),
+        sandboxFirstRenewal: await app.get(PremiumBillingService).sandboxFirstRenewalReadiness(),
       };
       console.info("ARTBOARD_BILLING_REPORT " + JSON.stringify(readiness));
     } else console.info("ARTBOARD_BILLING_REPORT " + JSON.stringify({ mode: "run", ...await app.get(PremiumBillingService).runDue() }));

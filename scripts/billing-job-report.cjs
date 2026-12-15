@@ -10,11 +10,16 @@ function readBillingReport(stdout, checkOnly) {
     if (!value || typeof value !== 'object' || Array.isArray(value)) continue;
     if (checkOnly && value.mode === 'check' && count(value.due) && count(value.unresolved) &&
       value.zone === 'Europe/Podgorica' && value.time === '18:30' && typeof value.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value.date)) {
-      return { mode: 'check', date: value.date, zone: value.zone, time: value.time, due: value.due, unresolved: value.unresolved };
+      const first = value.sandboxFirstRenewal;
+      if (first !== undefined && (!first || typeof first.enabled !== 'boolean' || first.delayMinutes !== 30 || !count(first.due))) continue;
+      return { mode: 'check', date: value.date, zone: value.zone, time: value.time, due: value.due, unresolved: value.unresolved,
+        ...(first === undefined ? {} : { sandboxFirstRenewal: { enabled: first.enabled, delayMinutes: 30, due: first.due } }) };
     }
     if (!checkOnly && value.mode === 'run' && count(value.processed)) {
       if (value.skipped === 'BEFORE_1830' && value.processed === 0) return { mode: 'run', processed: 0, skipped: 'BEFORE_1830' };
-      if (value.skipped === undefined && count(value.reconciled)) return { mode: 'run', processed: value.processed, reconciled: value.reconciled };
+      if (value.firstRenewalsProcessed !== undefined && (!count(value.firstRenewalsProcessed) || value.firstRenewalsProcessed > value.processed)) continue;
+      if (value.skipped === undefined && count(value.reconciled)) return { mode: 'run', processed: value.processed, reconciled: value.reconciled,
+        ...(value.firstRenewalsProcessed === undefined ? {} : { firstRenewalsProcessed: value.firstRenewalsProcessed }) };
     }
   }
   return null;
@@ -32,11 +37,13 @@ function formatBillingSummary(summary) {
       `Dospjele pretplate: ${r.due}`, `Nerazriješene transakcije: ${r.unresolved}`,
       r.due === 0 ? 'Trenutno nema dospjelih pretplata.' : 'Postoje pretplate čije je dospijeće danas ili ranije.',
       'Provjera nije poslala novu naplatu.');
+    if (r.sandboxFirstRenewal?.enabled) lines.push(`Prve sandbox obnove spremne nakon 30 minuta: ${r.sandboxFirstRenewal.due}`);
   } else if (summary.result.skipped) {
     lines.push('Obrada je preskočena: billing termin je od 18:30 po vremenu Europe/Podgorica.', 'Obrađeni pokušaji naplate: 0');
   } else {
     lines.push(`Obrađeni pokušaji naplate: ${summary.result.processed}`, `Provjereni prethodni pokušaji: ${summary.result.reconciled}`,
       summary.result.processed === 0 ? 'Nijedna nova naplata nije pokrenuta.' : 'Konačan uspjeh naplate provjeri u istoriji plaćanja i AllSecure evidenciji.');
+    if (summary.result.firstRenewalsProcessed !== undefined) lines.push(`Od toga prve ubrzane sandbox obnove: ${summary.result.firstRenewalsProcessed}`);
   }
   lines.push(`Exit code: ${summary.exitCode ?? 'nije dostupan'}`, 'Sačuvani rezultat: .data/billing-test-job/last-run.json');
   return lines.join('\n');
