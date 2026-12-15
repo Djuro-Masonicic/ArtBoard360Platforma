@@ -1,17 +1,24 @@
 .track {
-  display: block;
+  --usage-gap: 4px;
+  display: flex;
+  gap: var(--usage-gap);
   width: 100%;
   height: 8px;
   min-height: 8px;
   overflow: hidden;
   border-radius: 999px;
-  background: var(--dash-line, #e3e6ee);
 }
 .track > span {
   display: block;
+  flex: 1 1 0;
+  min-width: 0;
   height: 100%;
   border-radius: inherit;
-  background: var(--ab-brand-cta-gradient);
-  transition: width 220ms ease;
+  background: var(--dash-line, #e3e6ee);
 }
-@media (prefers-reduced-motion: reduce) { .track > span { transition: none; } }
+.track > span[data-filled="true"] {
+  /* Each segment samples the same full-width gradient instead of restarting it.
+     Percentage positioning accounts for both segment widths and the gaps. */
+  background: var(--ab-brand-cta-gradient);
+  background-size: calc(100% * var(--usage-fill-count) + var(--usage-gap) * (var(--usage-fill-count) - 1)) 100%;
+}

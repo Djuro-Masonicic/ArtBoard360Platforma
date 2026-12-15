@@ -377,6 +377,7 @@ model ArtistSubscription {
   graceUntil DateTime? @db.Timestamptz(3)
   suspendedAt DateTime? @db.Timestamptz(3)
   invoices SubscriptionInvoice[]
+  cardRemovals SubscriptionCardRemoval[]
 
 }
 
@@ -1023,8 +1024,28 @@ model SubscriptionPaymentAttempt {
   settledAt DateTime? @db.Timestamptz(3)
   errorCode Int?
   nextStatusCheckAt DateTime? @db.Timestamptz(3)
+  cardStorageConsentAt DateTime? @db.Timestamptz(3)
+  cardStorageConsentVersion String?
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
   invoice SubscriptionInvoice @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
   @@index([status, createdAt])
+}
+
+// A removal is not a payment. Preserve its own idempotency and verified outcome.
+model SubscriptionCardRemoval {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  subscriptionId String @db.Uuid
+  operationKey String @unique @db.Uuid
+  referenceUuid String
+  status String @default("SUBMITTED")
+  gatewayTransactionId String? @unique
+  errorCode Int?
+  submittedAt DateTime @default(now()) @db.Timestamptz(3)
+  settledAt DateTime? @db.Timestamptz(3)
+  nextStatusCheckAt DateTime? @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  subscription ArtistSubscription @relation(fields: [subscriptionId], references: [id], onDelete: Restrict)
+  @@index([subscriptionId, submittedAt])
+  @@index([status, submittedAt])
 }

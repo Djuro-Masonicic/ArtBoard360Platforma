@@ -20,15 +20,19 @@ export class AllSecureGatewayService {
     return this.audit.run(() => this.sendDebit(payload));
   }
 
-  private async sendDebit(payload: Record<string, unknown>): Promise<AllSecureResponse> {
-    const request = this.buildDebitRequest(payload);
+  async deregister(payload: { merchantTransactionId: string; referenceUuid: string }): Promise<AllSecureResponse> {
+    return this.audit.run(() => this.sendDebit(payload, "DEREGISTER"));
+  }
+
+  private async sendDebit(payload: Record<string, unknown>, operation: "DEBIT" | "DEREGISTER" = "DEBIT"): Promise<AllSecureResponse> {
+    const request = this.buildDebitRequest(payload, operation);
     this.audit.setToken(payload.transactionToken);
     this.audit.rememberCredentials(request.headers);
-    const endpoint = new URL("/api/v3/transaction/[REDACTED]/debit", env.allsecureApiOrigin).toString();
+    const endpoint = new URL("/api/v3/transaction/[REDACTED]/" + operation.toLowerCase(), env.allsecureApiOrigin).toString();
     const callbackUrl = this.audit.safeUrl(payload.callbackUrl);
     // Durable audit BEFORE the network call. A logging failure must never cause
     // an unrecorded debit; the existing checkout reservation prevents resubmit.
-    await this.audit.record({ direction: "OUTBOUND", operation: "DEBIT", stage: "REQUEST", method: "POST",
+    await this.audit.record({ direction: "OUTBOUND", operation, stage: "REQUEST", method: "POST",
       endpoint, callbackUrl, requestData: this.audit.payload(payload), metadata: {
         auditVersion: 2, requestHeaders: this.audit.headers(request.headers),
         contentType: request.headers["Content-Type"], requestDate: request.headers.Date,
@@ -46,7 +50,7 @@ export class AllSecureGatewayService {
         redirect: "error",
       });
       httpStatus = response.status;
-      const result = await this.readResponse(response, "DEBIT", "POST", endpoint, started, callbackUrl);
+      const result = await this.readResponse(response, operation, "POST", endpoint, started, callbackUrl);
 
       if (!response.ok) {
         throw new Error("Unexpected gateway HTTP response");
@@ -56,7 +60,7 @@ export class AllSecureGatewayService {
     } catch (error) {
       const cause = error instanceof Error ? (error as Error & { cause?: { code?: unknown } }).cause : undefined;
       const networkCode = typeof cause?.code === "string" && /^[A-Z_0-9]{1,60}$/.test(cause.code) ? cause.code : null;
-      await this.audit.record({ direction: "OUTBOUND", operation: "DEBIT", stage: "ERROR", endpoint,
+      await this.audit.record({ direction: "OUTBOUND", operation, stage: "ERROR", endpoint,
         callbackUrl, httpStatus, durationMs: Date.now() - started,
         errorCode: networkCode ?? (error instanceof Error && ["TimeoutError", "AbortError"].includes(error.name)
           ? "GATEWAY_TIMEOUT" : httpStatus ? "INVALID_GATEWAY_RESPONSE" : "GATEWAY_NETWORK_ERROR") });
@@ -119,10 +123,10 @@ export class AllSecureGatewayService {
     return data;
   }
 
-  private buildDebitRequest(payload: Record<string, unknown>) {
+  private buildDebitRequest(payload: Record<string, unknown>, operation: "DEBIT" | "DEREGISTER" = "DEBIT") {
     const config = this.getConfig();
 
-    const requestUri = `/api/v3/transaction/${encodeURIComponent(config.apiKey)}/debit`;
+    const requestUri = `/api/v3/transaction/${encodeURIComponent(config.apiKey)}/${operation.toLowerCase()}`;
 
     const body = JSON.stringify(payload);
     const contentType = "application/json; charset=utf-8";

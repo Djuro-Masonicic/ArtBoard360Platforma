@@ -1,4 +1,6 @@
+import { randomInt } from "node:crypto";
 import { ArtistsPage as ArtistsPageContent } from "@/components/artists-page";
+import { toCommunityArtists } from "@/lib/community-artists";
 import { getArtists } from "@/services/artists";
 
 export default async function ArtistsPage() {
@@ -7,5 +9,13 @@ export default async function ArtistsPage() {
     pageSize: 100,
   });
 
-  return <ArtistsPageContent artists={response.items} totalArtists={response.meta.total} />;
+  // Choose on the server so the first paint and hydration show the same random
+  // trio. Filtering/searching does not reshuffle the portraits mid-interaction.
+  const portraits = toCommunityArtists(response.items).filter(artist => artist.avatarUrl);
+  for (let index = portraits.length - 1; index > 0; index--) {
+    const other = randomInt(index + 1);
+    [portraits[index], portraits[other]] = [portraits[other]!, portraits[index]!];
+  }
+  const communityAvatars = portraits.slice(0, 3).map(({ id, name, slug, avatarUrl }) => ({ id, name, slug, avatarUrl }));
+  return <ArtistsPageContent artists={response.items} totalArtists={response.meta.total} communityAvatars={communityAvatars} />;
 }

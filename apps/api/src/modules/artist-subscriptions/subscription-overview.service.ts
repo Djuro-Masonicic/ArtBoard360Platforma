@@ -6,6 +6,7 @@ import { isManagedRecurring, canManageLocalSubscription, hasPremiumAccess, subsc
 import { qrEntitlement } from "../qr-cards/qr-card.access";
 import { promotionUsage } from "../promotions/promotion.access";
 import { canReviewSandboxRenewal } from "../payments/premium-sandbox-review";
+import { premiumCardSummary } from "../payments/premium-card-registration";
 @Injectable()
 export class SubscriptionOverviewService {
   constructor(private readonly prisma: PrismaService, private readonly commerce: PortfolioCommerceService) {}
@@ -16,6 +17,7 @@ export class SubscriptionOverviewService {
     if (!account?.isActive) throw new NotFoundException("Nalog nije pronađen.");
     const s = account.subscription, state = subscriptionState(s, now), premium = hasPremiumAccess(s, now), quota = await this.commerce.entitlement(owner, tx, now);
     const bank = isManagedRecurring(s);
+    const card = await premiumCardSummary(tx, s);
     const invoices = s ? await tx.subscriptionInvoice.findMany({ where: { subscriptionId: s.id }, orderBy: { createdAt: "desc" }, take: 20,
       select: { id: true, periodStart: true, periodEnd: true, amountCents: true, currency: true, status: true, automaticAttempts: true, nextAttemptDate: true, paidAt: true,
         attempts: { orderBy: { createdAt: "desc" }, take: 1, select: { id: true, status: true, settledAt: true, submittedAt: true } } } }) : [];
@@ -34,7 +36,7 @@ export class SubscriptionOverviewService {
         accessUntil: premium ? (s?.graceUntil && s.graceUntil > now ? s.graceUntil : s?.currentPeriodEnd) : null, lastPremiumStart: state === "EXPIRED" && s?.plan === "PLATINUM" ? s.currentPeriodStart : null,
         lastPremiumEnd: state === "EXPIRED" ? s?.currentPeriodEnd ?? null : null,
         monthlyAmountCents: s?.monthlyAmountCents ?? null, pendingAmountCents: s?.pendingAmountCents ?? null, pendingAmountEffectiveAt: s?.pendingAmountCents ? s.nextBillingDate : null,
-        paymentMethod: null, lastFailedAt: failed?.settledAt ?? null, failedAmountCents: failed ? unpaid?.amountCents ?? null : null,
+        paymentMethod: card.paymentMethod, cardRemoval: card.cardRemoval, lastFailedAt: failed?.settledAt ?? null, failedAmountCents: failed ? unpaid?.amountCents ?? null : null,
         nextRetryAt: unpaid?.nextAttemptDate ?? null, attempts: unpaid?.automaticAttempts ?? 0, maxAttempts: 3,
         suspendedAt: s?.suspendedAt ?? null, graceUntil: s?.graceUntil ?? null, nextBillingDate: s?.nextBillingDate ?? null,
         unresolvedAttemptId: unpaid?.attempts.find(a => ["SUBMITTED", "PENDING", "UNKNOWN"].includes(a.status))?.id ?? null,
@@ -42,10 +44,11 @@ export class SubscriptionOverviewService {
       usage: { portfolio: { known: true, limit: quota.limit, used: quota.used, reserved: quota.reserved, remaining: quota.remaining, periodEnd: quota.periodEnd },
         instagram, qr: { known: true, available: qr.available } },
       capabilities: { canCancel: bank ? !s?.cancelAtPeriodEnd : premium && state !== "CANCELED_PENDING_EXPIRY" && local,
-        canReactivate: premium && state === "CANCELED_PENDING_EXPIRY" && (local || bank && s?.status === "ACTIVE"),
-        canChangeAmount: bank && premium && s?.status === "ACTIVE", canUpdatePaymentMethod: bank && state === "SUSPENDED", providerConnected: bank, generatorConnected: Boolean(generatorReady), canTestRecurring: canReviewSandboxRenewal(account.email) },
+        canReactivate: !card.blocked && premium && state === "CANCELED_PENDING_EXPIRY" && (local || bank && s?.status === "ACTIVE"),
+        canChangeAmount: !card.blocked && bank && premium && s?.status === "ACTIVE", canUpdatePaymentMethod: bank && state === "SUSPENDED", canDeleteCard: card.canDeleteCard,
+        providerConnected: bank, generatorConnected: Boolean(generatorReady), canTestRecurring: canReviewSandboxRenewal(account.email) },
       prices: { premiumMinimumCents: premiumMonthlyAmounts[0], extraExportCents: portfolioPrices.extraExportCents, instagramPackCents: 490, currency: "EUR" },
-      limitations: bank ? ["Kartica je registrovana kod AllSecure; broj kartice i CVV se ne cuvaju u ArtBoardu.", ...(!generatorReady ? ["Instagram potrosnja trenutno nije dostupna."] : [])]
+      limitations: bank ? ["Kartične podatke obrađuje AllSecure; puni broj kartice i CVV se ne čuvaju u ArtBoardu.", ...(!generatorReady ? ["Instagram potrosnja trenutno nije dostupna."] : [])]
         : ["Promjena iznosa i kartice dostupna je za AllSecure pretplate.", ...(!generatorReady ? ["Instagram potrosnja trenutno nije dostupna."] : [])],
     };
     }, { isolationLevel: "RepeatableRead", maxWait: 10_000, timeout: 15_000 });

@@ -1,6 +1,7 @@
 // Existing subscription panel + real Next session proxies, synthetic API only.
 const fs=require('node:fs'),path=require('node:path'),http=require('node:http'),assert=require('node:assert/strict');
 const {spawn}=require('node:child_process');const {chromium,expect:baseExpect}=require('@playwright/test');const expect=baseExpect.configure({timeout:20000});
+const {randomUUID}=require('node:crypto');
 const root=path.resolve(__dirname,'../../..'),out=path.join(root,'.tmp/premium-subscription-browser'),dir=path.join(out,'harness'),base='http://localhost:3136';
 const checks=[],errors=[];let api,next,browser,page,amountChanges=0,cancellations=0,reactivations=0;
 const initial={state:'ACTIVE',effectivePlan:'PREMIUM',revision:null,account:{createdAt:'2026-12-01T10:00:00Z',email:'test@example.invalid'},
@@ -20,8 +21,10 @@ const write=(file,value)=>{const p=path.join(dir,file);fs.mkdirSync(path.dirname
   }
   let raw='';for await(const chunk of req)raw+=chunk;const data=JSON.parse(raw);
   if(req.url==='/artist-subscriptions/billing/sandbox-renewal'){
-    assert.equal(data.consent,true);assert.equal(data.amountCents,890);assert.match(data.operationKey,/^[a-f0-9-]{36}$/i);assert.deepEqual(Object.keys(data).sort(),['amountCents','consent','operationKey']);
-    reviewCharges++;review={...review,canRun:false,attempt:{id:'77777777-7777-4777-8777-777777777779',status:reviewTimeout?'PENDING':'PAID'}};
+    assert.equal(data.consent,true);assert.equal(data.amountCents,890);assert.match(data.operationKey,/^[a-f0-9-]{36}$/i);
+    assert.deepEqual(Object.keys(data).sort(),review.attempt?['afterAttemptId','amountCents','consent','operationKey']:['amountCents','consent','operationKey']);
+    if(review.attempt)assert.equal(data.afterAttemptId,review.attempt.id);
+    reviewCharges++;review={...review,canRun:!reviewTimeout,attempt:{id:randomUUID(),status:reviewTimeout?'PENDING':'PAID'}};
     res.statusCode=reviewTimeout?503:201;res.end(JSON.stringify(reviewTimeout?{message:'Ishod nije potvrđen. Provjeri status.'}:review.attempt));return;
   }
   if(req.url==='/artist-subscriptions/billing/amount'){assert.deepEqual(data,{amountCents:1600});amountChanges++;current.billing.pendingAmountCents=1600;current.billing.pendingAmountEffectiveAt=current.billing.periodEnd;res.end(JSON.stringify({pendingAmountCents:1600,effectiveDate:current.billing.periodEnd}));return;}
@@ -54,10 +57,16 @@ const write=(file,value)=>{const p=path.join(dir,file);fs.mkdirSync(path.dirname
  const csrf=await page.evaluate(async()=>{const r=await fetch('/api/artist/subscription/billing/sandbox-renewal',{method:'POST',headers:{'Content-Type':'text/plain'},body:'{}'});return r.status});assert.equal(csrf,415);assert.equal(reviewCharges,0);checks.push('Review BFF rejects unsupported request content before forwarding');
  await consent.check();await page.getByRole('button',{name:/Pokreni testnu obnovu/}).evaluate(button=>{button.click();button.click()});
  await expect.poll(()=>reviewCharges).toBe(1);await expect(page.getByRole('status')).toContainText('Testna recurring naplata je uspješna.');
- await expect(page.getByRole('link',{name:'Otvori detalje transakcije'})).toHaveAttribute('href',/narudzbina=77777777-7777-4777-8777-777777777779/);
- await page.reload();await expect(page.getByRole('link',{name:'Otvori detalje transakcije'})).toBeVisible();await expect(page.getByRole('button',{name:/Pokreni testnu obnovu/})).toHaveCount(0);assert.equal(reviewCharges,1);checks.push('Confirmed review debit is sent once and reload offers the same transaction');
+ await expect(page.getByRole('link',{name:'Otvori detalje transakcije'})).toHaveAttribute('href',new RegExp('narudzbina='+review.attempt.id));
+ const firstReviewId=review.attempt.id;
+ await page.reload();await expect(page.getByRole('link',{name:'Otvori detalje transakcije'})).toBeVisible();await expect(page.getByRole('button',{name:/Pokreni testnu obnovu/})).toBeDisabled();
+ await expect(page.getByRole('checkbox',{name:/Potvr.ujem testnu recurring naplatu/})).not.toBeChecked();assert.equal(reviewCharges,1);checks.push('Confirmed review debit is sent once; reload preserves it and requires fresh consent');
+ await page.getByRole('checkbox',{name:/Potvr.ujem testnu recurring naplatu/}).check();await page.getByRole('button',{name:/Pokreni testnu obnovu/}).evaluate(b=>{b.click();b.click()});
+ await expect.poll(()=>reviewCharges).toBe(2);assert.notEqual(review.attempt.id,firstReviewId);
+ await expect(page.getByRole('status')).toContainText('Testna recurring naplata je uspješna.');
+ await expect(page.getByRole('checkbox',{name:/Potvr.ujem testnu recurring naplatu/})).not.toBeChecked();checks.push('A separately confirmed next renewal uses the previous attempt and submits only once');
  for(const width of [1440,390,320]){await page.setViewportSize({width,height:1000});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await page.locator('section[aria-labelledby="sandbox-renewal-title"]').screenshot({path:path.join(out,'review-'+width+'.png')});}checks.push('Review confirmation/status fits desktop and mobile');
  review={enabled:true,canRun:true,amountCents:890,attempt:null};reviewTimeout=true;await page.reload();await page.getByRole('checkbox',{name:/Potvr.ujem testnu recurring naplatu/}).check();await page.getByRole('button',{name:/Pokreni testnu obnovu/}).click();
- await expect(page.getByRole('status')).toContainText('Čekamo potvrdu');await expect(page.getByRole('button',{name:/Pokreni testnu obnovu/})).toHaveCount(0);assert.equal(reviewCharges,2);checks.push('Transport uncertainty retains the pending transaction instead of enabling another debit');
+ await expect(page.getByRole('status')).toContainText('Čekamo potvrdu');await expect(page.getByRole('button',{name:/Pokreni testnu obnovu/})).toHaveCount(0);assert.equal(reviewCharges,3);checks.push('Transport uncertainty retains the pending transaction instead of enabling another debit');
  assert.deepEqual(errors,[]);fs.writeFileSync(path.join(out,'results.json'),JSON.stringify({checks,errors},null,2));console.info(JSON.stringify({checks,errors},null,2));
 })().catch(async e=>{console.error(e);if(page)await page.screenshot({path:path.join(out,'failure.png'),fullPage:true}).catch(()=>{});process.exitCode=1;}).finally(async()=>{await browser?.close();next?.kill();if(api)await new Promise(r=>api.close(r));});

@@ -86,7 +86,7 @@ export class ResendMailService {
     const url = new URL("/pretplata", env.siteBaseUrl).toString();
     const price = (data.amountCents / 100).toFixed(2) + " EUR";
     const message = data.paid ? `Premium uplata ${price} je potvrdjena.` : data.suspended ? "Premium je suspendovan. Mozes ga obnoviti novom uplatom." : `Premium uplata nije uspjela. Pokusaj ${data.attempts} od 3.${data.nextRetryDate ? ` Sljedeci pokusaj: ${data.nextRetryDate} u 18:30.` : " Potrebna je rucna provjera ili nova kartica."}`;
-    return this.sendWithLogging({ mailType: "Premium billing notice", recipients: [data.email], subject: data.paid ? "ArtBoard - Premium uplata potvrdjena" : "ArtBoard - Premium naplata", sensitive: true,
+    return this.sendWithLogging({ mailType: "Premium billing notice", recipients: [data.email], subject: data.paid ? "ArtBoard - Premium uplata potvrdjena" : "ArtBoard - Premium naplata", sensitive: true, paymentNotice: true,
       text: `${message}\nReferenca: ${data.invoiceId}\nPremium članstvo · digitalna aktivacija nakon potvrde uplate\n${receipt.text}\nPretplata: ${url}`, html: paymentMailFrame("ArtBoard — Premium članstvo", message, receipt.html, `<p>Referenca računa: ${escapeHtml(data.invoiceId)}</p>`, data.paid, { label: "Upravljaj pretplatom", href: url }), idempotencyKey: data.idempotencyKey });
   }
 
@@ -96,7 +96,7 @@ export class ResendMailService {
     const notice = data.receipt.sandbox ? "Testni pokušaj plaćanja nije uspio. Kupovina nije potvrđena." : "Plaćanje nije uspjelo. Kupovina nije potvrđena.";
     const help = data.receipt.product === "GENERATOR_PACK" ? "Dodatni krediti nijesu dodati na nalog." : "PDF nije otključan za preuzimanje.";
     const retry = "Vrati se na otvorenu stranicu plaćanja i izaberi ponovni pokušaj. Ako ti je potrebna pomoć, pošalji podršci broj narudžbine.";
-    const result = await this.sendWithLogging({ mailType: "payment failure notice", recipients: [data.email], sensitive: true,
+    const result = await this.sendWithLogging({ mailType: "payment failure notice", recipients: [data.email], sensitive: true, paymentNotice: true,
       subject: `${data.receipt.sandbox ? "[TEST] " : ""}ArtBoard — plaćanje nije uspjelo`,
       text: `${notice}\n\n${receipt.text}\n\n${help}\n${retry}\n\nOva poruka je obavještenje o statusu transakcije, nije fiskalni račun.\nPodrška: info@artstudio360.me`,
       html: paymentMailFrame("ArtBoard — plaćanje nije uspjelo", notice, receipt.html, `<p>${escapeHtml(help)}</p><p>${escapeHtml(retry)}</p>`, false),
@@ -140,7 +140,7 @@ export class ResendMailService {
     const text = `${notice}\n\n${summary}\n\nNa tvoj nalog dodato je 10 kupljenih kredita, bez roka isteka. Prvo se koristi uključena kvota, zatim kupljeni krediti.\nPregled kupovine (potrebna je prijava na tvoj nalog):\n${data.orderUrl}\n\nOva poruka je potvrda kupovine, nije fiskalni račun.\nPodrška: info@artstudio360.me`;
     const details = (data.receipt ? "" : `<p><strong>Generator — 10 objava</strong> · ${escapeHtml(amount)}</p><p>Narudžbina: ${escapeHtml(data.purchaseId)}<br>Potvrđeno: ${escapeHtml(date)}</p>`) + receipt.html;
     const html = paymentMailFrame("ArtBoard — potvrda dopune", notice, details, `<p>Na tvoj nalog dodato je 10 kupljenih kredita, bez roka isteka. Prvo se koristi uključena kvota, zatim kupljeni krediti.</p><p>Za pregled kupovine potrebna je prijava na tvoj nalog.</p>`, true, { label: "Pregled kupovine", href: data.orderUrl });
-    const response = await this.sendWithLogging({ mailType: "generator purchase confirmation", recipients: [data.email],
+    const response = await this.sendWithLogging({ mailType: "generator purchase confirmation", recipients: [data.email], paymentNotice: true,
       subject: `${data.testPayment ? "[TEST] " : ""}ArtBoard — potvrda dopune Generatora`, text, html,
       idempotencyKey: `generator-purchase-confirmation/${data.purchaseId}`, sensitive: true });
     if (!response.data?.id) throw new InternalServerErrorException("Mail was not accepted.");
@@ -161,7 +161,7 @@ export class ResendMailService {
     const text = `${test}\n\n${summary}\n\nOtvori narudžbinu i preuzimanje PDF-a:\n${data.orderUrl}\n\nLink važi do ${date(data.expiresAt)} i omogućava najviše pet preuzimanja. Ne dijeli ga sa drugima. Nalog nije potreban.\n\nOva poruka je potvrda kupovine, nije fiskalni račun.\nPodrška: info@artstudio360.me`;
     const details = (data.receipt ? "" : `<p><strong>${escapeHtml(product)}</strong> · ${escapeHtml(amount)}</p><p style="font-size:13px;line-height:1.6">Narudžbina: ${escapeHtml(data.purchaseId)}<br>Potvrđeno: ${escapeHtml(date(data.paidAt))}</p>`) + receipt.html;
     const html = paymentMailFrame("ArtBoard — potvrda kupovine", test, details, `<p style="font-size:13px;line-height:1.6">Nalog nije potreban. Link važi do ${escapeHtml(date(data.expiresAt))} i omogućava najviše pet preuzimanja. Ne dijeli ga sa drugima.</p>`, true, { label: "Otvori narudžbinu", href: data.orderUrl }, data.product === "CV" ? "CV." : "PORTFOLIO.");
-    const response = await this.sendWithLogging({ mailType: "portfolio purchase confirmation", recipients: [data.email],
+    const response = await this.sendWithLogging({ mailType: "portfolio purchase confirmation", recipients: [data.email], paymentNotice: true,
       subject: `${data.testPayment ? "[TEST] " : ""}ArtBoard — potvrda kupovine`, text, html,
       idempotencyKey: `portfolio-purchase-confirmation/${data.purchaseId}`, sensitive: true });
     if (!response.data?.id) throw new InternalServerErrorException("Mail was not accepted.");
@@ -428,6 +428,7 @@ export class ResendMailService {
     replyTo?: string;
     idempotencyKey?: string;
     sensitive?: boolean;
+    paymentNotice?: boolean;
   }) {
     this.assertConfigured();
 
@@ -435,11 +436,14 @@ export class ResendMailService {
     const originalRecipients = Array.from(
       new Set([...input.recipients, ...(input.cc ?? [])]),
     );
-    const isTestDelivery = Boolean(env.emailTestRecipient);
-    const recipients = env.emailTestRecipient
-      ? [env.emailTestRecipient]
-      : input.recipients;
+    // Payment copies preserve the customer's delivery in the sandbox. Other
+    // mail (including passwords/reset links) keeps its existing routing.
+    const paymentCopy = input.paymentNotice && env.appEnv !== "production" && env.allsecureSandboxEnabled &&
+      env.allsecureApiOrigin === "https://asxgw.paymentsandbox.cloud" ? env.paymentTestCopyEmail : undefined;
+    const isTestDelivery = Boolean(env.emailTestRecipient && !paymentCopy);
+    const recipients = isTestDelivery ? [env.emailTestRecipient!] : input.recipients;
     const cc = isTestDelivery ? undefined : input.cc;
+    const bcc = paymentCopy && !originalRecipients.some(email => email.trim().toLowerCase() === paymentCopy.trim().toLowerCase()) ? [paymentCopy] : undefined;
     const brandedSubject = /\bArtBoard\b/i.test(input.subject) ? input.subject : `ArtBoard — ${input.subject}`;
     const subject = isTestDelivery
       ? `[TEST za: ${originalRecipients.join(", ")}] ${brandedSubject}`
@@ -464,6 +468,7 @@ export class ResendMailService {
         from: artBoardSender(env.resendFromEmail!),
         to: recipients,
         cc,
+        ...(bcc ? { bcc } : {}),
         subject,
         text: `${testNoticeText}${brandedText}`,
         html: brandedHtml.replace('<!--ARTBOARD_TEST_NOTICE-->', testNoticeHtml),

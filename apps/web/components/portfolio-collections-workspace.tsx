@@ -16,7 +16,7 @@ export function CollectionDialog({ title, theme, onClose, children }: { title: s
 }
 
 type Dialog = { kind: "create" | "edit" | "picker" | "import" | "publish"; id?: string };
-export function PortfolioCollectionsWorkspace({ project, onProject, theme }: { project: PortfolioProject; onProject: (p: PortfolioProject) => void; theme: string }) {
+export function PortfolioCollectionsWorkspace({ project, onProject, theme, embedded = false }: { project: PortfolioProject; onProject: (p: PortfolioProject) => void; theme: string; embedded?: boolean }) {
   const [busy, setBusy] = useState(false), [error, setError] = useState("");
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const plan = buildPortfolioDocumentPlan(project);
@@ -69,8 +69,8 @@ export function PortfolioCollectionsWorkspace({ project, onProject, theme }: { p
     </section>;
   }
   return <div className={styles.workspace}>
-    <header className={styles.header}><span className={styles.eyebrow}>Korak 2 od 6</span><h1>Izaberi kolekcije i radove</h1>
-      <p>Kolekcije povlačimo sa tvog ArtBoard profila. Označi kolekcije i radove koji ulaze u portfolio.</p></header>
+    {embedded ? <h2 className={styles.embeddedHeading}>Kolekcije</h2> : <header className={styles.header}><span className={styles.eyebrow}>Korak 2 od 5</span><h1>Izaberi kolekcije i radove</h1>
+      <p>Kolekcije povlačimo sa tvog ArtBoard profila. Označi kolekcije i radove koji ulaze u portfolio.</p></header>}
     {error ? <div role="alert" className={styles.error}>{error}{error.includes("promijenjen") ? <p>Osvježi stranicu prije ponovnog pokušaja. Nesačuvane izmjene Podataka prvo sačuvaj ili kopiraj.</p> : null}</div> : null}
     {project.collectionSchemaVersion !== 2 ? <div className={styles.card}><h2>Postojeći draft ostaje sačuvan</h2>
       <p className={styles.description}>Ovaj draft koristi prethodni PDF raspored. Prelazak na Kolekcije kopira njegove sadašnje slike i čuva ručne podatke, izbor i redosljed. Ne osvježava ga sa profila.</p>

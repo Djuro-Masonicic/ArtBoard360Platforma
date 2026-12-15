@@ -1,6 +1,8 @@
 import type { Artist } from "@/types/api";
 import type { CommunityArtist } from "@/components/artboard-community-section";
 
+export type CommunityAvatar = Pick<CommunityArtist, "id" | "name" | "slug" | "avatarUrl">;
+
 function isHiddenFromCommunityShowcase(artist: Artist) {
   const normalize = (value: string) => value
     .trim()

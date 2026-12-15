@@ -9,15 +9,12 @@
 .contactChoices button { cursor: pointer; display: flex; align-items: center; gap: 16px; padding: 18px 20px; border-radius: 18px; border: 1.4px solid rgba(17,19,24,.08); background: rgba(255,255,255,.6); text-align: left; font: inherit; transition: background .3s,border-color .3s,box-shadow .3s,transform .3s; }
 .contactChoices button:hover:not(:disabled) { box-shadow: 0 8px 20px rgba(17,19,24,.05); transform: translateY(-2px); }
 .contactChoices button > svg { color: #5b6070; flex: 0 0 auto; }
-.contactChoices .selectedService { border-color: transparent; background: linear-gradient(#fff,#fff) padding-box,linear-gradient(60deg,#0d74ff,#5b56f5) border-box; }
-.contactChoices .selectedSupport { border-color: transparent; background: linear-gradient(#fff,#fff) padding-box,linear-gradient(60deg,#fe171d,#d9245e) border-box; }
+.contactChoices .selectedService, .contactChoices .selectedSupport { border-color: #282a2f; background: #fff; }
 .serviceIcon, .supportIcon { flex: 0 0 auto; width: 44px; height: 44px; border-radius: 14px; display: flex; align-items: center; justify-content: center; color: #fff; }
-.serviceIcon { background: linear-gradient(60deg,#0d74ff,#5b56f5); }
-.supportIcon { background: linear-gradient(60deg,#fe171d,#d9245e); }
+.serviceIcon, .supportIcon { background: #e3e4e8; color: #282a2f; }
 .choiceCopy { flex: 1 1 auto; min-width: 0; }
 .serviceLabel, .supportLabel { display: block; font-size: 11px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
-.serviceLabel { color: #0b5fd6; }
-.supportLabel { color: #c81e3c; }
+.serviceLabel, .supportLabel { color: #6b7080; }
 .choiceCopy strong { display: block; margin-top: 5px; font-size: 16px; font-weight: 700; color: #111318; }
 .directContact { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
 .directContact > span { font-size: 11px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: #8a8f9f; }
@@ -35,9 +32,8 @@
 .formCard input[aria-invalid="true"], .formCard textarea[aria-invalid="true"] { border-color: #c81e3c; }
 .topicButtons { display: flex; flex-wrap: wrap; gap: 8px; }
 .topicButtons button { display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 16px; border-radius: 999px; cursor: pointer; font-family: inherit; font-size: 13px; font-weight: 700; border: 1.4px solid #e3e4ea; background: transparent; color: #5b6070; transition: background .25s,color .25s,border-color .25s; }
-.topicButtons .services { border-color: transparent; background: linear-gradient(60deg,#0d74ff,#5b56f5) border-box; color: #fff; }
-.topicButtons .support { border-color: transparent; background: linear-gradient(60deg,#fe171d,#d9245e) border-box; color: #fff; }
-.topicButtons .other { border-color: transparent; background: linear-gradient(60deg,#111318,#4a4f60) border-box; color: #fff; }
+.topicButtons button:not([aria-pressed="true"]):hover { background: #eef0f4; border-color: #cdd0d9; color: #282a2f; }
+.topicButtons .services, .topicButtons .support, .topicButtons .other { border-color: #282a2f; background: #282a2f; color: #fff; }
 .submitRow { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; margin-top: 4px; }
 .submitButton { height: 38px; border-radius: 999px; cursor: pointer; font-family: inherit; font-size: 12.5px; font-weight: 800; letter-spacing: .055em; text-transform: uppercase; color: #fff; border: 0; background: #111318; display: inline-flex; align-items: center; justify-content: center; gap: 14px; transition: background .3s; padding: 0 6px 0 24px; line-height: 1; box-sizing: border-box; white-space: nowrap; align-self: flex-start; position: relative; }
 .submitButton > span { width: 28px; height: 28px; border-radius: 50%; background: #fff; color: #111318; display: inline-flex; align-items: center; justify-content: center; transition: transform .3s; }
@@ -50,10 +46,10 @@
 .frame button:disabled { cursor: wait; opacity: .65; }
 .successCard { display: flex; }
 .success { display: flex; flex: 1; flex-direction: column; align-items: flex-start; justify-content: center; gap: 22px; min-height: 0; }
-.successIcon { display: flex; align-items: center; justify-content: center; width: 60px; height: 60px; border-radius: 50%; background: linear-gradient(60deg,#0d74ff,#8a3bf2,#f2353f); color: #fff; }
+.successIcon { display: flex; align-items: center; justify-content: center; width: 60px; height: 60px; border-radius: 50%; background: #e3e4e8; color: #282a2f; }
 .success h2 { margin: 0; font-size: clamp(30px,3vw,40px); line-height: 1.08; letter-spacing: -.035em; font-weight: 800; color: #111318; outline: none; }
 .success p { margin: 0; font-size: 16px; line-height: 1.6; color: #4a4f60; }
-.newMessage { min-height: 40px; padding: 0 24px; border: 1.5px solid transparent; border-radius: 999px; background: linear-gradient(#fff,#fff) padding-box,linear-gradient(60deg,#0d74ff,#8a3bf2,#f2353f) border-box; font-family: inherit; font-size: 12.5px; font-weight: 800; letter-spacing: .055em; text-transform: uppercase; color: #111318; cursor: pointer; }
+.newMessage { min-height: 40px; padding: 0 24px; border: 1.5px solid #cdd0d9; border-radius: 999px; background: #fff; font-family: inherit; font-size: 12.5px; font-weight: 800; letter-spacing: .055em; text-transform: uppercase; color: #282a2f; cursor: pointer; }
 @keyframes contact-flow { from { background-position: 0% 50%; } to { background-position: 100% 50%; } }
 @keyframes contact-rise { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: translateY(0); } }
 @media (min-width: 640px) { .frame { margin: -40px -32px; } }
@@ -61,3 +57,7 @@
 @media (max-width: 1279px) { .frame { padding-top: 75px; } }
 @media (max-width: 360px) { .contactChoices button { gap: 12px; padding-inline: 14px; } .topicButtons button { padding-inline: 12px; } }
 @media (prefers-reduced-motion: reduce) { .intro, .formCard, .intro h1 span { animation: none; } .frame button { transition: none; } }
+.submitButton { composes: ab-cta-primary from global; }
+.newMessage { composes: ab-cta-secondary from global; }
+.serviceIcon { composes: ab-ui-icon from global; }
+.supportIcon { composes: ab-ui-icon from global; }

@@ -36,12 +36,13 @@ export function createPortfolioCvDraft(initial?: unknown): PortfolioCvDraft {
 function newRow(): CvRow { return { id: crypto.randomUUID(), values: {} }; }
 
 export function PortfolioCvWorkspace({ value, onChange, onPrevious, onNext, previousCv, includeInPdf = false, onIncludeChange,
-  isMemoryGuest = false, replaceLegacy = false, onReplaceLegacy, isBusy = false }: {
+  isMemoryGuest = false, replaceLegacy = false, onReplaceLegacy, isBusy = false, totalSteps = 5 }: {
   value: PortfolioCvDraft; onChange: (value: PortfolioCvDraft) => void;
   onPrevious: () => void; onNext: () => void; previousCv?: unknown;
   includeInPdf?: boolean; onIncludeChange?: (included: boolean) => void; isMemoryGuest?: boolean;
   replaceLegacy?: boolean; onReplaceLegacy?: (replace: boolean) => void;
   isBusy?: boolean;
+  totalSteps?: number;
 }) {
   const hasPreviousCv = previousCv != null && !readPortfolioCv(previousCv) && (typeof previousCv !== "object" || Object.keys(previousCv).length > 0);
   function section(config: RowSection) {
@@ -68,7 +69,7 @@ export function PortfolioCvWorkspace({ value, onChange, onPrevious, onNext, prev
     </section>;
   }
   return <div className={styles.workspace}>
-    <header className={styles.header}><div className={styles.headerCopy}><span className={styles.eyebrow}>{isMemoryGuest ? "Korak 3 od 5" : "Korak 4 od 6"}</span><h1 className={styles.heading}>CV</h1>
+    <header className={styles.header}><div className={styles.headerCopy}><span className={styles.eyebrow}>Korak 3 od {totalSteps}</span><h1 className={styles.heading}>CV</h1>
       <p className={styles.subtitle}>Dodaj obrazovanje, iskustvo, izložbe i nagrade. CV se raspoređuje na onoliko PDF strana koliko je potrebno.</p>
     </div></header>
     <div className={styles.body}>

@@ -59,15 +59,15 @@ function Miniature({ sample, data }: { sample: string; data: SampleData }) {
     .replace(/>Ime</g, `>${escapeHtml(first)}<`).replace(/>Prezime</g, `>${escapeHtml(last)}<`)
     .replace(/>Digitalna umjetnost</g, `>${escapeHtml(data.discipline || "Digitalna umjetnost")}<`)
     .replace(/>9 izdvojenih radova</g, `>${data.artworkCount} izdvojenih radova<`);
-  return <span aria-hidden="true" className={styles.miniature} dangerouslySetInnerHTML={{ __html: rendered }} />;
+  return <span aria-hidden="true" data-portfolio-document-preview="" className={styles.miniature} dangerouslySetInnerHTML={{ __html: rendered }} />;
 }
 export function MinimalCoverPreview({ cover, data, printStyle }: { cover: Letter; data: SampleData; printStyle?: MinimalDesign['style'] }) {
   return <div style={{ position: "relative", width: "100%", aspectRatio: "794/1123", flex: "1 1 auto" }}><Miniature sample={`${printStyle === "BLOCKS" ? "Blocks" : printStyle === "CARDS" ? "Cards" : printStyle === "EDITORIAL" ? "Editorial" : printStyle === "GRADIENT" ? "Gradient" : printStyle === "ROUNDED" ? "Rounded" : "Minimal"}-${cover}`} data={data} /></div>;
 }
 
-export function PortfolioDesignWorkspace({ value, onChange, isPremium, data, collectionsMode, settings, onPrevious, onNext, isSaving, isMemoryGuest, hasChanges, onSave }: {
+export function PortfolioDesignWorkspace({ value, onChange, isPremium, data, collectionsMode, onPrevious, onNext, isSaving, isMemoryGuest, hasChanges, onSave, totalSteps = collectionsMode ? 5 : 4 }: {
   value: PortfolioDesignPreview; onChange: (value: PortfolioDesignPreview) => void; isPremium: boolean; data: SampleData;
-  collectionsMode: boolean; settings: ReactNode; onPrevious: () => void; onNext: () => void;
+  collectionsMode: boolean; totalSteps?: number; onPrevious: () => void; onNext: () => void;
   isSaving: boolean; isMemoryGuest: boolean; hasChanges: boolean; onSave: () => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -75,7 +75,7 @@ export function PortfolioDesignWorkspace({ value, onChange, isPremium, data, col
   function choose(cover: Letter) { onChange({ ...value, cover }); }
   function advance(direction: number) { choose(letters[(letters.indexOf(value.cover) + direction + letters.length) % letters.length]!); }
   return <div className={styles.workspace}>
-    <header className={styles.header}><div className={styles.headerCopy}><span className={styles.eyebrow}>{collectionsMode ? "Korak 5 od 6" : "Korak 3 od 4"}</span>
+    <header className={styles.header}><div className={styles.headerCopy}><span className={styles.eyebrow}>Korak {totalSteps - 1} od {totalSteps}</span>
       <h1 className={styles.heading}>Izaberi dizajn PDF-a</h1><p className={styles.subtitle}>Stil određuje izgled svih strana.</p>
     </div></header>
     <div className={styles.body}>
@@ -110,7 +110,6 @@ export function PortfolioDesignWorkspace({ value, onChange, isPremium, data, col
         {looks.map(look => <option key={look.id} value={look.id}>{look.name}</option>)}</select></label>)}</div> : null}</section>
     </div>
     <p className={styles.status} role="status">{isImplementedLook(value.look) && value.mode === "single" ? `${lookName(value.look)} i naslovnice A–G povezani su sa stvarnim PDF-om. Sačuvaj draft da zadržiš izbor; Guest izbor važi samo u ovoj stranici.` : "Kombinovanje stilova po sekcijama još je prototip. Za stvarni PDF izaberi jedan stil."}</p>
-    <details className={styles.settings}><summary>Aktuelna PDF podešavanja</summary><div>{settings}</div></details>
     <nav className={styles.navigation} aria-label="Navigacija kroz korake"><button className={styles.previous} type="button" onClick={onPrevious}>← {collectionsMode ? "CV" : "Radovi"}</button><button className={styles.next} type="button" onClick={onNext}>Dalje: Izvoz →</button></nav>
     {open ? <CoverDialog value={value} title={selectedLook.name} data={data} onClose={() => setOpen(false)} onChoose={choose} onAdvance={advance} /> : null}
   </div>;

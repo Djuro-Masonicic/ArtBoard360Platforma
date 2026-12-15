@@ -16,7 +16,7 @@ import type { Artist } from "@/types/api";
 import { artboardDisciplines, ArtBoardDisciplineIcon } from "./artboard-discipline-icons";
 import { ArtBoardAnimatedStat } from "./artboard-animated-stat";
 import { ArtBoardArtistRail } from "./artboard-community-section";
-import { toCommunityArtists } from "@/lib/community-artists";
+import { toCommunityArtists, type CommunityAvatar } from "@/lib/community-artists";
 import {
   ArtistCard,
   formatDiscipline,
@@ -27,19 +27,19 @@ import styles from "./artists-page.module.css";
 interface ArtistsBrowserProps {
   artists: Artist[];
   totalArtists: number;
+  communityAvatars: CommunityAvatar[];
 }
 
 const PAGE_SIZE = 12;
 
 
-export function ArtistsBrowser({ artists, totalArtists }: ArtistsBrowserProps) {
+export function ArtistsBrowser({ artists, totalArtists, communityAvatars }: ArtistsBrowserProps) {
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedDiscipline, setSelectedDiscipline] = useState("");
   const [selectedCity, setSelectedCity] = useState("");
   const [sortValue, setSortValue] = useState("name-asc");
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const showcaseArtists = useMemo(() => toCommunityArtists(artists), [artists]);
-  const communityAvatars = showcaseArtists.filter((artist) => artist.avatarUrl).slice(0, 3);
 
   const disciplines = useMemo(() => getDisciplineOptions(artists), [artists]);
   const cities = useMemo(() => getCityOptions(artists), [artists]);
@@ -155,7 +155,7 @@ export function ArtistsBrowser({ artists, totalArtists }: ArtistsBrowserProps) {
           >
             <button
               aria-pressed={!selectedDiscipline}
-              className={`${styles.chip} ${styles.chipAll}`}
+              className={styles.chip}
               onClick={() => chooseDiscipline("")}
               type="button"
             >
@@ -320,7 +320,7 @@ function Step({
   const toneClass = `stepIcon${tone.charAt(0).toUpperCase()}${tone.slice(1)}`;
 
   return (
-    <li>
+    <li className="ab-ui-icon-trigger">
       <span className={`${styles.stepIcon} ${styles[toneClass]}`}>{icon}</span>
       <span>
         <strong>{title}</strong>

@@ -1,17 +1,14 @@
 "use client";
 
 import { type FormEvent, useEffect, useRef, useState } from "react";
+import { ArrowRight, BriefcaseBusiness, CircleHelp } from "lucide-react";
 import { contactTopics, emptyContact, validateContact, type ContactErrors, type ContactTopic, type ContactValues } from "@/lib/contact-form";
 import { sendContact } from "@/services/contact";
 import styles from "./contact-page.module.css";
 
 function ContactGlyph({ kind, size = 20 }: { kind: "briefcase" | "help" | "arrow"; size?: number }) {
-  const paths = {
-    briefcase: "M216,64H176V56a24,24,0,0,0-24-24H104A24,24,0,0,0,80,56v8H40A16,16,0,0,0,24,80V200a16,16,0,0,0,16,16H216a16,16,0,0,0,16-16V80A16,16,0,0,0,216,64ZM96,56a8,8,0,0,1,8-8h48a8,8,0,0,1,8,8v8H96ZM216,80v41.61A184,184,0,0,1,128,144a184.07,184.07,0,0,1-88-22.38V80Zm0,120H40V139.64A200.19,200.19,0,0,0,128,160a200.25,200.25,0,0,0,88-20.37V200Z",
-    help: "M140,180a12,12,0,1,1-12-12A12,12,0,0,1,140,180ZM128,72c-22.06,0-40,16.15-40,36v4a8,8,0,0,0,16,0v-4c0-11,10.77-20,24-20s24,9,24,20-10.77,20-24,20a8,8,0,0,0-8,8v8a8,8,0,0,0,16,0v-.72c18.24-3.35,32-17.9,32-35.28C168,88.15,150.06,72,128,72Zm104,56A104,104,0,1,1,128,24,104.11,104.11,0,0,1,232,128Zm-16,0a88,88,0,1,0-88,88A88.1,88.1,0,0,0,216,128Z",
-    arrow: "M221.66,133.66l-72,72a8,8,0,0,1-11.32-11.32L196.69,136H40a8,8,0,0,1,0-16H196.69L138.34,61.66a8,8,0,0,1,11.32-11.32l72,72A8,8,0,0,1,221.66,133.66Z",
-  };
-  return <svg width={size} height={size} viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d={paths[kind]} /></svg>;
+  const Icon = { briefcase: BriefcaseBusiness, help: CircleHelp, arrow: ArrowRight }[kind];
+  return <Icon size={size} strokeWidth={1.8} aria-hidden="true" />;
 }
 
 export function ContactPage() {
@@ -48,10 +45,10 @@ export function ContactPage() {
       <h1 id="contact-title">Imaš ideju ili pitanje? <span>Piši nam.</span></h1>
       <p className={styles.lead}>Bilo da tražiš kreativnog partnera za novi projekat ili ti je potrebna podrška vezana za ArtBoard platformu, javi nam se putem kontakt forme ili nam piši na e-mail.</p>
       <div className={styles.contactChoices} aria-label="Vrsta upita">
-        <button type="button" aria-pressed={topic === "services"} disabled={pending} className={topic === "services" ? styles.selectedService : ""} onClick={() => setTopic("services")}>
+        <button type="button" aria-pressed={topic === "services"} disabled={pending} className={`ab-ui-icon-trigger ${topic === "services" ? styles.selectedService : ""}`} onClick={() => setTopic("services")}>
           <span className={styles.serviceIcon}><ContactGlyph kind="briefcase" /></span><span className={styles.choiceCopy}><span className={styles.serviceLabel} data-ab-type="eyebrow">Usluge i saradnje</span><strong>Projekat na kojem želiš da radimo zajedno</strong></span><ContactGlyph kind="arrow" size={18} />
         </button>
-        <button type="button" aria-pressed={topic === "support"} disabled={pending} className={topic === "support" ? styles.selectedSupport : ""} onClick={() => setTopic("support")}>
+        <button type="button" aria-pressed={topic === "support"} disabled={pending} className={`ab-ui-icon-trigger ${topic === "support" ? styles.selectedSupport : ""}`} onClick={() => setTopic("support")}>
           <span className={styles.supportIcon}><ContactGlyph kind="help" /></span><span className={styles.choiceCopy}><span className={styles.supportLabel} data-ab-type="eyebrow">ArtBoard podrška</span><strong>Pitanje o profilu, alatima ili platformi</strong></span><ContactGlyph kind="arrow" size={18} />
         </button>
       </div>

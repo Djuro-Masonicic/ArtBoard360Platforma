@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const dotenv = require('dotenv');
+const { readBillingReport, formatBillingSummary } = require('./billing-job-report.cjs');
 
 const root = path.resolve(__dirname, '..');
 function main() {
@@ -24,11 +25,12 @@ function main() {
     env: { ...process.env, ...config, PREMIUM_RECURRING_ENABLED: 'true', BILLING_WORKER_ENABLED: 'true', BILLING_CHECK_ONLY: String(checkOnly) },
     windowsHide: true,
   });
-  const summary = { finishedAt: new Date().toISOString(), checkOnly, exitCode: result.status, processError: result.error?.code, success: result.status === 0 };
+  const summary = { finishedAt: new Date().toISOString(), checkOnly, exitCode: result.status, processError: result.error?.code, success: result.status === 0,
+    result: readBillingReport(result.stdout, checkOnly) };
   // CLI output is private; only the nonsensitive result is printed to callers.
   fs.appendFileSync(path.join(folder, summary.finishedAt.slice(0, 10) + '.log'), JSON.stringify(summary) + '\n' + (result.stdout || '') + (result.stderr || '') + '\n');
   fs.writeFileSync(path.join(folder, 'last-run.json'), JSON.stringify(summary, null, 2));
-  console.info(JSON.stringify(summary));
+  console.info(formatBillingSummary(summary));
   process.exitCode = result.status === 0 ? 0 : 1;
 }
 try { main(); } catch (error) {

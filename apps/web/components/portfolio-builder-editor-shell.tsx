@@ -28,6 +28,8 @@ import styles from "@/components/portfolio-builder-editor-shell.module.css";
 import { backendPortfolioEditorAdapter, type PortfolioEditorAdapter } from "@/lib/portfolio-editor-adapter";
 import { formatBirthDate, parseBirthDateInput } from "@/lib/portfolio-profile-fields";
 import { ApiError } from "@/services/api";
+import { artboardDisciplines, ArtBoardDisciplineIcon } from "./artboard-discipline-icons";
+import disciplineStyles from "./artboard-discipline-chip.module.css";
 
 import {
   generatePublicPortfolioPdf,
@@ -50,9 +52,10 @@ type PortfolioBuilderEditorShellProps = {
   project: PortfolioProject;
   adapter?: PortfolioEditorAdapter;
   initialStep?: string;
+  initialTheme?: StudioTheme;
 };
 
-type BuilderStep = "profile" | "collections" | "works" | "cv" | "design" | "export";
+type BuilderStep = "profile" | "works" | "cv" | "design" | "export";
 type StudioTheme = "dark" | "light";
 
 const steps: Array<{
@@ -69,7 +72,7 @@ const steps: Array<{
 function getBuilderSteps(project?: PortfolioProject) {
   if (project?.id.startsWith("guest-memory:")) return [steps[0]!, steps[1]!, { id: "cv" as const, label: "CV", helper: "Obrazovanje, iskustvo i izložbe" }, ...steps.slice(2)];
   if (!project?.collectionsAvailable && project?.collectionSchemaVersion !== 2) return steps;
-  return [steps[0]!, { id: "collections" as const, label: "Kolekcije", helper: "Izbor kolekcija i radova" }, steps[1]!,
+  return [steps[0]!, { ...steps[1]!, label: "Radovi i kolekcije", helper: "Izbor, kolekcije i redoslijed" },
     { id: "cv" as const, label: "CV", helper: "Obrazovanje, iskustvo i izložbe" }, ...steps.slice(2)];
 }
 function stepNumber(step: BuilderStep, project?: PortfolioProject) {
@@ -143,37 +146,22 @@ const studioInputClassName =
 const studioTextareaClassName =
   "w-full min-w-0 resize-y rounded-xl border border-white/[0.1] bg-white/[0.055] px-4 py-3 text-[13px] font-semibold leading-6 text-[#f3f4f7] outline-none transition placeholder:text-[#6b7184] hover:border-white/20 focus:border-[#1a7cff] focus:bg-white/[0.08] focus:ring-4 focus:ring-[#1a7cff]/10";
 
-const portfolioDisciplineOptions = [
-  "3D umjetnost",
-  "Digitalna umjetnost",
-  "Eksperimentalno",
-  "Film",
-  "Fotografija",
-  "Graficki dizajn",
-  "Grafika",
-  "Ilustracija",
-  "Instalacija",
-  "Mixed-media",
-  "Rukotvorine",
-  "Skulptura",
-  "Slikarstvo",
-  "Street art",
-  "Strip",
-  "Videografija",
-];
+const portfolioDisciplineOptions = artboardDisciplines.map(option => option.label);
+const disciplineKey = (value: string) => value.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-");
+const disciplineOption = (value: string) => artboardDisciplines.find(option => option.slug === disciplineKey(value) || disciplineKey(option.label) === disciplineKey(value));
 
 function getPortfolioDisciplineOptions(currentDiscipline: string) {
   // Existing projects store disciplines as a single text field. We keep that
   // backend shape for now, but split comma-separated values so the editor can
   // behave like a real multi-select.
   const currentValues = parseDisciplineList(currentDiscipline);
-  return Array.from(new Set([...currentValues, ...portfolioDisciplineOptions]));
+  return Array.from(new Set([...portfolioDisciplineOptions, ...currentValues]));
 }
 
 function parseDisciplineList(value: string) {
   return value
     .split(",")
-    .map((item) => item.trim())
+    .map((item) => disciplineOption(item.trim())?.label ?? item.trim())
     .filter(Boolean);
 }
 
@@ -185,7 +173,7 @@ function toggleDisciplineValue(values: string[], value: string) {
   return values.includes(value) ? values.filter((item) => item !== value) : [...values, value];
 }
 
-export function PortfolioBuilderEditorShell({ project, adapter = backendPortfolioEditorAdapter, initialStep }: PortfolioBuilderEditorShellProps) {
+export function PortfolioBuilderEditorShell({ project, adapter = backendPortfolioEditorAdapter, initialStep, initialTheme = "light" }: PortfolioBuilderEditorShellProps) {
   const router = useRouter();
   const isMemoryGuest = adapter.kind === "guest-memory";
   const isMemoryProfile = adapter.kind === "profile-memory";
@@ -202,7 +190,7 @@ export function PortfolioBuilderEditorShell({ project, adapter = backendPortfoli
   }, [currentProject.cvSections, cvEdited]);
   const [designPreview, setDesignPreview] = useState<PortfolioDesignPreview>(() => ({ ...createPortfolioDesignPreview(), look: getMinimalDesign(project).style === "BLOCKS" ? "Blocks" : getMinimalDesign(project).style === "CARDS" ? "Cards" : getMinimalDesign(project).style === "EDITORIAL" ? "Editorial" : getMinimalDesign(project).style === "GRADIENT" ? "Gradient" : getMinimalDesign(project).style === "ROUNDED" ? "Rounded" : "Minimal", cover: getMinimalDesign(project).cover }));
   const [designPreviewEdited, setDesignPreviewEdited] = useState(false);
-  const [activeStep, setActiveStep] = useState<BuilderStep>(() => getBuilderSteps(project).find(step => step.id === initialStep)?.id ?? "profile");
+  const [activeStep, setActiveStep] = useState<BuilderStep>(() => getBuilderSteps(project).find(step => step.id === (initialStep === "collections" ? "works" : initialStep))?.id ?? "profile");
   const previousStep = useRef(activeStep);
   useLayoutEffect(() => {
     if (previousStep.current === activeStep) return;
@@ -251,7 +239,7 @@ export function PortfolioBuilderEditorShell({ project, adapter = backendPortfoli
   }
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
-  const { theme: studioTheme, changeTheme: changeStudioTheme, error: themeError } = useAccountTheme("dark", !isMemoryGuest, !isMemoryGuest);
+  const { theme: studioTheme, changeTheme: changeStudioTheme, error: themeError } = useAccountTheme(initialTheme, Boolean(project.artistAccountId), false);
 
   useEffect(() => adapter.retain?.(), [adapter]);
 
@@ -665,26 +653,12 @@ export function PortfolioBuilderEditorShell({ project, adapter = backendPortfoli
 
 
   return (
-    <main className={styles.studio} data-theme={studioTheme} inert={isMemoryProfile && isSaving ? true : undefined}>
+    <main className={styles.studio} data-portfolio-editor-ui="" data-theme={studioTheme} inert={isMemoryProfile && isSaving ? true : undefined}>
       {checkoutValidation.notice}
       <UiLoadingOverlay active={isGeneratingPdf || (isMemoryProfile && isSaving)} label={isGeneratingPdf ? "Generišemo tvoj PDF" : "Čuvamo portfolio"} detail={isGeneratingPdf ? "Pripremamo izabrane stranice i slike za preuzimanje." : "Sačekaj da draft bude sačuvan."} />
       {themeError ? <p role="alert">{themeError}</p> : null}
-      <StudioTopbar
-        isMemoryProfile={isMemoryProfile}
-        isMemoryGuest={isMemoryGuest}
-        isSaving={isSaving}
-        cvIsTemporary={isMemoryGuest && (activeStep === "cv" || cvEdited)}
-        cvHasChanges={cvEdited || includeCv !== currentProject.includeCv}
-        designIsTemporary={designPreviewEdited}
-        onOpenPreview={openPreviewPage}
-        onSave={() => void saveProject()}
-        onThemeChange={changeStudioTheme}
-        project={currentProject}
-        template={selectedTemplate}
-        designLabel={selectedTemplate === "INSTITUTIONAL_MINIMAL" ? getMinimalDesignLabel({ designConfig }) : templateLabels[selectedTemplate]}
-        hasUnsavedChanges={isMemoryProfile || hasUnsavedMetadata}
-        theme={studioTheme}
-      />
+      <StudioTopbar isMemoryGuest={isMemoryGuest} onThemeChange={changeStudioTheme} project={currentProject}
+        template={selectedTemplate} designLabel={selectedTemplate === "INSTITUTIONAL_MINIMAL" ? getMinimalDesignLabel({ designConfig }) : templateLabels[selectedTemplate]} theme={studioTheme} />
 
       <div className={styles.workspaceLayout}>
         <StudioSidebar
@@ -699,13 +673,19 @@ export function PortfolioBuilderEditorShell({ project, adapter = backendPortfoli
         <section className={styles.editorColumn}>
           <MobileSteps activeStep={activeStep} setActiveStep={setActiveStep} project={currentProject} />
 
-          <div className={`${styles.editorContent} ${activeStep === "profile" || activeStep === "collections" || activeStep === "works" || activeStep === "cv" || activeStep === "design" ? styles.profileEditorContent : ""}`}>
+          <div className={`${styles.editorContent} ${activeStep !== "export" ? styles.profileEditorContent : ""}`}>
+            {!isMemoryGuest ? <div className={styles.editorToolbar} aria-label="Radnje portfolija">
+              <span className={styles.savedBadge}>{isSaving ? "Čuvanje…" : isMemoryProfile || hasUnsavedMetadata ? "Nesačuvane izmjene" : "Draft je sačuvan"}</span>
+              <div className={styles.editorToolbarActions}>
+                <button className={styles.outlineButton} disabled={isSaving} onClick={() => void saveProject()} type="button">{isSaving ? "Čuvam…" : "Sačuvaj draft"}</button>
+                <button className={styles.gradientButton} onClick={openPreviewPage} type="button" aria-label="Otvori pregled">Otvori pregled</button>
+              </div>
+            </div> : null}
             <EditorFeedbackNotice message={saveError || saveMessage} tone={saveError ? "error" : "success"} theme={studioTheme} />
             {isMemoryGuest ? <div className="rounded-2xl border border-[#35d07f]/35 bg-[#effbf4] px-4 py-3 text-[12px] font-semibold text-[#147a42] shadow-[0_16px_42px_rgba(17,19,24,0.08)]">Privremeni rad u otvorenoj stranici. Refresh briše nezavršeni rad. PDF pregled i priprema narudžbine dostupni su u Izvozu.</div> : null}
 
             {!isMemoryProfile && collectionsMode && currentProject.collectionSchemaVersion === 2 ? <PortfolioSourceChanges project={currentProject} theme={studioTheme} onProject={adoptReviewedProject}
               onPrepare={() => hasUnsavedMetadata ? saveProject() : Promise.resolve(currentProject)} /> : null}
-            {activeStep === "collections" && collectionsMode ? <PortfolioCollectionsWorkspace project={currentProject} onProject={adoptCollectionsProject} theme={studioTheme} /> : null}
             {activeStep === "profile" ? (
               <ProfileWorkspace
                 totalSteps={getBuilderSteps(currentProject).length}
@@ -747,14 +727,16 @@ export function PortfolioBuilderEditorShell({ project, adapter = backendPortfoli
 
             {activeStep === "works" ? (
               <PortfolioWorksWorkspace
+                totalSteps={getBuilderSteps(currentProject).length}
+                collectionsContent={collectionsMode ? <section id="portfolio-collection-picker" className={styles.collectionPicker} tabIndex={-1} aria-label="Kolekcije portfolija"><PortfolioCollectionsWorkspace embedded project={currentProject} onProject={adoptCollectionsProject} theme={studioTheme} /></section> : undefined}
                 collectionsMode={collectionsMode}
                 isMemoryGuest={isMemoryGuest}
                 artworks={currentProject.collectionSchemaVersion === 2 ? [...(currentProject.collections ?? []).flatMap(c => artworksWithDrafts.filter(w => w.portfolioCollectionId === c.id).sort((a,b)=>(a.collectionOrderIndex??a.orderIndex)-(b.collectionOrderIndex??b.orderIndex))), ...artworksWithDrafts.filter(w=>!w.portfolioCollectionId).sort((a,b)=>a.orderIndex-b.orderIndex)] : [...artworksWithDrafts].sort((a,b)=>a.orderIndex-b.orderIndex)}
                 isBusy={isSaving || isUploadingArtwork}
                 isUploadingArtwork={isUploadingArtwork}
                 onReorderArtwork={reorderArtwork}
-                onChooseArtworks={() => setActiveStep("collections")}
-                onPrevious={() => setActiveStep(collectionsMode ? "collections" : "profile")}
+                onChooseArtworks={() => { const picker = document.getElementById("portfolio-collection-picker"); picker?.scrollIntoView({ block: "start" }); picker?.focus({ preventScroll: true }); }}
+                onPrevious={() => setActiveStep("profile")}
                 onNext={() => setActiveStep(collectionsMode || isMemoryGuest ? "cv" : "design")}
                 nextStepLabel={collectionsMode || isMemoryGuest ? "CV" : "Dizajn"}
                 onUploadArtworks={uploadArtworks}
@@ -765,6 +747,7 @@ export function PortfolioBuilderEditorShell({ project, adapter = backendPortfoli
             ) : null}
 
             {activeStep === "cv" ? <PortfolioCvWorkspace value={cvDraft}
+              totalSteps={getBuilderSteps(currentProject).length}
               onChange={value => { cvEditVersion.current++; setCvDraft(value); setCvEdited(true); setSaveMessage(null); }}
               previousCv={currentProject.cvSections}
               includeInPdf={includeCv} onIncludeChange={setIncludeCv} isMemoryGuest={isMemoryGuest}
@@ -782,33 +765,15 @@ export function PortfolioBuilderEditorShell({ project, adapter = backendPortfoli
                 isSaving={isSaving} isMemoryGuest={isMemoryGuest}
                 hasChanges={isMemoryProfile || selectedTemplate !== currentProject.template || comparableJson(designConfig) !== comparableJson(normalizeDesignConfig(currentProject, currentProject.template))}
                 onSave={() => void saveProject()}
-                isPremium={isPremiumProject(currentProject)} collectionsMode={collectionsMode}
+                isPremium={isPremiumProject(currentProject)} collectionsMode={collectionsMode} totalSteps={getBuilderSteps(currentProject).length}
                 data={{ artistName, discipline, coverImage, profileImage: profileImageUrl, artworkCount: selectedArtworks.length, qrTarget: currentProject.artboardProfileUrl || websiteUrl || behanceUrl || instagramUrl, location, year: new Date(currentProject.updatedAt).getFullYear(), includeBranding }}
                 onPrevious={() => setActiveStep(collectionsMode || isMemoryGuest ? "cv" : "works")} onNext={() => setActiveStep("export")}
-                settings={<DesignWorkspace
-                hideHeader
-                collectionsMode={collectionsMode}
-                isMemoryGuest={isMemoryGuest}
-                designConfig={designConfig}
-                fontStyle={fontStyle}
-                includeBranding={includeBranding}
-                isSaving={isSaving}
-                isPremium={isPremiumProject(currentProject)}
-                language={language}
-                onFontStyleChange={setFontStyle}
-                onIncludeBrandingChange={setIncludeBranding}
-                onLanguageChange={setLanguage}
-                onPageFormatChange={setPageFormat}
-                onSave={() => void saveProject()}
-                onDesignConfigChange={setDesignConfig}
-                pageFormat={pageFormat}
-                selectedTemplate={selectedTemplate}
-                onTemplateChange={changePresetTemplate}
-              />} />
+              />
             ) : null}
 
             {activeStep === "export" ? (
               <PortfolioExportWorkspace
+                totalSteps={getBuilderSteps(currentProject).length}
                 onValidate={validateCheckout}
                 isMemoryProfile={isMemoryProfile}
                 onTestExport={() => void downloadEditorPdf(true)}
@@ -860,112 +825,33 @@ export function PortfolioBuilderEditorShell({ project, adapter = backendPortfoli
   );
 }
 
-function StudioTopbar({
-  isMemoryProfile = false,
-  isMemoryGuest = false,
-  isSaving,
-  saveDisabled = false,
-  cvIsTemporary = false,
-  cvHasChanges = false,
-  designIsTemporary = false,
-  designLabel,
-  hasUnsavedChanges = false,
-  onOpenPreview,
-  onSave,
-  onThemeChange,
-  project,
-  template,
-  theme,
-}: {
-  isMemoryProfile?: boolean;
-  isMemoryGuest?: boolean;
-  isSaving: boolean;
-  saveDisabled?: boolean;
-  cvIsTemporary?: boolean;
-  cvHasChanges?: boolean;
-  designIsTemporary?: boolean;
-  designLabel?: string;
-  hasUnsavedChanges?: boolean;
-  onOpenPreview: () => void;
-  onSave: () => void;
-  onThemeChange: (theme: StudioTheme) => void;
-  project: PortfolioProject;
-  template: PortfolioTemplate;
-  theme: StudioTheme;
+function StudioTopbar({ isMemoryGuest = false, designLabel, onThemeChange, project, template, theme }: {
+  isMemoryGuest?: boolean; designLabel?: string; onThemeChange: (theme: StudioTheme) => void;
+  project: PortfolioProject; template: PortfolioTemplate; theme: StudioTheme;
 }) {
-  return (
-    <header className={styles.topbar}>
-      <div className={styles.topbarInner}>
-          <div className={styles.topbarProject}>
-            <Link className={styles.topbarLogo} href="/portfolio-builder" aria-label="Portfolio Builder početna">
-              <Image
-                alt="ArtBoard"
-                height={32}
-                priority
-                src={
-                  theme === "dark"
-                    ? "/artboard-logo/ArtBoard-Horizontal-Gradient-Mark-White-Text.svg"
-                    : "/artboard-logo/ArtBoard-Horizontal-Gradient-Mark-Black-Text.svg"
-                }
-                width={148}
-              />
-            </Link>
-            <span className={styles.topbarDivider} aria-hidden="true" />
-            <div className={styles.projectMeta}>
-              <div className={styles.projectTitleRow}>
-                <strong title={`${project.artistName} - Portfolio`}>Portfolio Builder</strong>
-                <span className={styles.savedBadge}>
-                  <i aria-hidden="true" />
-                  {isSaving ? <UiLoader variant="inline" label="Čuvanje…" /> : isMemoryProfile ? "Nije sa\u010duvano" : cvIsTemporary ? "CV · privremeno" : cvHasChanges ? "CV · izmijenjeno" : designIsTemporary ? "Dizajn · prikaz" : isMemoryGuest ? "Privremeno" : hasUnsavedChanges ? "Nesačuvano" : "Sačuvano"}
-                </span>
-              </div>
-              <span className={styles.projectSubtitle}>
-                {designLabel ?? templateLabels[template]} <b>{isMemoryGuest ? "Gost" : isMemoryProfile ? "Novi portfolio" : project.status === "DRAFT" ? "Draft" : project.status}</b>
-              </span>
-            </div>
-          </div>
-
-          <div className={styles.topbarActions}>
-            <Link className={styles.mobileAccountLink} href="/nalog" aria-label="Nazad na nalog"><ArrowLeft aria-hidden="true" size={18} /></Link>
-            <button className={styles.mobileThemeButton} type="button" aria-label={theme === "light" ? "Tamna tema" : "Svijetla tema"}
-              onClick={() => onThemeChange(theme === "light" ? "dark" : "light")}>{theme === "light" ? <Moon aria-hidden="true" size={17} /> : <Sun aria-hidden="true" size={17} />}</button>
-            <div aria-label="Tema Portfolio Studija" className={styles.themeToggle} role="group">
-              <button
-                aria-label="Svijetla tema"
-                aria-pressed={theme === "light"}
-                className={theme === "light" ? styles.activeThemeButton : undefined}
-                onClick={() => onThemeChange("light")}
-                title="Svijetla tema"
-                type="button"
-              >
-                <Sun aria-hidden="true" size={16} strokeWidth={2.2} />
-              </button>
-              <button
-                aria-label="Tamna tema"
-                aria-pressed={theme === "dark"}
-                className={theme === "dark" ? styles.activeThemeButton : undefined}
-                onClick={() => onThemeChange("dark")}
-                title="Tamna tema"
-                type="button"
-              >
-                <Moon aria-hidden="true" size={16} strokeWidth={2.2} />
-              </button>
-            </div>
-            <Link className={styles.studioLink} href="/portfolio-builder">
-              Portfolio Studio
-            </Link>
-            {!isMemoryGuest ? <button className={styles.outlineButton} disabled={isSaving || saveDisabled}
-              title={saveDisabled ? "CV unos je privremen. Serversko čuvanje CV-a još nije povezano." : undefined} onClick={onSave} type="button">
-              {isSaving ? "Čuvam..." : "Sačuvaj draft"}
-            </button> : null}
-            <button aria-label="Otvori pregled" className={styles.gradientButton} disabled={isMemoryGuest}
-              title={isMemoryGuest ? "Guest PDF pregled je u koraku Izvoz." : undefined} onClick={onOpenPreview} type="button">
-              Otvori pregled
-            </button>
-          </div>
+  const backLabel = isMemoryGuest ? "Nazad na Builder" : "Nazad na nalog";
+  return <header className={styles.topbar} data-portfolio-editor-header="">
+    <div className={styles.topbarInner}>
+      <div className={styles.topbarProject}>
+        <Link className={styles.topbarLogo} href="/portfolio-builder" aria-label="Portfolio Builder početna">
+          <Image alt="ArtBoard" height={32} priority width={148} src={theme === "dark" ? "/artboard-logo/ArtBoard-Horizontal-Gradient-Mark-White-Text.svg" : "/artboard-logo/ArtBoard-Horizontal-Gradient-Mark-Black-Text.svg"} />
+        </Link>
+        <span className={styles.topbarDivider} aria-hidden="true" />
+        <div className={styles.projectMeta}>
+          <div className={styles.projectTitleRow}><strong>Portfolio Builder</strong></div>
+          <span className={styles.projectSubtitle}>{designLabel ?? templateLabels[template]} · {project.pageFormat === "US_LETTER" ? "Letter" : "A4"}</span>
+        </div>
       </div>
-    </header>
-  );
+      <div className={styles.topbarActions}>
+        <Link className={styles.backToAccount} href={isMemoryGuest ? "/portfolio-builder" : "/artist/dashboard"} aria-label={backLabel}><ArrowLeft size={15} aria-hidden="true" /><span>{backLabel}</span></Link>
+        <button className={styles.mobileThemeButton} type="button" aria-label={theme === "light" ? "Tamna tema" : "Svijetla tema"} onClick={() => onThemeChange(theme === "light" ? "dark" : "light")}>{theme === "light" ? <Moon aria-hidden="true" size={17} /> : <Sun aria-hidden="true" size={17} />}</button>
+        <div aria-label="Tema Portfolio Studija" className={styles.themeToggle} role="group">
+          <button aria-label="Svijetla tema" aria-pressed={theme === "light"} className={theme === "light" ? styles.activeThemeButton : undefined} onClick={() => onThemeChange("light")} type="button"><Sun aria-hidden="true" size={16} /></button>
+          <button aria-label="Tamna tema" aria-pressed={theme === "dark"} className={theme === "dark" ? styles.activeThemeButton : undefined} onClick={() => onThemeChange("dark")} type="button"><Moon aria-hidden="true" size={16} /></button>
+        </div>
+      </div>
+    </div>
+  </header>;
 }
 
 function StudioSidebar({
@@ -1042,7 +928,6 @@ function StudioSidebar({
             <button
               aria-current={isActive ? "step" : undefined}
               className={isActive ? styles.activeStep : undefined}
-              style={navSteps.length === 6 ? { order: stepNumber(step.id, project) } : undefined}
               data-step={step.id}
               key={step.id}
               onClick={() => setActiveStep(step.id)}
@@ -1073,7 +958,6 @@ function StudioSidebar({
 
 function BuilderStepIcon({ step }: { step: BuilderStep }) {
   if (step === "cv") return <svg aria-hidden="true" className="h-4 w-4" fill="none" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6zM14 3v5h4M9 11h6M9 14h6M9 17h4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>;
-  if (step === "collections") return <svg aria-hidden="true" className="h-4 w-4" fill="none" viewBox="0 0 24 24"><path d="M3 7h18v14H3zM5 3h14M4 5h16M8 11h8" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>;
   if (step === "profile") {
     return (
       <svg aria-hidden="true" className="h-4 w-4" fill="none" viewBox="0 0 24 24">
@@ -1161,7 +1045,6 @@ function MobileSteps({
                 : "border border-white/[0.1] bg-white/[0.04] text-[#8d93a5]"
             }`}
             key={step.id}
-            style={navSteps.length === 6 ? { order: stepNumber(step.id, project) } : undefined}
             onClick={() => setActiveStep(step.id)}
             type="button"
           >
@@ -1427,13 +1310,13 @@ function ProfileDisciplines({value, onChange}: {value: string; onChange: (value:
   return <div className={styles.profileDisciplines}>
     <div><span>Discipline</span><span>Tvoje discipline · {selected.length}</span></div>
     <div className={styles.profileDisciplineChips}>
-      {selected.map((option) => <button aria-pressed="true" key={option} onClick={() => toggle(option)} type="button">{option}</button>)}
+      {selected.map((option) => <button className={disciplineStyles.chip} data-tone={disciplineOption(option)?.tone} aria-pressed="true" key={option} onClick={() => toggle(option)} type="button">{disciplineOption(option) ? <ArtBoardDisciplineIcon slug={disciplineOption(option)!.slug} /> : null}{option}</button>)}
       <button aria-expanded={expanded} aria-controls="profile-discipline-options" className={styles.profileMoreDisciplines}
         onClick={() => setExpanded((current) => !current)} type="button">{expanded ? "− Sakrij" : "+ Pogledaj sve"} ({options.length})</button>
     </div>
     {expanded ? <div id="profile-discipline-options" className={styles.profileDisciplineOptions}>
-      {options.map((option) => <button aria-pressed={selected.includes(option)} key={option}
-        onClick={() => toggle(option)} type="button">{option}</button>)}
+      {options.map((option) => <button className={disciplineStyles.chip} data-tone={disciplineOption(option)?.tone} aria-pressed={selected.includes(option)} key={option}
+        onClick={() => toggle(option)} type="button">{disciplineOption(option) ? <ArtBoardDisciplineIcon slug={disciplineOption(option)!.slug} /> : null}{option}</button>)}
     </div> : null}
   </div>;
 }

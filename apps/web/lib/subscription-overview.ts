@@ -1,4 +1,6 @@
 export type SubscriptionState = "ACTIVE" | "CANCELED_PENDING_EXPIRY" | "PAYMENT_FAILED" | "EXPIRED" | "FREE" | "SUSPENDED";
+export type PremiumCardRemoval = { id: string; status: string; requestedAt: string; confirmedAt: string | null; errorCode: number | null };
+export type PremiumSavedCard = { id?: string; brand: string | null; first6?: string | null; last4: string | null };
 export interface SubscriptionOverview {
   state: SubscriptionState;
   effectivePlan: "PREMIUM" | "FREE";
@@ -9,7 +11,8 @@ export interface SubscriptionOverview {
     activatedAt: string | null; periodStart: string | null; periodEnd: string | null; accessUntil: string | null;
     lastPremiumStart: string | null; lastPremiumEnd: string | null;
     monthlyAmountCents: number | null; pendingAmountCents: number | null; pendingAmountEffectiveAt: string | null;
-    paymentMethod: { brand: string; last4: string } | null;
+    paymentMethod: PremiumSavedCard | null;
+    cardRemoval?: PremiumCardRemoval | null;
     attempts?: number; maxAttempts?: number; suspendedAt?: string | null; graceUntil?: string | null; nextBillingDate?: string | null; unresolvedAttemptId?: string | null;
     invoices?: { id: string; periodStart: string; periodEnd: string; amountCents: number; status: string; paidAt: string | null; automaticAttempts: number }[];
     lastFailedAt: string | null; failedAmountCents: number | null; nextRetryAt: string | null;
@@ -19,7 +22,7 @@ export interface SubscriptionOverview {
     instagram: { known: boolean; limit: number; used: number | null; periodEnd: string | null; reserved?:number; purchased?:number; remaining?:number };
     qr: { known: boolean; available: boolean | null };
   };
-  capabilities: { canCancel: boolean; canReactivate: boolean; canChangeAmount: boolean; canUpdatePaymentMethod: boolean; providerConnected: boolean; generatorConnected: boolean; canTestRecurring?: boolean };
+  capabilities: { canCancel: boolean; canReactivate: boolean; canChangeAmount: boolean; canUpdatePaymentMethod: boolean; providerConnected: boolean; generatorConnected: boolean; canTestRecurring?: boolean; canDeleteCard?: boolean };
   prices: { premiumMinimumCents: number; extraExportCents: number; instagramPackCents: number; currency: string };
   limitations: string[];
 }

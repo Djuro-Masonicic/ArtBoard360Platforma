@@ -17,8 +17,9 @@ const templateNames = { INSTITUTIONAL_MINIMAL: "Minimal", ARTBOARD_EDITORIAL: "E
 const date = (value: string) => new Intl.DateTimeFormat("sr-Latn-ME", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
 
 export function PortfolioExportWorkspace({ project, collectionsMode, isMemoryGuest, isGeneratingPdf, isSaving, hasUnsavedChanges,
-  temporaryContent, guestAdapter, isMemoryProfile = false, onTestExport, onPageCount, onIncludeCvChange, onDocumentSelectionChange, onGeneratePdf, onOpenCleanPdf, onOpenPayment, onOpenPreview, onSave, onPrevious, onValidate }: {
+  temporaryContent, guestAdapter, isMemoryProfile = false, onTestExport, onPageCount, onIncludeCvChange, onDocumentSelectionChange, onGeneratePdf, onOpenCleanPdf, onOpenPayment, onOpenPreview, onSave, onPrevious, onValidate, totalSteps = collectionsMode ? 5 : 4 }: {
   onValidate?: () => boolean;
+  totalSteps?: number;
   guestAdapter?: GuestPortfolioMemoryAdapter;
   isMemoryProfile?: boolean; onTestExport?: () => void;
   project: PortfolioProject; collectionsMode: boolean; isMemoryGuest: boolean; isGeneratingPdf: boolean; isSaving: boolean;
@@ -84,7 +85,7 @@ export function PortfolioExportWorkspace({ project, collectionsMode, isMemoryGue
 
   return <div className={styles.workspace}>
     <header className={styles.header}><div className={styles.headerCopy}>
-      <span className={styles.eyebrow}>Korak {collectionsMode ? "6 od 6" : "4 od 4"}</span>
+      <span className={styles.eyebrow}>Korak {totalSteps} od {totalSteps}</span>
       <h1 className={styles.heading}>Izvoz i dijeljenje</h1>
       <p className={styles.subtitle}>Izaberi strane, generiši PDF i podijeli portfolio linkom.</p>
     </div></header>

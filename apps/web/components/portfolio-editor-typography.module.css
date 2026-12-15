@@ -1,0 +1,29 @@
+/* Match ArtBoard's interface typography; document thumbnails keep their template fonts. */
+.editor {
+  --ab-type-body-weight: 400;
+  --ab-type-eyebrow-weight: 500;
+  font-weight: var(--ab-type-body-weight);
+  letter-spacing: var(--ab-type-body-spacing, 0px);
+}
+
+.editor :is(h1, h2, h3, h4, strong):not(:where([data-portfolio-document-preview], [data-portfolio-document-preview] *)) {
+  font-weight: var(--ab-type-heading-weight, 700) !important;
+}
+.editor h1:not(:where([data-portfolio-document-preview] *)) {
+  letter-spacing: var(--ab-type-hero-spacing, -.035em) !important;
+}
+.editor :is(h2, h3, h4):not(:where([data-portfolio-document-preview] *)) {
+  letter-spacing: var(--ab-type-card-spacing, -.025em) !important;
+}
+.editor :is(p, input, textarea, select, [class*="subtitle" i], [class*="description" i], [class*="hint" i], [class*="help" i]):not(:where([data-portfolio-document-preview], [data-portfolio-document-preview] *)) {
+  font-weight: var(--ab-type-body-weight) !important;
+  letter-spacing: var(--ab-type-body-spacing, 0px) !important;
+}
+.editor :is(button, a[class*="Button"], a[class*="backToAccount"]):not(:where([data-portfolio-document-preview] *)) {
+  font-weight: var(--ab-type-cta-weight, 700) !important;
+  letter-spacing: var(--ab-type-cta-spacing, .3px) !important;
+}
+.editor :is([class*="eyebrow" i], [class*="label" i]):not(:where(button, a, [data-portfolio-document-preview], [data-portfolio-document-preview] *)) {
+  font-weight: var(--ab-type-eyebrow-weight) !important;
+  letter-spacing: var(--ab-type-eyebrow-spacing, .5px) !important;
+}

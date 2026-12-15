@@ -2,7 +2,7 @@ import type { Artist, Discipline } from "@/types/api";
 import type { SubscriptionOverview } from "./subscription-overview";
 export type AccountTheme = "light" | "dark";
 export type DeletionRequest = { id: string; status: string; createdAt: string; dueAt: string; emailConfirmed: boolean };
-export type DashboardPayment = { id: string; product: string; amountCents: number; currency: string; status: string; paidAt: string | null; createdAt: string; receiptUrl: string | null };
+export type DashboardPayment = { id: string; product: string; amountCents: number; currency: string; status: string; paidAt: string | null; createdAt: string; receiptUrl: string | null; detailsUrl?: string | null; paymentKind?: string | null };
 export type PaymentPage = { items: DashboardPayment[]; meta: { page: number; pageSize: number; total: number; totalPages: number } };
 export interface ArtistDashboardData {
   artist: Artist;

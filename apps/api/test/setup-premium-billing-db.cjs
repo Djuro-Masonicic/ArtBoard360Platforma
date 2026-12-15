@@ -10,11 +10,15 @@ async function main() {
   const db = new Client({connectionString:u.toString()}); await db.connect();
   try {
     const ready = (await db.query(`SELECT to_regclass('public."SubscriptionInvoice"') AS t`)).rows[0].t;
-    if (ready) { console.info('Isolated recurring schema already exists. No migration reapplied.'); return; }
+    if (ready) {
+      if (!(await db.query(`SELECT to_regclass('public."SubscriptionCardRemoval"') AS t`)).rows[0].t)
+        await db.query(fs.readFileSync(path.join(root,'apps/api/prisma/migrations/20261215150000_premium_saved_card/migration.sql'),'utf8'));
+      console.info('Isolated recurring and saved-card schema ready.'); return;
+    }
     assert.equal((await db.query(`SELECT to_regclass('public."Artist"') AS t`)).rows[0].t,null,'Use an empty dedicated database');
     const original = fs.readFileSync(path.join(root,'apps/api/prisma/schema.prisma'),'utf8');
-    const fields = ['monthlyAmountCents','pendingAmountCents','renewalAnchorDay','nextBillingDate','registeredTransactionId','recurringConsentAt','recurringConsentVersion','graceUntil','suspendedAt','invoices'];
-    const baseline = original.replace(/model Subscription(?:Invoice|PaymentAttempt) \{[^}]*\}/g,'')
+    const fields = ['monthlyAmountCents','pendingAmountCents','renewalAnchorDay','nextBillingDate','registeredTransactionId','recurringConsentAt','recurringConsentVersion','graceUntil','suspendedAt','invoices','cardRemovals'];
+    const baseline = original.replace(/model Subscription(?:Invoice|PaymentAttempt|CardRemoval) \{[^}]*\}/g,'')
       .replace(/model ArtistSubscription \{([\s\S]*?)\n\}/,(_match,body)=>`model ArtistSubscription {${body.split('\n').filter(line=>!fields.some(f=>new RegExp('^\\s*'+f+'\\s').test(line))).join('\n')}\n}`);
     const out=path.join(root,'.tmp/premium-billing-setup');fs.mkdirSync(out,{recursive:true});
     const schema=path.join(out,'baseline.prisma'),sql=path.join(out,'baseline.sql');fs.writeFileSync(schema,baseline);
@@ -24,6 +28,7 @@ async function main() {
     await db.query(fs.readFileSync(sql,'utf8'));
     // The reviewed migration includes its own BEGIN/COMMIT boundary.
     await db.query(fs.readFileSync(path.join(root,'apps/api/prisma/migrations/20261202120000_premium_recurring/migration.sql'),'utf8'));
+    await db.query(fs.readFileSync(path.join(root,'apps/api/prisma/migrations/20261215150000_premium_saved_card/migration.sql'),'utf8'));
     console.info('Baseline and exact recurring migration applied to isolated artboard_recurring_test only.');
   } finally {await db.end();}
 }

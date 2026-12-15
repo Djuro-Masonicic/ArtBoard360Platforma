@@ -11,6 +11,10 @@
 .promotion-root[data-theme="light"]{background:#f7f7f9;color:#111318}
 .promotion-root[data-theme="dark"]{background:#07080d;color:#f3f4f7}
 .promotion-root *{box-sizing:border-box}
+/* Interface markers share ArtBoard gradients; artwork pixels keep their design. */
+.promotion-root .promotion-ui-dot:not(:where([data-ab-stage], [data-ab-stage] *)){background:var(--ab-ui-dot-blue,linear-gradient(135deg,#1673f2,#7447ff 60%,#d52b91))!important}
+.promotion-root .promotion-ui-dot--red:not(:where([data-ab-stage], [data-ab-stage] *)){background:var(--ab-ui-dot-red,linear-gradient(135deg,#ec2a30,#ff7040 65%,#ffc531))!important}
+.promotion-root .promotion-ui-dot--gold:not(:where([data-ab-stage], [data-ab-stage] *)){background:var(--ab-ui-dot-gold,linear-gradient(135deg,#ff9a22,#ffd531 65%,#ffe68a))!important}
 .promotion-root button:disabled{cursor:wait;opacity:.55}
 .promotion-root [data-ab-name]{white-space:normal;overflow-wrap:anywhere}
 .promotion-root [data-ab-name]::first-line{line-height:1.12}

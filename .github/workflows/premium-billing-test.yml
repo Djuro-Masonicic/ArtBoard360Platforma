@@ -53,6 +53,7 @@ jobs:
           RESEND_API_KEY: ${{ secrets.BILLING_RESEND_API_KEY }}
           RESEND_FROM_EMAIL: ${{ secrets.BILLING_RESEND_FROM_EMAIL }}
           EMAIL_TEST_RECIPIENT: ${{ secrets.BILLING_EMAIL_TEST_RECIPIENT }}
+          PAYMENT_TEST_COPY_EMAIL: ${{ vars.BILLING_PAYMENT_TEST_COPY_EMAIL }}
           # The narrow CLI does not access R2 or serve authentication endpoints.
           R2_ACCOUNT_ID: unused-billing-worker
           R2_ACCESS_KEY_ID: unused-billing-worker

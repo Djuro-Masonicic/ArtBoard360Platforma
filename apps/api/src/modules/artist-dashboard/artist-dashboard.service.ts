@@ -62,12 +62,34 @@ export class ArtistDashboardService {
   async payments(accountId: string, page: number) {
     const pageSize = 20, where = { artistAccountId: accountId, status: { in: ["PAID", "REFUNDED"] } };
     const [items, total] = await this.prisma.$transaction(async tx => {
-      const items = await tx.portfolioPurchase.findMany({ where, orderBy: [{ paidAt: "desc" }, { id: "desc" }], skip: (page - 1) * pageSize, take: pageSize,
-        select: { id: true, product: true, amountCents: true, currency: true, status: true, paidAt: true, createdAt: true } });
-      const total = await tx.portfolioPurchase.count({ where });
+      // Paginate the combined ledger in SQL, rather than fetching a separate
+      // page from each product and losing rows between pages.
+      const items = await tx.$queryRaw<Array<{ id: string; product: string; amountCents: number; currency: string; status: string;
+        paidAt: Date | null; createdAt: Date; paymentKind: string | null; attemptId: string | null }>>`
+        SELECT * FROM (
+          SELECT p."id", p."product", p."amountCents", p."currency", p."status", p."paidAt", p."createdAt",
+            NULL::text AS "paymentKind", NULL::uuid AS "attemptId"
+          FROM "PortfolioPurchase" p
+          WHERE p."artistAccountId" = ${accountId}::uuid AND p."status" IN ('PAID','REFUNDED')
+          UNION ALL
+          SELECT i."id", 'PREMIUM'::text AS "product", i."amountCents", i."currency", i."status", i."paidAt", i."createdAt",
+            a."kind" AS "paymentKind", a."id" AS "attemptId"
+          FROM "SubscriptionInvoice" i
+          JOIN "ArtistSubscription" s ON s."id" = i."subscriptionId"
+          LEFT JOIN LATERAL (
+            SELECT "id", "kind" FROM "SubscriptionPaymentAttempt"
+            WHERE "invoiceId" = i."id" AND "status" = 'SUCCEEDED'
+            ORDER BY "settledAt" DESC, "id" DESC LIMIT 1
+          ) a ON true
+          WHERE s."artistAccountId" = ${accountId}::uuid AND i."status" = 'PAID'
+        ) h ORDER BY COALESCE(h."paidAt", h."createdAt") DESC, h."id" DESC, h."product" DESC
+        LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}`;
+      const total = await tx.portfolioPurchase.count({ where }) + await tx.subscriptionInvoice.count({ where: { subscription: { artistAccountId: accountId }, status: "PAID" } });
       return [items, total] as const;
     }, { isolationLevel: "RepeatableRead", maxWait: 10_000, timeout: 15_000 });
-    return { items: items.map(p => ({ ...p, receiptUrl: null })), meta: { page, pageSize, total, totalPages: Math.max(1, Math.ceil(total / pageSize)) } };
+    return { items: items.map(({ attemptId, ...p }) => ({ ...p, receiptUrl: null,
+      detailsUrl: p.product === "PREMIUM" && attemptId ? `/pretplata/placanje?proizvod=premium&narudzbina=${attemptId}` : null })),
+      meta: { page, pageSize, total, totalPages: Math.max(1, Math.ceil(total / pageSize)) } };
   }
 
   private publicRequest(r: { id: string; status: string; createdAt: Date; dueAt: Date; acknowledgedEmailAt: Date | null }) {

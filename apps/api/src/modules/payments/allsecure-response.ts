@@ -58,6 +58,6 @@ export function gatewayErrorCodes(value: unknown): number[] {
   if (!value || typeof value !== "object") return [];
   const data = value as Record<string, unknown>;
   const errors = Array.isArray(data.errors) ? data.errors : [];
-  return [data.errorCode, ...errors.slice(0, 10).map(e => e && typeof e === "object" ? (e as Record<string, unknown>).code : null)]
+  return [data.errorCode, ...errors.slice(0, 10).flatMap(e => e && typeof e === "object" ? [(e as Record<string, unknown>).code, (e as Record<string, unknown>).errorCode] : [])]
     .filter(v => typeof v === "number" || typeof v === "string" && /^\d{1,6}$/.test(v)).map(Number).filter(Number.isSafeInteger);
 }

@@ -126,6 +126,7 @@ export const env = {
   resendApiKey: readOptionalEnv("RESEND_API_KEY"),
   resendFromEmail: readOptionalEnv("RESEND_FROM_EMAIL"),
   emailTestRecipient: readOptionalEnv("EMAIL_TEST_RECIPIENT"),
+  paymentTestCopyEmail: readOptionalEnv("PAYMENT_TEST_COPY_EMAIL"),
   adminNotificationEmail: readOptionalEnv("ADMIN_NOTIFICATION_EMAIL"),
   adminAuthSecret: readAuthSecretEnv(),
   adminAuthTokenTtlHours: readNumberEnv("ADMIN_AUTH_TOKEN_TTL_HOURS", 12),

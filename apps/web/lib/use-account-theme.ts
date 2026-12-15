@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { AccountTheme } from "./artist-dashboard";
 import { getAccountTheme, saveAccountTheme } from "@/services/artist-dashboard";
-const storageKey = "artboard-portfolio-studio-theme", eventName = "artboard:account-theme";
+import { accountThemeStorageKey as storageKey, accountThemeCookie, accountThemeEvent as eventName } from "./account-theme";
 export function useAccountTheme(initial: AccountTheme, enabled = true, load = false) {
   const [theme, setTheme] = useState(initial), [error, setError] = useState("");
   const revision = useRef(0), queue = useRef<Promise<unknown>>(Promise.resolve());
@@ -19,9 +19,14 @@ export function useAccountTheme(initial: AccountTheme, enabled = true, load = fa
   }, [enabled, load]);
   function changeTheme(value: AccountTheme) {
     revision.current++; const at = revision.current; setTheme(value); setError("");
-    if (!enabled) return;
+    const remember = () => {
+      try { localStorage.setItem(storageKey, value); } catch {}
+      document.cookie = `${accountThemeCookie}=${value}; Path=/; Max-Age=31536000; SameSite=Lax${location.protocol === "https:" ? "; Secure" : ""}`;
+      window.dispatchEvent(new CustomEvent(eventName, { detail: value }));
+    };
+    if (!enabled) { remember(); return; }
     queue.current = queue.current.catch(() => {}).then(() => saveAccountTheme(value)).then(() => {
-      if (at === revision.current) { try { localStorage.setItem(storageKey, value); } catch {} window.dispatchEvent(new CustomEvent(eventName, { detail: value })); }
+      if (at === revision.current) remember();
     }).catch(() => { if (at === revision.current) setError("Tema je promijenjena u ovoj stranici, ali nije sačuvana na nalogu. Pokušaj ponovo."); });
   }
   return { theme, changeTheme, error };

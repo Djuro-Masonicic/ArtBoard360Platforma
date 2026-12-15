@@ -14,6 +14,7 @@ export function SiteFooter() {
     // The legal document already has its own #kontakt content section.
     return <div className={profileStyles.artboardHomeFooterFrame}><ArtBoardFooter id={pathname === "/uslovi-koriscenja" ? "artboard-footer" : "kontakt"} home showPaymentBranding={pathname !== "/pretplata/placanje"} /></div>;
   }
+  if (pathname === "/kontakt") return <div className={profileStyles.artboardHomeFooterFrame}><ArtStudioFooter dark /></div>;
   return <ArtStudioFooter />;
 }
 
@@ -79,9 +80,9 @@ function ProfileFooterColumn({ children, title }: { children: React.ReactNode; t
   );
 }
 
-function ArtStudioFooter() {
+function ArtStudioFooter({ dark = false }: { dark?: boolean }) {
   return (
-    <footer className="studio-footer" id="studio-footer">
+    <footer className={`studio-footer${dark ? ` ${profileStyles.contactStudioFooter}` : ""}`} id="studio-footer">
       <div className="studio-footer__stars" aria-hidden="true" />
 
       <div className="studio-footer__inner">

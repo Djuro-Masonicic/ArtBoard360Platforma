@@ -6,7 +6,7 @@ import { createGuestPortfolioMemoryAdapter, type GuestPortfolioMemoryAdapter } f
 import { PortfolioBuilderEditorShell } from "./portfolio-builder-editor-shell";
 import { UiLoadingOverlay } from "./ui-loading-overlay";
 
-export function GuestPortfolioBuilderForm() {
+export function GuestPortfolioBuilderForm({ initialTheme = "light" }: { initialTheme?: "light" | "dark" }) {
   const [adapter, setAdapter] = useState<GuestPortfolioMemoryAdapter | null>(null);
 
   useEffect(() => {
@@ -14,5 +14,5 @@ export function GuestPortfolioBuilderForm() {
   }, []);
 
   if (!adapter) return <UiLoadingOverlay active label="Otvaramo Portfolio Builder" detail="Pripremamo privremeni editor za tvoj portfolio." />;
-  return <PortfolioBuilderEditorShell project={adapter.getSnapshot()} adapter={adapter} />;
+  return <PortfolioBuilderEditorShell project={adapter.getSnapshot()} adapter={adapter} initialTheme={initialTheme} />;
 }

@@ -18,11 +18,13 @@ import { PortfolioPurchaseMailService } from "../portfolio-projects/portfolio-pu
 import { PremiumBillingService } from "./premium-billing.service";
 import { AllSecureAuditService } from "./allsecure-audit.service";
 import { buildPaymentReceipt, storePaymentReceipt } from "./payment-receipt";
+import { PremiumCardService } from "./premium-card.service";
 
 @Injectable()
 export class AllSecureWebhookService {
   constructor(private readonly prisma: PrismaService, private readonly purchaseMail: PortfolioPurchaseMailService,
-    private readonly audit: AllSecureAuditService, @Optional() private readonly billing?: PremiumBillingService) {}
+    private readonly audit: AllSecureAuditService, @Optional() private readonly billing?: PremiumBillingService,
+    @Optional() private readonly cards?: PremiumCardService) {}
 
   async handle(rawBody: Buffer) {
     return this.audit.run(async () => {
@@ -41,6 +43,9 @@ export class AllSecureWebhookService {
       throw new BadRequestException("Neispravan webhook JSON.");
     }
 
+    if (value && typeof value === "object" && String((value as Record<string, unknown>).transactionType).toUpperCase() === "DEREGISTER" && this.cards) {
+      return this.cards.settleCallback(value);
+    }
     const payload = parseAllSecureWebhookPayload(value);
 
     if (payload.transactionType !== "DEBIT") {

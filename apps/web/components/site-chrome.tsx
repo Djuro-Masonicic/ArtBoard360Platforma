@@ -57,7 +57,7 @@ export function SiteChrome({ children, session = null }: SiteChromeProps) {
   const isArtStudioSurface = getSiteSurface(pathname) === "studio";
 
   useEffect(() => {
-    document.documentElement.toggleAttribute("data-artboard-ui", getSiteSurface(pathname) === "artboard" && !isNotFoundChrome);
+    document.documentElement.toggleAttribute("data-artboard-ui", (getSiteSurface(pathname) === "artboard" || pathname === "/kontakt") && !isNotFoundChrome);
     return () => document.documentElement.removeAttribute("data-artboard-ui");
   }, [pathname, isNotFoundChrome]);
 

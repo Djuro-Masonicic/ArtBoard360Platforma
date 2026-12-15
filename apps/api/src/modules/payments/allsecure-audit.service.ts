@@ -103,6 +103,16 @@ export class AllSecureAuditService {
     if (state.inboundId) await this.prisma.allSecureLog.update({ where: { id: state.inboundId }, data: state.identity });
   }
 
+  async bindCardRemoval(id: string) {
+    const state = this.context.getStore(); if (!state) return;
+    const removal = await this.prisma.subscriptionCardRemoval.findUnique({ where: { id }, include: { subscription: { include: { artistAccount: true } } } });
+    if (!removal) return;
+    const a = removal.subscription.artistAccount;
+    state.identity = { purchaseId: null, portfolioId: null, product: "PREMIUM", artistAccountId: a.id, artistId: a.artistId,
+      artistEmail: this.text(a.email), buyerEmail: this.text(a.email), amountCents: 0, currency: "EUR" };
+    if (state.inboundId) await this.prisma.allSecureLog.update({ where: { id: state.inboundId }, data: state.identity });
+  }
+
   async record(event: Event, required = false): Promise<string | null> {
     const state = this.context.getStore();
     try {

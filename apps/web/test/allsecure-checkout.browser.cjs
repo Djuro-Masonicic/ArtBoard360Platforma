@@ -11,6 +11,10 @@ const base = 'http://localhost:3135', checks = [], errors = [];
 const productionBuild = process.env.ARTBOARD_CHECKOUT_BUILD === '1';
 const id = randomUUID(), generatorId = randomUUID(), secret = 'e'.repeat(64);
 const premiumId = randomUUID();
+const savedCard = {id:'a'.repeat(64),brand:'visa',first6:'411111',last4:'1111'};
+let cardRemoval=null, cardMode='success', cardPosts=[], cardReads=0, cardFinish=false;
+const publicCardState = () => ({card:cardRemoval?.status==='SUCCEEDED'?null:savedCard,removal:cardRemoval,
+  canDelete:!cardRemoval||cardRemoval.status==='FAILED',accessUntil:'2027-01-15T15:00:00Z'});
 const freshProjectId = randomUUID(), freshPurchaseId = randomUUID();
 const retryId = randomUUID(), generatorRetryId = randomUUID(), retrySecret = 'd'.repeat(64);
 let retryState = {status:'PENDING',allsecureStarted:false}, generatorRetryState = {status:'PENDING',allsecureStarted:false};
@@ -38,6 +42,21 @@ const context = {
   state = { status: 'PENDING', allsecureStarted: false };
   api = http.createServer(async (req, res) => {
     res.setHeader('Content-Type', 'application/json');
+    if(req.url==='/test-card-overview'){res.end(JSON.stringify(publicCardState()));return;}
+    if(req.url.startsWith('/artist-subscriptions/billing/card-removals')){
+      if(req.headers.authorization!=='Bearer synthetic-artist-session'){res.writeHead(401);res.end('{}');return;}
+      if(req.method==='POST'){
+        let raw='';for await(const chunk of req)raw+=chunk;const data=JSON.parse(raw);
+        assert.deepEqual(Object.keys(data).sort(),['cardId','consent','operationKey']);assert.equal(data.cardId,savedCard.id);assert.equal(data.consent,true);
+        assert.match(data.operationKey,/^[a-f0-9-]{36}$/i);cardPosts.push(data);
+        if(!cardRemoval||cardRemoval.status==='FAILED')cardRemoval={id:data.operationKey,status:cardMode==='success'?'SUCCEEDED':cardMode==='failure'?'FAILED':'PENDING',requestedAt:'2026-12-15T15:00:00Z',confirmedAt:cardMode==='success'?'2026-12-15T15:00:01Z':null,errorCode:cardMode==='failure'?2003:null};
+        if(cardMode==='lost'){res.writeHead(503);res.end(JSON.stringify({message:'Synthetic lost response'}));return;}
+      }else{
+        cardReads++;if(!cardRemoval||!req.url.endsWith('/'+cardRemoval.id)){res.writeHead(404);res.end('{}');return;}
+        if(cardFinish)cardRemoval={...cardRemoval,status:'SUCCEEDED',confirmedAt:'2026-12-15T15:00:02Z'};
+      }
+      res.end(JSON.stringify(cardRemoval));return;
+    }
     const retryProduct = req.url.includes(generatorRetryId) ? 'generator' : req.url.includes(retryId) ? 'portfolio' : null;
     if (retryProduct) {
       const owned = retryProduct === 'generator', current = owned ? generatorRetryState : retryState, currentId = owned ? generatorRetryId : retryId;
@@ -70,12 +89,12 @@ const context = {
       if(req.method==='POST' && req.url==='/artist-subscriptions/billing/intents') {
         let raw='';for await(const part of req)raw+=part;const data=JSON.parse(raw);
         assert.equal(data.consent,true);assert.match(data.operationKey,/^[a-f0-9-]{36}$/i);assert([890,1000].includes(data.amountCents));
-        assert.deepEqual(Object.keys(data).sort(),['amountCents','consent','operationKey']);premiumAmount=data.amountCents;premiumIntents++;
+        assert.equal(data.cardStorageConsent,true);assert.deepEqual(Object.keys(data).sort(),['amountCents','cardStorageConsent','consent','operationKey']);premiumAmount=data.amountCents;premiumIntents++;
         res.end(JSON.stringify({id:premiumId,...premiumState}));return;
       }
       if(req.method==='POST' && req.url===`/payments/allsecure/premium/attempts/${premiumId}/debit`) {
         let raw='';for await(const part of req)raw+=part;const data=JSON.parse(raw);
-        assert.equal(data.transactionToken,'synthetic-payment-js-token');assert.equal(data.returnOrigin,base);
+        assert.equal(data.transactionToken,'synthetic-payment-js-token');assert.equal(data.returnOrigin,base);assert.equal(data.cardStorageConsent,true);
         premiumCalls++;premiumState.allsecureStarted=true;res.end(JSON.stringify({success:true,returnType:'PENDING'}));return;
       }
       if(req.method==='GET' && req.url===`/artist-subscriptions/billing/attempts/${premiumId}`) {res.end(JSON.stringify({id:premiumId,...premiumState}));return;}
@@ -145,6 +164,7 @@ const context = {
   write('app/page.tsx', `import {PaymentWorkspace} from '@/components/payment-workspace';import {PaymentPurchaseLoader} from '@/components/payment-purchase-loader';export default async function Page({searchParams}:{searchParams:Promise<Record<string,string>>}){const q=await searchParams;const c:any=${JSON.stringify(context)};const product=q.product||q.proizvod;if(product==='generator'){if(q.narudzbina)return <PaymentPurchaseLoader id={q.narudzbina} product="generator"/>;c.product='generator';c.variant='GENERATOR_FREE';c.purchase=null;c.portfolio=null;c.account={name:'Test Artist',email:'artist@example.invalid'};c.quota={plan:'FREE',limit:1,used:1,remaining:0,reserved:0};c.catalog.mockPaymentsEnabled=false;}if(product==='premium'){c.product='premium';c.variant='PREMIUM';c.purchase=null;c.amountCents=890;if(q.recurring||q.narudzbina){c.account={name:'Test Artist',email:'artist@example.invalid'};c.catalog.premiumRecurringEnabled=true;}if(q.narudzbina)return <PaymentPurchaseLoader id={q.narudzbina} product="premium"/>;}if(q.started){c.purchase.allsecureStarted=true;}return <PaymentWorkspace context={c}/> }`);
   write('app/preparation/page.tsx', `import {PaymentWorkspace} from '@/components/payment-workspace';export default function Page(){return <PaymentWorkspace context={${JSON.stringify({ ...context, variant:'PORTFOLIO_FREE', purchase:null, account:{name:'Test Artist',email:'artist@example.invalid'}, quota:{plan:'FREE',used:1,limit:1,remaining:0,reserved:0,periodEnd:null}, portfolio:{...context.portfolio,id:freshProjectId} })} as any}/>}`);
   write('app/branding/page.tsx', `import {PaymentBranding} from '@/components/payment-branding';export default function Page(){return <><PaymentBranding/><div style={{background:'#0b0d12',padding:24}}><PaymentBranding variant="footer" tone="dark"/></div></>}`);
+  write('app/saved-card/page.tsx', `import {PremiumSavedCard} from '@/components/premium-saved-card';export const dynamic='force-dynamic';export default async function Page(){const r=await fetch(process.env.INTERNAL_API_BASE_URL+'/test-card-overview',{cache:'no-store'});return <PremiumSavedCard {...await r.json()}/>}`);
   write('app/api/artist/subscription/billing/[...path]/route.ts', `export const runtime='nodejs';export {GET,POST} from '@/app/api/artist/subscription/billing/[...path]/route';`);
   write('app/api/artist/promotions/purchases/[id]/allsecure-payment/route.ts', `export const runtime='nodejs';export {POST} from '@/app/api/artist/promotions/purchases/[id]/allsecure-payment/route';`);
   write('app/api/artist/promotions/purchases/[id]/retry/route.ts', `export {POST} from '@/app/api/artist/promotions/purchases/[id]/retry/route';`);
@@ -361,7 +381,13 @@ const context = {
   await expect(premiumPay).toHaveCount(0);
   const preparePremium = page.getByRole('button', { name: 'Nastavi na unos kartice', exact: true });
   await expect(preparePremium).toBeDisabled();
-  await expect(page.getByRole('checkbox')).toHaveCount(1);await page.getByRole('checkbox').check();
+  await expect(page.getByRole('checkbox')).toHaveCount(2);
+  const monthlyConsent=page.getByRole('checkbox',{name:/Saglasan\/na sam sa mjesečnom/});
+  const storageConsent=page.getByRole('checkbox',{name:/Saglasan\/na sam da AllSecure sačuva/});
+  await expect(monthlyConsent).not.toBeChecked();await expect(storageConsent).not.toBeChecked();
+  await monthlyConsent.check();await expect(preparePremium).toBeDisabled();await expect(premiumPay).toHaveCount(0);
+  await storageConsent.check();await monthlyConsent.uncheck();await expect(preparePremium).toBeDisabled();await monthlyConsent.check();
+  check('Premium requires two separate unchecked consents, including approved card-storage text');
   await preparePremium.click();
   await expect(premiumPay).toBeVisible();
   await expect(page.getByLabel('Sažetak narudžbine')).toContainText(premiumId);
@@ -393,7 +419,7 @@ const context = {
   await expect(page.getByRole('button',{name:'Pokušaj ponovo',exact:true})).toBeVisible();
   await page.getByRole('button',{name:'Pokušaj ponovo',exact:true}).click();
   await expect(premiumPay).toHaveCount(0);await expect(preparePremium).toBeDisabled();
-  await expect(page.getByRole('checkbox')).not.toBeChecked();
+  await expect(monthlyConsent).not.toBeChecked();await expect(storageConsent).not.toBeChecked();
   assert.equal(premiumCalls,1);assert.equal(premiumIntents,1);
   check('Definitive Premium failure offers a new explicit card payment without claiming activation');
   const premiumOperation=`/api/artist/subscription/billing/attempts/${premiumId}/allsecure-payment`;
@@ -532,6 +558,56 @@ const context = {
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   }
   check('Checkout contains only three card brands; all seven required footer marks remain loaded in order at four widths');
+  // Real saved-card UI and BFF; synthetic gateway state only. No real deletion.
+  await page.setViewportSize({width:1440,height:1000});await page.goto(base+'/saved-card');
+  const cardSection=page.locator('[data-saved-premium-card]');
+  await expect(cardSection).toContainText('411111');await expect(cardSection).toContainText('1111');await expect(cardSection).toContainText('VISA');
+  await page.getByRole('button',{name:'Obriši karticu',exact:true}).click();
+  await expect(page.getByRole('heading',{name:'Obrisati sačuvanu karticu?'})).toBeFocused();
+  await page.getByRole('button',{name:'Odustani',exact:true}).click();assert.equal(cardPosts.length,0);
+  await page.getByRole('button',{name:'Obriši karticu',exact:true}).click();
+  await page.getByRole('button',{name:'Potvrdi brisanje kartice',exact:true}).click();
+  await expect(cardSection).toContainText('AllSecure je potvrdio brisanje kartice.');
+  await expect(cardSection).toContainText('Već plaćeni Premium ostaje aktivan');
+  assert.equal(cardPosts.length,1);await expect(page.getByRole('button',{name:'Obriši karticu',exact:true})).toHaveCount(0);
+  await page.reload();await expect(cardSection).toContainText('AllSecure je potvrdio brisanje kartice.');assert.equal(cardPosts.length,1);
+  check('Saved Premium card shows brand and first6/last4; explicit confirmed deletion persists after refresh and retains paid access');
+  cardRemoval=null;cardMode='pending';cardFinish=false;await page.reload();
+  await page.getByRole('button',{name:'Obriši karticu',exact:true}).click();await page.getByRole('button',{name:'Potvrdi brisanje kartice',exact:true}).click();
+  await expect(cardSection).toContainText('Brisanje čeka potvrdu AllSecurea.');await expect(cardSection).toContainText('411111');
+  await expect(page.getByRole('button',{name:'Obriši karticu',exact:true})).toHaveCount(0);
+  const pendingPostCount=cardPosts.length;cardFinish=true;
+  await page.getByRole('button',{name:'Provjeri status brisanja',exact:true}).click();
+  await expect(cardSection).toContainText('AllSecure je potvrdio brisanje kartice.');assert.equal(cardPosts.length,pendingPostCount);assert(cardReads>0);
+  check('Pending deletion retains the card and confirms only through a status read, without sending another removal');
+  cardRemoval=null;cardMode='failure';cardFinish=false;await page.reload();
+  await page.getByRole('button',{name:'Obriši karticu',exact:true}).click();await page.getByRole('button',{name:'Potvrdi brisanje kartice',exact:true}).click();
+  await expect(cardSection).toContainText('AllSecure nije potvrdio brisanje kartice');await expect(cardSection).toContainText('411111');
+  const failedKey=cardRemoval.id;cardMode='success';
+  await page.getByRole('button',{name:'Obriši karticu',exact:true}).click();await page.getByRole('button',{name:'Potvrdi brisanje kartice',exact:true}).click();
+  await expect(cardSection).toContainText('AllSecure je potvrdio brisanje kartice.');assert.notEqual(cardRemoval.id,failedKey);
+  check('Definitive failure keeps the card; a new explicit confirmation is required to retry');
+  cardRemoval=null;cardMode='lost';await page.reload();
+  await page.getByRole('button',{name:'Obriši karticu',exact:true}).click();await page.getByRole('button',{name:'Potvrdi brisanje kartice',exact:true}).click();
+  await expect(cardSection).toContainText('Brisanje čeka potvrdu AllSecurea.');const lostCount=cardPosts.length;
+  cardFinish=true;await page.getByRole('button',{name:'Provjeri status brisanja',exact:true}).click();
+  await expect(cardSection).toContainText('AllSecure je potvrdio brisanje kartice.');assert.equal(cardPosts.length,lostCount);
+  check('Lost removal response is recovered by status without duplicate deletion');
+  const removalUrl=base+'/api/artist/subscription/billing/card-removals',body={operationKey:randomUUID(),cardId:savedCard.id,consent:true};
+  assert.equal((await browserContext.request.post(removalUrl,{headers:{Origin:'https://foreign.invalid'},data:body})).status(),403);
+  assert.equal((await browserContext.request.post(removalUrl,{headers:{Origin:base},data:{...body,padding:'x'.repeat(2200)}})).status(),413);
+  const noSession=await browser.newContext();assert.equal((await noSession.request.post(removalUrl,{headers:{Origin:base},data:body})).status(),401);await noSession.close();
+  assert.equal(cardPosts.length,lostCount);
+  check('Saved-card BFF rejects foreign origin, anonymous access and oversized requests before contacting backend');
+  cardRemoval=null;cardMode='success';await page.reload();
+  for(const width of [1440,768,390,320]){
+    await page.setViewportSize({width,height:1000});await expect(cardSection).toBeVisible();
+    await page.getByRole('button',{name:'Obriši karticu',exact:true}).click();
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await page.screenshot({path:path.join(out,'saved-card-'+width+'.png'),fullPage:true});
+    await page.getByRole('button',{name:'Odustani',exact:true}).click();
+  }
+  check('Saved-card confirmation fits desktop, tablet and both phone widths without horizontal overflow');
   assert.deepEqual(errors, []);
   check('No browser runtime errors');
   fs.writeFileSync(path.join(out, 'results.json'), JSON.stringify({ checks, errors }, null, 2));

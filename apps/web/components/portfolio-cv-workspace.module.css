@@ -8,14 +8,14 @@
 :global([data-theme="dark"]) .workspace { --cv-card:#0b0d15; --cv-ink:#f3f4f7; --cv-secondary:#c4c8d4; --cv-muted:#aab0bf; --cv-label:#c4c8d4; --cv-row:#11141e; --cv-edge:#252a38; --cv-field:#171a23; --cv-line:#343846; }
 .header { display:flex; flex-wrap:wrap; align-items:flex-end; gap:16px 24px; padding:6px 4px 4px; }
 .headerCopy { flex:1 1 360px; min-width:0; display:flex; flex-direction:column; gap:12px; }
-.eyebrow { font-size:11px; font-weight:800; letter-spacing:.1em; text-transform:uppercase; color:var(--cv-muted); }
-.workspace .heading { margin:0; font-size:clamp(30px,3.4vw,46px); line-height:1.1; letter-spacing:-.04em !important; font-weight:800; text-wrap:balance; }
+.eyebrow { font-size:11px; font-weight: var(--ab-type-heading-weight, 700); letter-spacing:.1em; text-transform:uppercase; color:var(--cv-muted); }
+.workspace .heading { margin:0; font-size:clamp(30px,3.4vw,46px); line-height:1.1; letter-spacing:var(--ab-type-hero-spacing, -.035em) !important; font-weight: var(--ab-type-heading-weight, 700); text-wrap:balance; }
 .subtitle { margin:0; max-width:600px; font-size:15.5px; line-height:1.6; font-weight:500; color:var(--cv-secondary); text-wrap:pretty; }
 .body { display:flex; flex-direction:column; gap:18px; }
 .card { padding:clamp(20px,2.4vw,30px); border-radius:22px; background:var(--cv-card); box-shadow:0 12px 30px #1113180d; display:flex; flex-direction:column; gap:16px; min-width:0; }
 .cardHeader { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px 16px; }
 .cardCopy { display:flex; flex-direction:column; gap:4px; }
-.cardTitle { font-size:17px; font-weight:800; letter-spacing:-.02em; }
+.cardTitle { font-size:17px; font-weight: var(--ab-type-heading-weight, 700); letter-spacing:-.02em; }
 .cardHelp { font-size:13px; font-weight:500; color:var(--cv-secondary); }
 .rows { display:flex; flex-direction:column; gap:10px; }
 .row { position:relative; display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; padding:14px 44px 14px 14px; border-radius:14px; background:var(--cv-row); box-shadow:0 0 0 1px var(--cv-edge) inset; }
@@ -26,7 +26,7 @@
 .textarea { width:100%; padding:12px 14px; border:0; border-radius:12px; background:var(--cv-field); box-shadow:0 0 0 1px var(--cv-line); color:var(--cv-ink); font-size:14px; line-height:1.6; font-weight:500; resize:vertical; font-family:inherit; }
 /* The attachment omits these two shared Artifact classes. Their appearance
    follows the supplied screenshots; all card/row/field values above are inline HTML. */
-.add { display:inline-flex; align-items:center; gap:10px; border:0; padding:0; background:transparent; color:var(--cv-ink); cursor:pointer; text-align:left; font-family:inherit; font-size:13px; font-weight:800; letter-spacing:.015em; line-height:1.2; text-transform:uppercase; }
+.add { display:inline-flex; align-items:center; gap:10px; border:0; padding:0; background:transparent; color:var(--cv-ink); cursor:pointer; text-align:left; font-family:inherit; font-size:13px; font-weight: var(--ab-type-heading-weight, 700); letter-spacing:.015em; line-height:1.2; text-transform:uppercase; }
 .addCircle { flex:0 0 30px; width:30px; height:30px; display:inline-flex; align-items:center; justify-content:center; border:1px solid #ff3157; color:#ff3157; border-radius:50%; }
 .remove { position:absolute; top:8px; right:8px; width:24px; height:24px; padding:0; border:0; background:transparent; color:var(--cv-secondary); cursor:pointer; display:grid; place-items:center; font-family:inherit; font-size:18px; line-height:1; }
 .add:hover .addCircle { color:#fff; background:#ff3157; }
@@ -39,7 +39,7 @@
 .existing dl, .existing ul { padding-left:14px; margin:8px 0; }
 .existing p { margin:4px 0; }
 .navigation { display:flex; justify-content:space-between; gap:12px; padding-top:6px; }
-.previous, .next { cursor:pointer; font-size:12px; font-weight:800; letter-spacing:.055em; text-transform:uppercase; height:34px; padding:0 20px; display:inline-flex; align-items:center; justify-content:center; border-radius:999px; gap:.32em; line-height:1; box-sizing:border-box; white-space:nowrap; }
+.previous, .next { cursor:pointer; font-size:12px; font-weight: var(--ab-type-heading-weight, 700); letter-spacing:.055em; text-transform:uppercase; height:34px; padding:0 20px; display:inline-flex; align-items:center; justify-content:center; border-radius:999px; gap:.32em; line-height:1; box-sizing:border-box; white-space:nowrap; }
 .previous { border:0; background:transparent; color:var(--cv-label); }
 .next { border:1.5px solid transparent; background:var(--cv-ink); color:var(--cv-card); height:38px; padding:0 24px; margin-left:auto; }
 @media(max-width:340px) { .row { grid-template-columns:minmax(0,1fr); } .previous { padding-inline:10px; } .next { padding-inline:16px; } }

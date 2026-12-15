@@ -1,0 +1,32 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { readBillingReport, formatBillingSummary } = require('../billing-job-report.cjs');
+const report = data => 'ARTBOARD_BILLING_REPORT ' + JSON.stringify(data);
+const ready = { mode:'check', date:'2026-12-15', time:'18:30', zone:'Europe/Podgorica', due:0, unresolved:0 };
+test('readiness counters are visible without forwarding unrelated output or private fields', () => {
+  const parsed = readBillingReport('PRIVATE-CREDENTIAL\n'+report({...ready,token:'PRIVATE-CREDENTIAL'}),true);
+  assert.deepEqual(parsed,ready);
+  const text = formatBillingSummary({checkOnly:true,exitCode:0,success:true,result:parsed});
+  assert.match(text,/Dospjele pretplate: 0/);assert.match(text,/Nerazriješene transakcije: 0/);assert.match(text,/bez naplate/);
+  assert(!text.includes('PRIVATE-CREDENTIAL'));
+});
+test('malformed, wrong-mode, negative and injected counters do not become billing results', () => {
+  for(const value of [{...ready,due:-1},{...ready,due:'0\nPRIVATE'},{...ready,due:1.5},{...ready,zone:'PRIVATE'},[],null])
+    assert.equal(readBillingReport(report(value),true),null);
+  assert.equal(readBillingReport(report(ready),false),null);
+  assert.equal(readBillingReport('ARTBOARD_BILLING_REPORT {broken',true),null);
+  assert.match(formatBillingSummary({checkOnly:true,success:true,exitCode:0,result:null}),/detalji nijesu dostupni/);
+});
+test('processing a debit is distinguished from a confirmed successful payment', () => {
+  const result = readBillingReport(report({mode:'run',processed:1,reconciled:2,response:{card:'PRIVATE'}}),false);
+  assert.deepEqual(result,{mode:'run',processed:1,reconciled:2});
+  const text = formatBillingSummary({checkOnly:false,success:true,exitCode:0,result});
+  assert.match(text,/Obrađeni pokušaji naplate: 1/);assert.match(text,/Konačan uspjeh naplate provjeri/);assert(!text.includes('PRIVATE'));
+  const skipped=readBillingReport(report({mode:'run',skipped:'BEFORE_1830',processed:0}),false);
+  assert.match(formatBillingSummary({success:true,result:skipped,exitCode:0}),/preskočena/);
+  assert.equal(readBillingReport(report({mode:'run',skipped:'PRIVATE',processed:0,reconciled:0}),false),null);
+});
+test('a failed worker never renders its counters as a successful result', () => {
+  const text=formatBillingSummary({checkOnly:false,success:false,exitCode:1,result:{mode:'run',processed:1,reconciled:0}});
+  assert.match(text,/nije uspješno završen/);assert(!text.includes('Obrađeni pokušaji naplate: 1'));
+});

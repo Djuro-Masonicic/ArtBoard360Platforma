@@ -1,5 +1,7 @@
 # Premium: prva uplata i mjesečna obnova
 
+> Dopuna 15. decembra 2026: [posebna saglasnost, prikaz i Deregister Premium kartice](premium-saved-card.md). Ta dopuna zamjenjuje ranije napomene da profil ne prikazuje karticu i da brisanje nije podržano.
+
 Implementacija: 2. decembar 2026. **Migracija je primijenjena na zajedničku Railway testnu bazu. Stvarni AllSecure sandbox INITIAL i RECURRING prošli su, uključujući potpisani javni webhook i mail potvrde. Lokalni Windows job ostaje zakazan za 18:30; cloud job nije aktiviran, po odluci korisnika.**
 
 ## Ponovljeni sandbox test, 8. decembar 2026.
@@ -139,11 +141,39 @@ Disable-ScheduledTask -TaskName ArtBoard-Premium-Billing-Test-1830
 
 Runner koristi `C:\Users\<korisnik>\.artboard-secrets\allsecure.env`, ili eksplicitni `--env-file`. Ne prepisuje privatni env i ne prenosi njegove vrijednosti drugom hosting servisu. CLI podržava i `BILLING_CHECK_ONLY=true` za operativnu provjeru.
 
+Od 15. decembra 2026. runner u terminalu prikazuje i stvarne brojače: `--check` ispisuje dospjele pretplate i nerazriješene transakcije, a izvršavanje broj obrađenih pokušaja naplate i provjerenih prethodnih pokušaja. Obrada pokušaja nije potvrda uspješne naplate; konačan rezultat ostaje u webhook/status evidenciji. Oba režima čuvaju iste javne brojače u `result` polju `.data/billing-test-job/last-run.json`. Detaljni stdout/stderr ostaju u privatnom lokalnom dnevniku. Prije korišćenja novog ispisa osvježiti API build.
+
+### Priprema jednog dospijeća za test konzolnog joba
+
+Za aktivan nalog sa potvrđenim INITIAL-om i sačuvanom karticom koristi se posebna konzolna komanda. Podrazumijevani režim je pregled; bez `--apply` ne mijenja datume niti upisuje audit. Dozvoljeni su samo eksplicitni sandbox review nalozi, ista staging konfiguracija i postojeći privatni env kao kod runnera.
+
+```powershell
+# Prvo pregled, bez izmjena.
+node scripts/prepare-billing-test.cjs --email "djuromas+test@gmail.com"
+
+# Izričito pomjeranje samo testne pretplate na današnje dospijeće.
+node scripts/prepare-billing-test.cjs --email "djuromas+test@gmail.com" --apply
+
+# Provjera treba da pokaže jednu dospjelu pretplatu, bez nerazriješenih naplata.
+node scripts/run-billing-test-job.cjs --check
+
+# Posebna komanda koja zaista pokreće sandbox obradu.
+node scripts/run-billing-test-job.cjs
+```
+
+Priprema je dostupna za primjenu poslije 18:30 Europe/Podgorica, tako da test odmah može proći kroz redovni worker bez izmjene sata ili pravila naplate. Pod istim zaključavanjem naloga kao worker provjerava aktivnost, registraciju kartice, saglasnost, završene račune i odsustvo drugih dospjelih/nerazriješenih transakcija. Ne uključuje ponovo otkazano članstvo niti vraća obrisanu karticu.
+
+Prije upisa čuva samo prethodne i nove datume/anchor, ID naloga i reviziju u ignorisanom `.data/billing-test-job/preparations/` folderu. Mijenja isključivo `currentPeriodStart`, `currentPeriodEnd`, `nextBillingDate` i `renewalAnchorDay` testne pretplate: simulirani prethodni mjesec završava danas u 18:30. Plaćeni računi, iznosi, kartična referenca, saglasnosti i potvrde ostaju netaknuti. Promjena je evidentirana u `AllSecureLog` kao `PREMIUM_SANDBOX_TEST / DUE_PREPARED`.
+
+Priprema ne poziva gateway ili mail servis. Naredno ručno ili zakazano pokretanje joba može obraditi pripremljenu pretplatu. Ponavljanje pripreme prije obrade ne pravi dodatni upis; poslije već izvršenog današnjeg konzolnog testa odbija novu pripremu za isti obračunski period. Izolovani testovi provjeravaju pregled bez izmjena, obavezan backup, čuvanje računa i tačno jednu obradu pravim workerom uz lažni bankarski transport.
+
 ### Cloud konfiguracija je pripremljena, nije aktivirana
 
 Workflow `Premium billing (AllSecure sandbox)` koristi `cron: '30 18 * * *'` i `timezone: Europe/Podgorica`. Pokreće istu backend konzolnu komandu, bez HTTP servera. `workflow_dispatch` po defaultu radi read-only provjeru. `concurrency` ne prekida već poslatu obradu, a SQL zaštite sprečavaju duple naplate.
 
-Za aktivaciju su potrebni repo Secrets: `BILLING_DATABASE_URL`, `BILLING_ALLSECURE_API_USERNAME`, `BILLING_ALLSECURE_API_PASSWORD`, `BILLING_ALLSECURE_API_KEY`, `BILLING_ALLSECURE_SHARED_SECRET`, `BILLING_RESEND_API_KEY`, `BILLING_RESEND_FROM_EMAIL`, `BILLING_EMAIL_TEST_RECIPIENT`, te repo varijabla `PREMIUM_BILLING_TEST_ENABLED=true`. Workflowu nijesu potrebni pravi R2 ključevi niti tajna autentifikacije javnog API-ja.
+Za aktivaciju su potrebni repo Secrets: `BILLING_DATABASE_URL`, `BILLING_ALLSECURE_API_USERNAME`, `BILLING_ALLSECURE_API_PASSWORD`, `BILLING_ALLSECURE_API_KEY`, `BILLING_ALLSECURE_SHARED_SECRET`, `BILLING_RESEND_API_KEY`, `BILLING_RESEND_FROM_EMAIL`, te repo varijabla `PREMIUM_BILLING_TEST_ENABLED=true`. Opcioni `BILLING_EMAIL_TEST_RECIPIENT` ostaviti prazno za slanje kupcu. Za izričito traženu privremenu sandbox kopiju podesiti repo varijablu `BILLING_PAYMENT_TEST_COPY_EMAIL=djuromasonicic12345@gmail.com`; API i lokalni job koriste ekvivalentni `PAYMENT_TEST_COPY_EMAIL`. Workflowu nijesu potrebni pravi R2 ključevi niti tajna autentifikacije javnog API-ja.
+
+Privremena kopija odnosi se na potvrde i neuspjele naplate Premiuma, Generatora i Portfolio/CV kupovine. Kupac ostaje `To` primalac, testna kopija je `BCC`, uz isti postojeći idempotency ključ. U sandboxu ova opcija za potvrde plaćanja ima prednost nad starim `EMAIL_TEST_RECIPIENT` preusmjeravanjem. Ne dodaje kopiju emailovima za promjenu lozinke ili drugim obavještenjima i ne radi na produkcionom/live konektoru. Za isključivanje kopije ukloniti novu varijablu. Da bi se oba primaoca koristila i kada javni webhook prvi potvrdi uplatu, objavljeni API i worker moraju imati isti kod i istu postavku kopije.
 
 Korisnik je izričito izabrao da job za sada ostane lokalno. Ključevi nijesu poslati u GitHub Secrets, a varijabla za aktivaciju nije uključena. Pri eventualnom kasnijem prelasku na cloud prvo odobriti prenos ključeva i isključiti lokalni task da ostane jedan scheduler.
 

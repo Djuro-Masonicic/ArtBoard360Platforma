@@ -1,5 +1,5 @@
 const assert = require("node:assert/strict");
-const { chromium } = require("@playwright/test");
+const { chromium, expect } = require("@playwright/test");
 
 (async () => {
   const browser = await chromium.launch({ channel: "chrome", headless: true });
@@ -21,10 +21,28 @@ const { chromium } = require("@playwright/test");
     await page.waitForTimeout(1000);
     assert.equal(await page.locator('#stats strong').count(), 1);
     assert.equal(await page.locator('#stats a img').count(), 3);
+    const initialPortraits = await page.locator('#stats a').evaluateAll(items => items.map(e => e.getAttribute('href')));
+    assert.equal(new Set(initialPortraits).size, 3, 'The preview contains three different artists');
     assert.equal(await page.locator('#stats strong').evaluate(e => getComputedStyle(e).backgroundImage), 'none');
     const portraits = await page.locator('#stats a').evaluateAll(items => items.map(e => ({ x: e.getBoundingClientRect().x, right: e.getBoundingClientRect().right, radius: getComputedStyle(e).borderRadius })));
     assert(portraits.every(p => p.radius === '50%'));
     assert(portraits[1].x < portraits[0].right && portraits[2].x < portraits[1].right);
+    for (let index = 0; index < 3; index++) {
+      const portrait = page.locator('#stats a').nth(index);
+      const originalWidth = await portrait.evaluate(e => e.offsetWidth);
+      await portrait.hover();
+      await expect.poll(() => portrait.evaluate(e => e.getBoundingClientRect().width)).toBeGreaterThan(originalWidth * 1.1);
+      assert.equal(await portrait.evaluate(e => getComputedStyle(e).zIndex), '2');
+    }
+    await page.mouse.move(1, 500);
+    const steps = page.locator('#pridruzi ol > li');
+    for (let index = 0; index < 3; index++) {
+      const step = steps.nth(index), icon = step.locator('.ab-ui-icon');
+      await step.locator('strong').hover();
+      await expect.poll(() => icon.evaluate(e => getComputedStyle(e).backgroundColor)).toBe('rgb(40, 42, 47)');
+      assert.equal(await icon.evaluate(e => getComputedStyle(e).color), 'rgb(255, 255, 255)');
+      assert.notEqual(await icon.evaluate(e => getComputedStyle(e).boxShadow), 'none');
+    }
     assert.equal(await page.locator('#pridruzi [class*="ctaPanel"]').evaluate(e => getComputedStyle(e).backgroundColor), 'rgb(247, 247, 249)');
     assert.equal(await page.locator('#pridruzi h2').evaluate(e => getComputedStyle(e).color), 'rgb(40, 42, 47)');
     assert((await page.locator('[data-artboard-footer]').evaluate(e => getComputedStyle(e).backgroundImage)).includes('radial-gradient'));
@@ -83,8 +101,17 @@ const { chromium } = require("@playwright/test");
     for (const location of await page.locator('[class*="artistMeta"] > span:first-child').allTextContents()) assert.equal(location, cityValue);
     await city.selectOption("");
     const discipline = page.locator('[class*="disciplineFilters"] button').filter({ hasText: /^\s*Slikarstvo\s*$/ });
+    await discipline.hover();
+    assert((await discipline.evaluate(e => getComputedStyle(e).backgroundImage)).includes('linear-gradient'), 'Unselected hover retains the gradient outline');
     await discipline.click();
     assert.equal(await discipline.getAttribute("aria-pressed"), "true");
+    assert(await discipline.evaluate(e => e.matches(':hover')), 'The pointer stays over the newly selected filter');
+    await expect.poll(() => discipline.evaluate(e => getComputedStyle(e).backgroundColor)).toBe('rgb(40, 42, 47)');
+    assert.equal(await discipline.evaluate(e => getComputedStyle(e).backgroundImage), 'none', 'Hover cannot cover the selected fill');
+    assert.equal(await discipline.evaluate(e => getComputedStyle(e).color), 'rgb(255, 255, 255)');
+    await discipline.focus();
+    assert.equal(await discipline.evaluate(e => getComputedStyle(e).backgroundImage), 'none', 'Keyboard focus keeps the selected state');
+    assert.deepEqual(await page.locator('#stats a').evaluateAll(items => items.map(e => e.getAttribute('href'))), initialPortraits, 'Filtering does not reshuffle the preview');
     assert(await cards.count() > 0);
     for (const item of await cards.locator('.artboard-community__disciplines').all()) assert.match(await item.getAttribute('title'), /slikarstvo/i);
     await page.locator('[class*="disciplineFilters"] button').first().click();
@@ -121,7 +148,7 @@ const { chromium } = require("@playwright/test");
       assert.equal(layout.disciplineWeight, "500");
     }
     assert.deepEqual(errors, []);
-    console.log("Passed: hover/focus slideshow, hidden tab/reduced motion, lazy alternates, search, filters, sorting, pagination, all 25 discipline icons/labels match ArtBoard, six responsive widths and no runtime errors.");
+    console.log("Passed: portrait hover stacking, stable random preview during filtering, whole-card icon hover, selected-filter hover/focus, slideshow, search, sorting, pagination, all 25 discipline icons, six responsive widths and no runtime errors.");
   } finally {
     await browser.close();
   }

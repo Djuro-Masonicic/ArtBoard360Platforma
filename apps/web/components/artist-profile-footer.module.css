@@ -223,6 +223,7 @@
   background-size: var(--ab-dark-texture-size);
 }
 .artboardHomeFooter::before { display: none; }
+.contactStudioFooter:global(.studio-footer) { border-radius: 14px; background: #0b0d12; background-image: var(--ab-dark-texture); background-size: var(--ab-dark-texture-size); }
 .artboardHomeFooter .identity > p,
 .artboardHomeFooter .column a { color: #bcc1cc; font-weight: 300; }
 .artboardHomeFooter .identity > strong,

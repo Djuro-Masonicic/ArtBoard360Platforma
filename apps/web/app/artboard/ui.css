@@ -48,7 +48,7 @@ html[data-artboard-ui] :is(.ab-cta-primary, .ab-cta-adaptive, .ab-cta-primary-gr
   color: #fff !important;
   animation: var(--ab-ui-fill-animation) !important;
 }
-html[data-artboard-ui] :is(.ab-cta-secondary, .ab-cta-secondary-group > button):not(:disabled):not([aria-disabled="true"]):is(:hover, :focus-visible) {
+html[data-artboard-ui] :is(.ab-cta-secondary, .ab-cta-secondary-group > button):not(:disabled):not([aria-disabled="true"]):not(.ab-discipline-chip[aria-pressed="true"]):is(:hover, :focus-visible) {
   border-color: transparent !important;
   background-color: transparent !important;
   background-image: linear-gradient(var(--ab-cta-surface), var(--ab-cta-surface)), var(--ab-brand-cta-gradient) !important;

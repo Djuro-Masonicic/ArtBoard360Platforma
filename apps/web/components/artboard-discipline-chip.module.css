@@ -23,9 +23,9 @@
 button.chip { cursor: pointer; transition: transform 160ms ease, background-color 160ms ease, color 160ms ease; }
 button.chip:hover:not(:disabled) { transform: translateY(-2px); }
 button.chip:focus-visible { outline: 2px solid #1673f2; outline-offset: 4px; }
-.chip[aria-pressed="true"] { border-color: #282a2f; background: #282a2f; color: #fff; }
+.chip[aria-pressed="true"] { --ab-cta-border: #282a2f; border-color: #282a2f; background: #282a2f; color: #fff; }
 .chip[aria-pressed="true"] svg { color: inherit; }
 .chip:disabled { opacity: .55; cursor: not-allowed; }
 :global([data-theme="dark"]) .chip { background: #111318; border-color: #3b4050; color: #f3f4f7; }
-:global([data-theme="dark"]) .chip[aria-pressed="true"] { background: #f3f4f7; border-color: #f3f4f7; color: #282a2f; }
+:global([data-theme="dark"]) .chip[aria-pressed="true"] { --ab-cta-border: #f3f4f7; background: #f3f4f7; border-color: #f3f4f7; color: #282a2f; }
 @media (prefers-reduced-motion: reduce) { button.chip { transition: none; } }

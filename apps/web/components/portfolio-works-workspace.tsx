@@ -1,12 +1,14 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import type { PortfolioProject } from "@/types/api";
 import type { UpdatePortfolioArtworkPayload } from "@/services/portfolio-projects";
 import styles from "./portfolio-works-workspace.module.css";
 
 type Artwork = PortfolioProject["artworks"][number];
 type Props = {
+  collectionsContent?: ReactNode;
+  totalSteps?: number;
   artworks: Artwork[];
   selectedArtworks: Artwork[];
   collectionsMode: boolean;
@@ -23,18 +25,19 @@ type Props = {
   nextStepLabel?: string;
 };
 
-export function PortfolioWorksWorkspace({ artworks, selectedArtworks, collectionsMode, isMemoryGuest, isBusy, isUploadingArtwork,
+export function PortfolioWorksWorkspace({ artworks, selectedArtworks, collectionsMode, isMemoryGuest, isBusy, isUploadingArtwork, collectionsContent, totalSteps = collectionsMode ? 5 : 4,
   onChooseArtworks, onUploadArtworks, onToggleArtwork, onUpdateArtwork, onReorderArtwork, onPrevious, onNext, nextStepLabel = "Dizajn" }: Props) {
   const input = useRef<HTMLInputElement>(null);
   const [dragged, setDragged] = useState<string | null>(null), [target, setTarget] = useState<string | null>(null);
   const positions = new Map(selectedArtworks.map((artwork, index) => [artwork.id, index + 1]));
   return <div className={styles.workspace}>
     <header className={styles.header}><div className={styles.headerCopy}>
-      <span className={styles.eyebrow}>{collectionsMode ? "Korak 3 od 6" : "Korak 2 od 4"}</span>
-      <h1 className={styles.heading}>Radovi i detalji</h1>
+      <span className={styles.eyebrow}>Korak 2 od {totalSteps}</span>
+      <h1 className={styles.heading}>{collectionsMode ? "Radovi i kolekcije" : "Radovi i detalji"}</h1>
       <p className={styles.subtitle}>Izaberi radove i redoslijed, pa dopuni naziv, tehniku, dimenzije i opis.</p>
     </div></header>
     <div className={styles.body}>
+      {collectionsContent}
       <div className={styles.summary}>
         <span className={styles.count}>{selectedArtworks.length} radova u PDF-u</span>
         <div className={styles.progress} aria-hidden="true"><span style={{ width: `${Math.min(100, selectedArtworks.length / 30 * 100)}%` }} /></div>
@@ -73,7 +76,7 @@ export function PortfolioWorksWorkspace({ artworks, selectedArtworks, collection
       </section>
     </div>
     <nav className={styles.navigation} aria-label="Navigacija kroz korake">
-      <button className={styles.previous} type="button" onClick={onPrevious}>← {collectionsMode ? "Kolekcije" : "Podaci"}</button>
+      <button className={styles.previous} type="button" onClick={onPrevious}>← Podaci</button>
       <button className={styles.next} type="button" onClick={onNext}>Dalje: {nextStepLabel} →</button>
     </nav>
   </div>;
