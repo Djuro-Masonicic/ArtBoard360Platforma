@@ -10,8 +10,9 @@ import { PremiumBillingService } from "../src/modules/payments/premium-billing.s
 import { env } from "../src/config/env";
 import { PrismaService } from "../src/prisma/prisma.service";
 import { BILLING_TIME, BILLING_ZONE, dateLabel, localDate } from "../src/modules/payments/billing-calendar";
+import { PremiumCardService } from "../src/modules/payments/premium-card.service";
 
-@Module({ imports: [PrismaModule, MailModule], providers: [PremiumBillingService, BillingClock, AllSecureGatewayService, AllSecureAuditService] })
+@Module({ imports: [PrismaModule, MailModule], providers: [PremiumBillingService, PremiumCardService, BillingClock, AllSecureGatewayService, AllSecureAuditService] })
 class BillingCommandModule {}
 
 async function main() {
@@ -28,9 +29,14 @@ async function main() {
         due: await prisma.artistSubscription.count({ where: { provider: "allsecure", cancelAtPeriodEnd: false, suspendedAt: null, nextBillingDate: { lte: dateLabel(localDate(new Date())) } } }),
         unresolved: await prisma.subscriptionPaymentAttempt.count({ where: { status: { in: ["SUBMITTED", "PENDING", "UNKNOWN"] } } }),
         sandboxFirstRenewal: await app.get(PremiumBillingService).sandboxFirstRenewalReadiness(),
+        cardCleanup: await app.get(PremiumCardService).expiredCancellationReadiness(),
       };
       console.info("ARTBOARD_BILLING_REPORT " + JSON.stringify(readiness));
-    } else console.info("ARTBOARD_BILLING_REPORT " + JSON.stringify({ mode: "run", ...await app.get(PremiumBillingService).runDue() }));
+    } else {
+      const billing = await app.get(PremiumBillingService).runDue();
+      const cardCleanup = await app.get(PremiumCardService).cleanupExpiredCancellations();
+      console.info("ARTBOARD_BILLING_REPORT " + JSON.stringify({ mode: "run", ...billing, cardCleanup }));
+    }
   }
   finally { await app.close(); }
 }

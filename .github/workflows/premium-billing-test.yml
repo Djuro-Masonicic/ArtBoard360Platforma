@@ -1,9 +1,6 @@
 name: Premium billing (AllSecure sandbox)
 
 on:
-  schedule:
-    - cron: '*/30 * * * *'
-      timezone: Europe/Podgorica
   workflow_dispatch:
     inputs:
       check_only:

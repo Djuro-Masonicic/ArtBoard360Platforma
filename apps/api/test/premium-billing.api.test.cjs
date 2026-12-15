@@ -18,7 +18,7 @@ const { PremiumBillingService, BillingClock } = require('../src/modules/payments
 const { PremiumBillingController } = require('../src/modules/payments/premium-billing.controller');
 const { PremiumCardService } = require('../src/modules/payments/premium-card.service');
 const { PremiumCardController } = require('../src/modules/payments/premium-card.controller');
-const { premiumCardSummary, premiumCardId } = require('../src/modules/payments/premium-card-registration');
+const { premiumCardSummary, premiumCardId, expiredCardRemovalKey } = require('../src/modules/payments/premium-card-registration');
 const { PREMIUM_CARD_CONSENT_VERSION } = require('../src/modules/payments/premium-card-consent');
 const { prepareSandboxDueTest } = require('../src/modules/payments/premium-sandbox-due-test');
 const { AllSecureAuditService } = require('../src/modules/payments/allsecure-audit.service');
@@ -824,4 +824,121 @@ test('SQL reset refuses in-flight transactions and rolls back without rewriting 
   await assert.rejects(()=>resetWithSql(a),/UNFINISHED_BILLING_MUST_BE_RESOLVED/);
   assert.deepEqual(await sub(a),s);assert.deepEqual(await prisma.subscriptionInvoice.findMany({where:{subscriptionId:s.id},orderBy:{id:'asc'}}),invoices);
   assert.equal(await prisma.allSecureLog.count({where:{artistAccountId:a.id}}),logs);assert.equal(calls.length,0);
+});
+
+// These final fixtures isolate the expiry sweep from older, deliberately cancelled fixtures.
+async function expiredCardFixture(){
+  const a=await activated();
+  await prisma.artistAccount.updateMany({where:{id:{not:a.id}},data:{isActive:false}});
+  await billing.setRenewal(a.id,false);calls=[];mails=[];cardCalls=[];statusCalls=[];
+  return a;
+}
+
+test('cancel retains the registered card until paid expiry; resuming before expiry prevents automatic removal',async()=>{
+  const a=await expiredCardFixture(),s=await sub(a);
+  clockDate='2027-01-01T17:29:59Z';
+  assert.deepEqual(await cards.expiredCancellationReadiness(),{enabled:true,due:0,pending:0,failed:0});
+  assert.equal((await cards.cleanupExpiredCancellations()).requested,0);assert.equal(cardCalls.length,0);
+  assert.equal(hasPremiumAccess(await sub(a),new Date(clockDate)),true);assert((await savedCard(a)).paymentMethod);
+  await billing.setRenewal(a.id,true);clockDate='2027-01-01T17:30:00Z';
+  assert.equal((await cards.cleanupExpiredCancellations()).requested,0);assert.equal(cardCalls.length,0);
+  assert.equal((await sub(a)).registeredTransactionId,s.registeredTransactionId);assert.equal((await sub(a)).cancelAtPeriodEnd,false);
+});
+
+test('expired cancelled cards are removed once across parallel workers and retries; paid history is unchanged',async()=>{
+  const a=await expiredCardFixture(),s=await sub(a);
+  const invoices=await prisma.subscriptionInvoice.findMany({where:{subscriptionId:s.id},orderBy:{id:'asc'}});
+  const key=expiredCardRemovalKey(s);assert.match(key,/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/);
+  assert.equal(expiredCardRemovalKey({...s}),key);assert.notEqual(expiredCardRemovalKey({...s,registeredTransactionId:randomUUID()}),key);
+  clockDate='2027-01-01T17:30:00Z';
+  const before=await prisma.subscriptionCardRemoval.count();
+  assert.deepEqual(await cards.expiredCancellationReadiness(),{enabled:true,due:1,pending:0,failed:0});
+  assert.equal(await prisma.subscriptionCardRemoval.count(),before);assert.equal(cardCalls.length,0);
+  const results=await Promise.all([cards.cleanupExpiredCancellations(),cards.cleanupExpiredCancellations()]);
+  assert.equal(results.reduce((n,r)=>n+r.requested,0),1);assert.equal(cardCalls.length,1);
+  assert.equal(cardCalls[0].referenceUuid,s.registeredTransactionId);assert.equal((await removalRecord(key)).status,'SUCCEEDED');
+  assert.equal(await prisma.allSecureLog.count({where:{artistAccountId:a.id,operation:'PREMIUM_CARD_EXPIRY',stage:'RESERVED'}}),1);
+  assert.equal((await cards.cleanupExpiredCancellations()).requested,0);assert.equal(cardCalls.length,1);
+  assert.deepEqual(await cards.expiredCancellationReadiness(),{enabled:true,due:0,pending:0,failed:0});
+  assert.equal((await savedCard(a)).paymentMethod,null);assert.equal(hasPremiumAccess(await sub(a),new Date(clockDate)),false);
+  assert.equal((await sub(a)).currentPeriodEnd.toISOString(),s.currentPeriodEnd.toISOString());
+  assert.deepEqual(await prisma.subscriptionInvoice.findMany({where:{subscriptionId:s.id},orderBy:{id:'asc'}}),invoices);
+  assert.equal(calls.length,0);assert.equal(mails.length,0);
+});
+
+test('expiry cleanup reconciles an uncertain Deregister without sending it again',async()=>{
+  const a=await expiredCardFixture();clockDate='2027-01-01T17:30:00Z';cardMode='unknown';
+  assert.deepEqual(await cards.cleanupExpiredCancellations(),{requested:1,confirmed:0,pending:1,failed:0,deferred:0});
+  const id=cardCalls[0].merchantTransactionId,valid=transactions.get(id);transactions.delete(id);
+  assert.deepEqual(await cards.expiredCancellationReadiness(),{enabled:true,due:0,pending:1,failed:0});
+  await cards.cleanupExpiredCancellations();assert.equal(cardCalls.length,1);assert((await savedCard(a)).paymentMethod);
+  transactions.set(id,{...valid,transactionStatus:'SUCCESS'});clockDate='2027-01-01T17:30:31Z';
+  assert.deepEqual(await cards.cleanupExpiredCancellations(),{requested:0,confirmed:1,pending:0,failed:0,deferred:0});
+  assert.equal(cardCalls.length,1);assert.equal((await savedCard(a)).paymentMethod,null);
+  await cards.cleanupExpiredCancellations();assert.equal(cardCalls.length,1);
+});
+
+test('definitive automatic removal failure is reported without repeated POSTs; explicit manual retry still works',async()=>{
+  const a=await expiredCardFixture();clockDate='2027-01-01T17:30:00Z';cardMode='failure';
+  assert.equal((await cards.cleanupExpiredCancellations()).failed,1);assert.equal(cardCalls.length,1);
+  assert.deepEqual(await cards.expiredCancellationReadiness(),{enabled:true,due:0,pending:0,failed:1});
+  cardMode='success';assert.equal((await cards.cleanupExpiredCancellations()).failed,1);assert.equal(cardCalls.length,1);
+  assert.equal((await removeCard(a)).body.status,'SUCCEEDED');assert.equal(cardCalls.length,2);
+  assert.equal((await cards.cleanupExpiredCancellations()).requested,0);assert.equal(cardCalls.length,2);
+  assert.equal((await savedCard(a)).paymentMethod,null);
+});
+
+test('expiry worker checks an existing manual pending deletion instead of creating a second operation',async()=>{
+  const a=await expiredCardFixture();cardMode='pending';const r=await removeCard(a),op=await removalRecord(r.body.id);
+  clockDate='2027-01-01T17:30:00Z';const valid=transactions.get(op.id);
+  transactions.set(op.id,{...valid,transactionStatus:'SUCCESS'});
+  assert.equal((await cards.cleanupExpiredCancellations()).confirmed,1);assert.equal(cardCalls.length,1);
+  assert.equal(await prisma.subscriptionCardRemoval.count({where:{subscriptionId:(await sub(a)).id}}),1);
+});
+
+test('in-flight payment defers expiry removal; resolving it allows one subsequent Deregister',async()=>{
+  const a=await expiredCardFixture(),s=await sub(a);clockDate='2027-01-01T17:30:00Z';
+  const invoice=await prisma.subscriptionInvoice.create({data:{subscriptionId:s.id,amountCents:890,status:'OPEN',periodStart:s.currentPeriodEnd,
+    periodEnd:new Date('2027-02-01T17:30:00Z'),dueDate:calendar.dateLabel('2027-01-01'),
+    attempts:{create:{operationKey:randomUUID(),kind:'RECURRING',status:'UNKNOWN',attemptDate:calendar.dateLabel('2027-01-01')}}},include:{attempts:true}});
+  assert.equal((await cards.cleanupExpiredCancellations()).deferred,1);assert.equal(cardCalls.length,0);
+  await prisma.subscriptionPaymentAttempt.update({where:{id:invoice.attempts[0].id},data:{status:'FAILED'}});
+  assert.equal((await cards.cleanupExpiredCancellations()).requested,1);assert.equal(cardCalls.length,1);
+});
+
+test('reservation rechecks cancellation, paid expiry and current card after candidate selection',async()=>{
+  const a=await expiredCardFixture(),s=await sub(a);clockDate='2027-01-01T17:30:00Z';
+  const page=cards.expiredCancellationPage.bind(cards);
+  for(const change of [{cancelAtPeriodEnd:false},{currentPeriodEnd:new Date('2027-02-01T17:30:00Z')},{registeredTransactionId:randomUUID()}]){
+    await prisma.artistSubscription.update({where:{id:s.id},data:{cancelAtPeriodEnd:true,currentPeriodEnd:s.currentPeriodEnd,registeredTransactionId:s.registeredTransactionId}});
+    let changed=false;
+    cards.expiredCancellationPage=async(...args)=>{const rows=await page(...args);if(rows.length&&!changed){changed=true;await prisma.artistSubscription.update({where:{id:s.id},data:change});}return rows;};
+    try{await cards.cleanupExpiredCancellations();assert.equal(cardCalls.length,0);}finally{cards.expiredCancellationPage=page;}
+  }
+});
+
+test('expiry cleanup is restricted to the opted-in sandbox worker and excludes active or inactive-account registrations',async()=>{
+  const a=await expiredCardFixture();clockDate='2027-01-01T17:30:00Z';
+  for(const [key,value] of [['billingWorkerEnabled',false],['appEnv','production'],['allsecureSandboxEnabled',false],['allsecureApiOrigin','https://live.example.invalid']]){
+    const old=env[key];env[key]=value;
+    assert.deepEqual(await cards.expiredCancellationReadiness(),{enabled:false,due:0,pending:0,failed:0});
+    await assert.rejects(()=>cards.cleanupExpiredCancellations());env[key]=old;
+  }
+  await prisma.artistAccount.update({where:{id:a.id},data:{isActive:false}});
+  assert.equal((await cards.expiredCancellationReadiness()).due,0);assert.equal((await cards.cleanupExpiredCancellations()).requested,0);
+  await prisma.artistAccount.update({where:{id:a.id},data:{isActive:true}});
+  await prisma.artistSubscription.update({where:{artistAccountId:a.id},data:{cancelAtPeriodEnd:false}});
+  assert.equal((await cards.cleanupExpiredCancellations()).requested,0);assert.equal(cardCalls.length,0);
+});
+
+test('expiry sweep pages over one hundred cancelled registrations and ignores deletions of an older card',async()=>{
+  const a=await expiredCardFixture(),s=await sub(a);clockDate='2027-01-01T17:30:00Z';
+  await prisma.subscriptionCardRemoval.create({data:{subscriptionId:s.id,operationKey:randomUUID(),referenceUuid:randomUUID(),status:'SUCCEEDED',submittedAt:new Date(clockDate)}});
+  for(let n=0;n<100;n++){
+    const b=await artist();await prisma.artistSubscription.create({data:{artistAccountId:b.id,plan:'PLATINUM',provider:'allsecure',cancelAtPeriodEnd:true,
+      currentPeriodStart:new Date('2026-12-01T11:38:00Z'),currentPeriodEnd:s.currentPeriodEnd,registeredTransactionId:randomUUID()}});
+  }
+  assert.equal((await cards.expiredCancellationReadiness()).due,101);assert.equal(cardCalls.length,0);
+  assert.equal((await cards.cleanupExpiredCancellations()).confirmed,101);assert.equal(cardCalls.length,101);
+  assert.equal((await cards.expiredCancellationReadiness()).due,0);await cards.cleanupExpiredCancellations();assert.equal(cardCalls.length,101);
 });

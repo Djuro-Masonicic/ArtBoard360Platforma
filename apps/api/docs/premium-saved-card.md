@@ -31,6 +31,20 @@ Potpisani `DEREGISTER` callback se obrađuje odvojeno od `DEBIT` poruke. Rezulta
 
 Stara registraciona referenca ostaje kao istorijski podatak zbog identiteta prethodnog recurring perioda. Trajna evidencija brisanja blokira njenu upotrebu u workeru, ručnoj testnoj obnovi, reaktivaciji i promjeni iznosa. Ona nije javno dostupna. Nerazriješen zahtjev se razrješava webhookom ili provjerom statusa iz profila; nema automatskog ponavljanja Deregister poziva.
 
+## Automatsko uklanjanje poslije isteka otkazanog članstva
+
+Dopuna 16. decembra 2026: otkazivanje članstva odmah isključuje buduće obnove, ali ne šalje Deregister dok traje plaćeni period. Korisnik može nastaviti pretplatu prije isteka. Potvrda otkazivanja i prikaz otkazanog članstva objašnjavaju kada će kartica biti uklonjena. Dugme **Obriši karticu** i dalje šalje zahtjev odmah, uz posebnu potvrdu.
+
+Ista konzolna komanda billing joba nakon obrade naplata provjerava otkazane AllSecure Premium pretplate kojima je plaćeni period istekao. Obrada kartica radi tokom cijelog dana, čak i kada su redovne mjesečne naplate preskočene prije 18:30. Radi samo na uključenom sandbox workeru (`BILLING_WORKER_ENABLED=true`, neprodukcijski `APP_ENV`, sandbox uključen i tačan sandbox origin). Za ovaj dodatak nema nove migracije ili repo varijable.
+
+Kandidati se čitaju u stranicama od 100. Neposredno prije rezervacije, pod istim zaključavanjem vlasnika kao naplata i nastavak članstva, ponovo se provjeravaju otkazivanje, istek i trenutna kartična registracija. Nastavak pretplate, produžen plaćeni period ili promijenjena kartica sprečavaju brisanje zastarjele kartice. Nerazriješena naplata odlaže brisanje do njenog konačnog ishoda.
+
+Svaka registracija ima stabilan ključ automatskog Deregister zahtjeva u postojećoj tabeli `SubscriptionCardRemoval`. Paralelni workeri i kasnija pokretanja ne šalju drugi zahtjev. Neizvjestan ili pending rezultat razrješava se provjerom statusa ili webhookom, bez ponovnog POST-a. Definitivno odbijanje ostaje u izvještaju kao `failed`; korisnik može potvrditi novi ručni pokušaj. Kartica se skriva tek nakon potvrde uspjeha. Plaćeni računi, periodi i istorija se ne brišu.
+
+Rezervacija se evidentira u `AllSecureLog` kao `PREMIUM_CARD_EXPIRY / RESERVED`, a transport koristi postojeći sanitizovani audit. `--check` samo prikazuje `cardCleanup: { enabled, due, pending, failed }`, bez slanja Deregistera ili izmjene baze. Stvarna obrada vraća `cardCleanup: { requested, confirmed, pending, failed, deferred }`. Ti brojači su vidljivi i u lokalnom izvještaju joba.
+
+Izolovani API testovi provjeravaju istek, nastavak članstva, paralelne workere, neizvjestan i odbijen odgovor, postojeći ručni zahtjev, nerazriješenu naplatu, promjenu kandidata prije rezervacije i više od 100 kartica. Bankarski transport i mail su lažni; provjera ne briše stvarne sandbox kartice.
+
 ## Migracija i provjera
 
 Prije pokretanja novog API-ja primijeniti migraciju `20261215150000_premium_saved_card` i generisati Prisma klijent. Migracija dodaje samo tabelu operacija brisanja i dvije nullable kolone saglasnosti. Ne mijenja postojeće kartice, uplate ili plaćene periode. Dana 15. decembra 2026. primijenjena je na izolovanu lokalnu bazu i postojeću zajedničku Railway staging/sandbox bazu, nakon provjere da je jedina migracija na čekanju. Prisma klijent i lokalni backend build su osvježeni. Kod ove izmjene nije pushovan niti deployovan.

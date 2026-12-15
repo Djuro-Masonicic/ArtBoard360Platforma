@@ -1,6 +1,6 @@
 # Premium: prva uplata i mjesečna obnova
 
-> Dopuna 15. decembra 2026: [posebna saglasnost, prikaz i Deregister Premium kartice](premium-saved-card.md). Ta dopuna zamjenjuje ranije napomene da profil ne prikazuje karticu i da brisanje nije podržano.
+> Dopune 15–16. decembra 2026: [posebna saglasnost, prikaz, ručni Deregister i automatsko uklanjanje kartice nakon isteka otkazanog Premiuma](premium-saved-card.md). Te dopune zamjenjuju ranije napomene da profil ne prikazuje karticu i da brisanje nije podržano.
 
 Implementacija: 2. decembar 2026. **Migracija je primijenjena na zajedničku Railway testnu bazu. Stvarni AllSecure sandbox INITIAL i RECURRING prošli su, uključujući potpisani javni webhook i mail potvrde. Lokalni Windows job ostaje zakazan za 18:30; cloud job nije aktiviran, po odluci korisnika.**
 
@@ -169,13 +169,13 @@ Priprema ne poziva gateway ili mail servis. Naredno ručno ili zakazano pokretan
 
 ### GitHub scheduler i ubrzana prva sandbox obnova
 
-Workflow `Premium billing (AllSecure sandbox)` koristi `cron: '*/30 * * * *'` i `timezone: Europe/Podgorica`: provjera je na svakih 30 minuta. Pokreće istu backend konzolnu komandu, bez HTTP servera. `workflow_dispatch` po defaultu radi read-only provjeru. `concurrency` ne prekida već poslatu obradu, a SQL zaštite sprečavaju duple naplate. Redovne mjesečne naplate i dalje poštuju termin 18:30 i datum dospijeća.
+Na zahtjev korisnika 16. decembra 2026. uklonjen je automatski raspored iz workflowa `Premium billing (AllSecure sandbox)`. Workflow se pokreće ručno kroz `Run workflow` i koristi istu backend konzolnu komandu, bez HTTP servera. `workflow_dispatch` po defaultu radi read-only provjeru. `concurrency` ne prekida već poslatu obradu, a SQL zaštite sprečavaju duple naplate. Redovne mjesečne naplate i dalje poštuju termin 18:30 i datum dospijeća; ručno pokretanje provjerava samo ono što je tada spremno. Uklanjanje rasporeda stupa na snagu tek nakon pusha izmijenjenog workflowa na podrazumijevanu granu.
 
 Za završnu AllSecure provjeru repo varijabla `PREMIUM_SANDBOX_FIRST_RENEWAL_ENABLED=true` uključuje jednu automatsku ubrzanu obnovu po potvrđenoj početnoj (`INITIAL`) uplati. Na izričit zahtjev korisnika važi za sve aktivne Premium naloge sa AllSecure pretplatom, bez ograničenja email adrese. Opcija i dalje radi isključivo sa sandbox konektorom i na workeru; podrazumijevano je isključena. Na API servisu nije potrebno uključiti ovu varijablu. Privremeni režim isključiti nakon provjere sa AllSecureom; ne radi na produkcionom/live konektoru.
 
 Lista kandidata se čita u stranicama od 100 naloga. Ovo proširenje automatskog joba ne otvara ručno dugme za neograničene testne naplate svim korisnicima: ručni review endpoint i CLI za simulaciju dospijeća zadržavaju svoju listu odobrenih naloga.
 
-Pri zakazanom izvršavanju prva obnova postaje dostupna 30 minuta nakon potvrđene početne uplate, tokom cijelog dana. Job je šalje na prvom narednom pokretanju; GitHub može kasniti. Pri ručnom `Run workflow` pokretanju workflow postavlja `PREMIUM_SANDBOX_FIRST_RENEWAL_IMMEDIATE=true`: svaka još neobnovljena Premium pretplata sa potvrđenom početnom uplatom može dobiti svoju jednu obnovu odmah, bez čekanja 30 minuta ili 18:30. Početna uplata mora već biti konačno potvrđena i njen timestamp mora prethoditi obnovi. Read-only ručni pregled koristi isti kriterijum, ali ništa ne naplaćuje. Zakazani događaj uvijek postavlja ovu opciju na `false`.
+Pri ručnom `Run workflow` pokretanju workflow postavlja `PREMIUM_SANDBOX_FIRST_RENEWAL_IMMEDIATE=true`: svaka još neobnovljena Premium pretplata sa potvrđenom početnom uplatom može dobiti svoju jednu obnovu odmah, bez čekanja 30 minuta ili 18:30. Početna uplata mora već biti konačno potvrđena i njen timestamp mora prethoditi obnovi. Read-only ručni pregled koristi isti kriterijum, ali ništa ne naplaćuje. Backend zadržava mogućnost odložene prve obnove nakon 30 minuta kada immediate opcija nije uključena, ali trenutni workflow nema automatski raspored.
 
 Za AllSecure test: potvrditi novu početnu Premium uplatu na sajtu, zatim u GitHub Actions otvoriti `Premium billing (AllSecure sandbox)` → `Run workflow` → `main`, isključiti `Read-only readiness check` i pokrenuti. Nije potreban SQL, promjena datuma pretplate ili čekanje 30 minuta. Workflow obrađuje sve kvalifikovane pretplate; nalozi sa već izvršenim testom ne dobijaju još jedan ubrzani pokušaj. Poslije prve obnove provjeriti `firstRenewalsProcessed`, istoriju plaćanja i potvrde.
 
@@ -220,4 +220,4 @@ node apps/web/test/premium-subscription.browser.cjs
 
 Setup gradi prethodnu šemu iz lokalnog schema fajla i primjenjuje tačan SQL nove migracije u praznoj testnoj bazi. Ne briše i ne resetuje postojeće tabele. Testovi koriste izmišljene naloge, lažni bankarski transport i lažni mail.
 
-Preostale operativne granice: ručna provjera nerazriješenih bankarskih transakcija; refund/chargeback obrada i automatsko upravljanje isteklom registrovanom karticom nijesu dio ove podfaze. Worker koristi paginaciju po 100 zapisa i obrađuje naredne stranice u istom pokretanju; bankarske pozive šalje redom. Prije većeg obima treba dodati monitoring trajanja i upozorenja za nerazriješene transakcije. Za aktivnu karticu se ne prikazuje izmišljeni brand/last4. Promjena kartice trenutno ide kroz eksplicitnu obnovu suspendovanog članstva.
+Preostale operativne granice: ručna provjera nerazriješenih bankarskih transakcija i refund/chargeback obrada. Automatsko uklanjanje kartice nakon isteka otkazanog Premiuma opisano je u dopuni za sačuvane kartice; to nije detekcija datuma isteka same platne kartice. Worker koristi paginaciju po 100 zapisa i obrađuje naredne stranice u istom pokretanju; bankarske pozive šalje redom. Prije većeg obima treba dodati monitoring trajanja i upozorenja za nerazriješene transakcije. Za aktivnu karticu se ne prikazuje izmišljeni brand/last4. Promjena kartice trenutno ide kroz eksplicitnu obnovu suspendovanog članstva.

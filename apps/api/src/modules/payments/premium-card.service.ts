@@ -1,11 +1,12 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
 import { PrismaService } from "../../prisma/prisma.service";
 import { AllSecureGatewayService } from "./allsecure-gateway.service";
 import { AllSecureAuditService } from "./allsecure-audit.service";
 import { BillingClock } from "./premium-billing.service";
 import { gatewayErrorCodes } from "./allsecure-response";
-import { pendingCardRemoval, premiumCardId, publicCardRemoval } from "./premium-card-registration";
+import { expiredCardRemovalKey, pendingCardRemoval, premiumCardId, publicCardRemoval } from "./premium-card-registration";
+import { env } from "../../config/env";
 
 type Outcome = "OK" | "ERROR" | "PENDING";
 const record = (v: unknown): Record<string, unknown> => v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : {};
@@ -20,6 +21,13 @@ export class PremiumCardService {
   }
 
   async remove(owner: string, operationKey: string, cardId: string, consent: boolean) {
+    const result = await this.removeRegistered(owner, operationKey, cardId, consent);
+    if (!result) throw new ConflictException("Zahtjev za brisanje više nije primjenjiv.");
+    const { submittedNow: _submittedNow, ...publicResult } = result;
+    return publicResult;
+  }
+
+  private async removeRegistered(owner: string, operationKey: string, cardId: string, consent: boolean, expiredCancellationOnly = false) {
     if (consent !== true) throw new BadRequestException("Potvrdi brisanje kartice i isključivanje budućih obnova.");
     this.gateway.assertConfigured();
     return this.audit.run(async () => {
@@ -36,6 +44,7 @@ export class PremiumCardService {
         const s = account.subscription;
         if (!s || s.provider !== "allsecure" || !s.registeredTransactionId) throw new ConflictException("Nema registrovane Premium kartice.");
         if (premiumCardId(s) !== cardId) throw new ConflictException("Kartica je promijenjena. Osvježi stranicu prije brisanja.");
+        if (expiredCancellationOnly && (s.plan !== "PLATINUM" || !s.cancelAtPeriodEnd || !s.currentPeriodEnd || s.currentPeriodEnd > this.clock.now())) return { skipped: true };
         const previous = await tx.subscriptionCardRemoval.findFirst({ where: { subscriptionId: s.id, referenceUuid: s.registeredTransactionId,
           status: { in: [...pendingCardRemoval, "SUCCEEDED"] } }, orderBy: { submittedAt: "desc" } });
         if (previous) return { operation: previous, send: false };
@@ -49,8 +58,12 @@ export class PremiumCardService {
         await tx.subscriptionPaymentAttempt.updateMany({ where: { invoice: { subscriptionId: s.id }, status: "CREATED" }, data: { status: "ABANDONED" } });
         const operation = await tx.subscriptionCardRemoval.create({ data: { subscriptionId: s.id, operationKey,
           referenceUuid: s.registeredTransactionId, status: "SUBMITTED", submittedAt: now } });
+        if (expiredCancellationOnly) await tx.allSecureLog.create({ data: { correlationId: operation.id, environment: env.appEnv,
+          sandbox: env.allsecureSandboxEnabled, direction: "INTERNAL", operation: "PREMIUM_CARD_EXPIRY", stage: "RESERVED",
+          artistAccountId: owner, product: "PREMIUM", metadata: { operationKey, expiredPeriodEnd: s.currentPeriodEnd!.toISOString() } } });
         return { operation, send: true };
       });
+      if ("skipped" in reserved) return null;
       const op = reserved.operation;
       await this.audit.bindCardRemoval(op.id);
       if (reserved.send) {
@@ -64,8 +77,65 @@ export class PremiumCardService {
           } else await this.uncertain(op.id, response.uuid ? "PENDING" : "UNKNOWN");
         } catch { await this.uncertain(op.id, "UNKNOWN"); }
       }
-      return publicCardRemoval(await this.prisma.subscriptionCardRemoval.findUniqueOrThrow({ where: { id: op.id } }));
+      return { ...publicCardRemoval(await this.prisma.subscriptionCardRemoval.findUniqueOrThrow({ where: { id: op.id } })), submittedNow: reserved.send };
     });
+  }
+
+  private expiryCleanupEnabled() {
+    return env.billingWorkerEnabled && env.appEnv !== "production" && env.allsecureSandboxEnabled &&
+      env.allsecureApiOrigin === "https://asxgw.paymentsandbox.cloud";
+  }
+
+  private expiredCancellationPage(now: Date, cursor?: string) {
+    return this.prisma.artistSubscription.findMany({ where: { provider: "allsecure", plan: "PLATINUM", cancelAtPeriodEnd: true,
+      currentPeriodEnd: { lte: now }, registeredTransactionId: { not: null }, artistAccount: { isActive: true },
+      ...(cursor ? { id: { gt: cursor } } : {}) }, orderBy: { id: "asc" }, take: 100,
+      select: { id: true, artistAccountId: true, registeredTransactionId: true,
+        cardRemovals: { select: { referenceUuid: true, operationKey: true, status: true }, orderBy: { submittedAt: "desc" } } } });
+  }
+
+  async expiredCancellationReadiness() {
+    const result = { enabled: this.expiryCleanupEnabled(), due: 0, pending: 0, failed: 0 };
+    if (!result.enabled) return result;
+    const now = this.clock.now(); let cursor: string | undefined;
+    for (;;) {
+      const rows = await this.expiredCancellationPage(now, cursor); if (!rows.length) break;
+      cursor = rows[rows.length - 1]!.id;
+      for (const s of rows) {
+        const current = s.cardRemovals.filter(r => r.referenceUuid === s.registeredTransactionId);
+        if (current.some(r => r.status === "SUCCEEDED")) continue;
+        if (current.some(r => pendingCardRemoval.includes(r.status))) result.pending++;
+        else if (current.some(r => r.operationKey === expiredCardRemovalKey(s) && r.status === "FAILED")) result.failed++;
+        else result.due++;
+      }
+    }
+    return result;
+  }
+
+  async cleanupExpiredCancellations() {
+    if (!this.expiryCleanupEnabled()) throw new ForbiddenException("Automatsko uklanjanje kartica nije uključeno na ovom sandbox workeru.");
+    this.gateway.assertConfigured();
+    const result = { requested: 0, confirmed: 0, pending: 0, failed: 0, deferred: 0 };
+    const now = this.clock.now(); let cursor: string | undefined;
+    for (;;) {
+      const rows = await this.expiredCancellationPage(now, cursor); if (!rows.length) break;
+      cursor = rows[rows.length - 1]!.id;
+      for (const s of rows) {
+        const current = s.cardRemovals.filter(r => r.referenceUuid === s.registeredTransactionId);
+        if (current.some(r => r.status === "SUCCEEDED")) continue;
+        const pending = current.find(r => pendingCardRemoval.includes(r.status));
+        try {
+          const operation = pending ? await this.status(s.artistAccountId, pending.operationKey)
+            : await this.removeRegistered(s.artistAccountId, expiredCardRemovalKey(s), premiumCardId(s), true, true);
+          if (!operation) continue;
+          if ("submittedNow" in operation && operation.submittedNow) result.requested++;
+          if (operation.status === "SUCCEEDED") result.confirmed++;
+          else if (operation.status === "FAILED") result.failed++;
+          else result.pending++;
+        } catch { result.deferred++; }
+      }
+    }
+    return result;
   }
 
   async status(owner: string, operationKey: string) {

@@ -50,3 +50,14 @@ test('manual readiness shows immediate first renewals without accepting arbitrar
   assert(!JSON.stringify(result).includes('HIDDEN'));
   for(const delayMinutes of [-1,1,31,'0'])assert.equal(readBillingReport(report({...ready,sandboxFirstRenewal:{enabled:true,delayMinutes,due:1}}),true),null);
 });
+
+test('expiry card cleanup counters are visible even when debit processing is skipped',()=>{
+  const cardCleanup={requested:1,confirmed:1,pending:0,failed:0,deferred:0};
+  const result=readBillingReport(report({mode:'run',processed:0,skipped:'BEFORE_1830',cardCleanup:{...cardCleanup,referenceUuid:'PRIVATE'}}),false);
+  assert.deepEqual(result.cardCleanup,cardCleanup);assert(!JSON.stringify(result).includes('PRIVATE'));
+  const summary=formatBillingSummary({success:true,exitCode:0,result});assert.match(summary,/Poslati Deregister zahtjevi: 1/);assert.match(summary,/Potvrđena brisanja kartica: 1/);
+  const check=readBillingReport(report({...ready,cardCleanup:{enabled:true,due:2,pending:1,failed:0,secret:'PRIVATE'}}),true);
+  assert.deepEqual(check.cardCleanup,{enabled:true,due:2,pending:1,failed:0});
+  assert.match(formatBillingSummary({checkOnly:true,success:true,exitCode:0,result:check}),/Kartice za uklanjanje nakon isteka otkazanog Premiuma: 2/);
+  for(const invalid of [{...cardCleanup,requested:-1},{...cardCleanup,pending:'PRIVATE'},null])assert.equal(readBillingReport(report({mode:'run',processed:0,reconciled:0,cardCleanup:invalid}),false),null);
+});
