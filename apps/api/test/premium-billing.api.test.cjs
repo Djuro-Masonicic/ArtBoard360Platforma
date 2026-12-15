@@ -618,7 +618,7 @@ async function firstRenewalFixture(email='allprovera@gmail.com') {
   return a;
 }
 
-test('accelerated first renewal is opt-in, sandbox-only and restricted to approved review accounts',async()=>{
+test('accelerated first renewal is opt-in and sandbox-only; ordinary Premium accounts qualify without gaining manual review access',async()=>{
   const a=await firstRenewalFixture();clockDate='2026-12-01T12:08:00Z';
   const before=await sub(a);
   env.premiumSandboxFirstRenewalEnabled=false;
@@ -632,8 +632,12 @@ test('accelerated first renewal is opt-in, sandbox-only and restricted to approv
   env.appEnv='test';env.billingWorkerEnabled=false;assert.equal((await billing.sandboxFirstRenewalReadiness()).enabled,false);
   env.billingWorkerEnabled=true;
   await prisma.artistAccount.update({where:{id:a.id},data:{email:randomUUID()+'@ordinary.invalid'}});
-  assert.equal((await billing.sandboxFirstRenewalReadiness()).due,0);assert.equal((await billing.runDue()).processed,0);
   assert.equal(calls.length,0);assert.deepEqual(await sub(a),before);
+  assert.equal((await request(a,reviewPath,undefined,'GET')).body.enabled,false);
+  assert.equal((await request(a,reviewPath,reviewBody())).status,403);
+  assert.equal((await billing.sandboxFirstRenewalReadiness()).due,1);
+  assert.equal((await billing.runDue()).firstRenewalsProcessed,1);assert.equal(calls.length,1);
+  assert.equal((await billing.runDue()).processed,0);assert.equal(calls.length,1);
 });
 
 test('thirty-minute readiness is read-only; parallel workers charge once before 18:30 and later ticks do not repeat it',async()=>{
@@ -698,4 +702,37 @@ test('a manual first renewal racing the scheduler shares one debit and invoice',
   assert.equal(results[1].status,201);assert.equal(calls.length,1);
   assert.equal((await dashboardPayments(a.id)).meta.total,2);
   assert.equal((await billing.runDue()).firstRenewalsProcessed,0);assert.equal(calls.length,1);
+});
+
+test('first-renewal readiness pages through more than one hundred ordinary Premium accounts without reserving a debit',async()=>{
+  await clearDue({id:randomUUID()});env.premiumSandboxFirstRenewalEnabled=true;
+  const accountIds=[];clockDate='2026-12-01T12:08:00Z';
+  try{
+    for(let n=0;n<101;n++){
+      const a=await artist(),reference=randomUUID();accountIds.push(a.id);
+      await prisma.artistSubscription.create({data:{artistAccountId:a.id,plan:'PLATINUM',status:'ACTIVE',provider:'allsecure',monthlyAmountCents:890,
+        currentPeriodStart:new Date('2026-12-01T11:38:00Z'),currentPeriodEnd:calendar.atBillingTime('2027-01-01'),nextBillingDate:calendar.dateLabel('2027-01-01'),
+        renewalAnchorDay:1,registeredTransactionId:reference,recurringConsentAt:new Date('2026-12-01T11:38:00Z'),recurringConsentVersion:calendar.RECURRING_CONSENT_VERSION,
+        invoices:{create:{amountCents:890,status:'PAID',paidAt:new Date('2026-12-01T11:38:00Z'),periodStart:new Date('2026-12-01T11:38:00Z'),
+          periodEnd:calendar.atBillingTime('2027-01-01'),dueDate:calendar.dateLabel('2026-12-01'),attempts:{create:{kind:'INITIAL',status:'SUCCEEDED',operationKey:randomUUID(),
+            gatewayTransactionId:reference,attemptDate:calendar.dateLabel('2026-12-01'),settledAt:new Date('2026-12-01T11:38:00Z')}}}}}});
+    }
+    calls=[];const before=await prisma.subscriptionPaymentAttempt.count();
+    assert.equal((await billing.sandboxFirstRenewalReadiness()).due,101);
+    assert.equal(await prisma.subscriptionPaymentAttempt.count(),before);assert.equal(calls.length,0);
+  }finally{await prisma.artistSubscription.updateMany({where:{artistAccountId:{in:accountIds}},data:{cancelAtPeriodEnd:true}});}
+});
+
+test('inactive accounts, Free memberships, unconfirmed payments and mock providers are excluded from automatic first renewal',async()=>{
+  const a=await firstRenewalFixture();clockDate='2026-12-01T12:08:00Z';
+  await prisma.artistAccount.update({where:{id:a.id},data:{email:randomUUID()+'@ordinary.invalid',isActive:false}});
+  assert.equal((await billing.sandboxFirstRenewalReadiness()).due,0);
+  await prisma.artistAccount.update({where:{id:a.id},data:{isActive:true}});
+  await prisma.artistSubscription.update({where:{artistAccountId:a.id},data:{plan:'BASIC'}});
+  assert.equal((await billing.sandboxFirstRenewalReadiness()).due,0);
+  await prisma.artistSubscription.update({where:{artistAccountId:a.id},data:{plan:'PLATINUM',provider:'mock'}});
+  assert.equal((await billing.sandboxFirstRenewalReadiness()).due,0);
+  await prisma.artistSubscription.update({where:{artistAccountId:a.id},data:{provider:'allsecure'}});
+  await prisma.subscriptionPaymentAttempt.update({where:{id:a.initial},data:{status:'FAILED'}});
+  assert.equal((await billing.runDue()).processed,0);assert.equal(calls.length,0);
 });

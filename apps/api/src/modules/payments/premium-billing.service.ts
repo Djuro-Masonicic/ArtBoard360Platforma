@@ -12,7 +12,7 @@ import { parseAllSecureWebhookPayload, type AllSecureWebhookPayload } from "./al
 import { addDays, afterBillingTime, atBillingTime, dateLabel, localDate, nextMonth, RECURRING_CONSENT_VERSION } from "./billing-calendar";
 import { ResendMailService } from "../../mail/resend-mail.service";
 import { buildPaymentReceipt, readPaymentReceipt, storePaymentReceipt } from "./payment-receipt";
-import { canReviewSandboxRenewal, FIRST_SANDBOX_RENEWAL_DELAY_MS, sandboxFirstRenewalsEnabled, sandboxReviewEmails } from "./premium-sandbox-review";
+import { canReviewSandboxRenewal, FIRST_SANDBOX_RENEWAL_DELAY_MS, sandboxFirstRenewalsEnabled } from "./premium-sandbox-review";
 import { PREMIUM_CARD_CONSENT_VERSION } from "./premium-card-consent";
 import { cardRenewalBlocked, pendingCardRemoval } from "./premium-card-registration";
 
@@ -311,16 +311,23 @@ export class PremiumBillingService {
 
   private async firstSandboxRenewalCandidates(now: Date) {
     if (!sandboxFirstRenewalsEnabled()) return [];
-    const accounts = await this.prisma.artistAccount.findMany({ where: { email: { in: sandboxReviewEmails }, isActive: true,
-      subscription: { is: { provider: "allsecure", status: "ACTIVE", cancelAtPeriodEnd: false, suspendedAt: null } } },
-      select: { id: true }, orderBy: { id: "asc" } });
     const candidates: { owner: string; initialId: string }[] = [];
-    for (const account of accounts) {
-      const state = await this.prisma.$transaction(async tx => {
-        await tx.$executeRawUnsafe("SET TRANSACTION READ ONLY");
-        return this.sandboxReviewState(tx, account.id);
-      });
-      if (this.firstSandboxRenewalReady(state, now)) candidates.push({ owner: account.id, initialId: state.initial!.id });
+    let cursor: string | undefined;
+    for (;;) {
+      const accounts = await this.prisma.artistAccount.findMany({ where: { isActive: true,
+        ...(cursor ? { id: { gt: cursor } } : {}),
+        subscription: { is: { plan: "PLATINUM", provider: "allsecure", status: "ACTIVE", cancelAtPeriodEnd: false,
+          suspendedAt: null, currentPeriodEnd: { gt: now } } } },
+        select: { id: true }, orderBy: { id: "asc" }, take: 100 });
+      if (!accounts.length) break;
+      cursor = accounts[accounts.length - 1]!.id;
+      for (const account of accounts) {
+        const state = await this.prisma.$transaction(async tx => {
+          await tx.$executeRawUnsafe("SET TRANSACTION READ ONLY");
+          return this.sandboxReviewState(tx, account.id, true);
+        });
+        if (this.firstSandboxRenewalReady(state, now)) candidates.push({ owner: account.id, initialId: state.initial!.id });
+      }
     }
     return candidates;
   }
@@ -335,7 +342,7 @@ export class PremiumBillingService {
     return this.prisma.$transaction(async tx => {
       await this.lock(tx, owner);
       if (!sandboxFirstRenewalsEnabled()) return null;
-      const state = await this.sandboxReviewState(tx, owner);
+      const state = await this.sandboxReviewState(tx, owner, true);
       // Recheck under the same lock as manual renewal, cancellation and card
       // removal. Any prior RECURRING outcome consumes this one accelerated test.
       if (state.initial?.id !== initialId || !this.firstSandboxRenewalReady(state, now)) return null;
@@ -366,9 +373,9 @@ export class PremiumBillingService {
     });
   }
 
-  private async sandboxReviewState(tx: Tx, owner: string) {
+  private async sandboxReviewState(tx: Tx, owner: string, automaticFirstRenewal = false) {
     const a = await this.account(tx, owner);
-    if (!canReviewSandboxRenewal(a.email)) throw new ForbiddenException("Testna obnova nije dostupna ovom nalogu.");
+    if (automaticFirstRenewal ? !sandboxFirstRenewalsEnabled() : !canReviewSandboxRenewal(a.email)) throw new ForbiddenException("Testna obnova nije dostupna ovom nalogu.");
     const s = a.subscription;
     const initial = s ? await tx.subscriptionPaymentAttempt.findFirst({ where: { invoice: { subscriptionId: s.id }, kind: "INITIAL", status: "SUCCEEDED" }, orderBy: { createdAt: "desc" } }) : null;
     const previous = initial ? await tx.subscriptionPaymentAttempt.findFirst({ where: { invoice: { subscriptionId: s!.id }, kind: "RECURRING", createdAt: { gte: initial.createdAt } }, orderBy: [{ createdAt: "desc" }, { id: "desc" }] }) : null;
