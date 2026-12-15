@@ -12,7 +12,7 @@ import { parseAllSecureWebhookPayload, type AllSecureWebhookPayload } from "./al
 import { addDays, afterBillingTime, atBillingTime, dateLabel, localDate, nextMonth, RECURRING_CONSENT_VERSION } from "./billing-calendar";
 import { ResendMailService } from "../../mail/resend-mail.service";
 import { buildPaymentReceipt, readPaymentReceipt, storePaymentReceipt } from "./payment-receipt";
-import { canReviewSandboxRenewal, FIRST_SANDBOX_RENEWAL_DELAY_MS, sandboxFirstRenewalsEnabled } from "./premium-sandbox-review";
+import { canReviewSandboxRenewal, firstSandboxRenewalDelayMs, sandboxFirstRenewalsEnabled } from "./premium-sandbox-review";
 import { PREMIUM_CARD_CONSENT_VERSION } from "./premium-card-consent";
 import { cardRenewalBlocked, pendingCardRemoval } from "./premium-card-registration";
 
@@ -255,6 +255,7 @@ export class PremiumBillingService {
     if (!env.billingWorkerEnabled) throw new ForbiddenException("Billing worker nije uključen na ovoj instanci.");
     const now = this.clock.now(), today = localDate(now);
     const firstRenewalsEnabled = sandboxFirstRenewalsEnabled();
+    const processDueNow = afterBillingTime(now) || firstRenewalsEnabled && env.premiumSandboxFirstRenewalImmediate;
     if (!afterBillingTime(now) && !firstRenewalsEnabled) return { skipped: "BEFORE_1830", processed: 0 };
     // Reconcile outstanding operations before considering a new charge.
     let reconciled = 0, statusCursor: string | undefined;
@@ -276,9 +277,9 @@ export class PremiumBillingService {
         } catch { this.logger.error("First sandbox renewal requires review; no sensitive response logged."); }
       }
     }
-    // The accelerated review path runs all day. Monthly billing keeps its civil
-    // 18:30 cutoff and existing retry rules, regardless of scheduler frequency.
-    for (; afterBillingTime(now);) {
+    // Manual sandbox workflow runs may also consume explicit SQL test resets
+    // before 18:30. Scheduled monthly billing keeps its existing civil cutoff.
+    for (; processDueNow;) {
       const due = await this.prisma.artistSubscription.findMany({ where: { provider: "allsecure", cancelAtPeriodEnd: false, suspendedAt: null, nextBillingDate: { lte: dateLabel(today) }, artistAccount: { isActive: true }, ...(dueCursor ? { id: { gt: dueCursor } } : {}) }, orderBy: { id: "asc" }, take: 100 });
       if (!due.length) break;
       dueCursor = due[due.length - 1]!.id;
@@ -306,7 +307,8 @@ export class PremiumBillingService {
   }, now: Date) {
     return Boolean(state.canRun && !state.previous && state.initial?.settledAt &&
       state.initial.gatewayTransactionId === state.s?.registeredTransactionId &&
-      state.initial.settledAt.getTime() + FIRST_SANDBOX_RENEWAL_DELAY_MS <= now.getTime());
+      state.initial.settledAt.getTime() < now.getTime() &&
+      state.initial.settledAt.getTime() + firstSandboxRenewalDelayMs() <= now.getTime());
   }
 
   private async firstSandboxRenewalCandidates(now: Date) {
@@ -333,7 +335,7 @@ export class PremiumBillingService {
   }
 
   async sandboxFirstRenewalReadiness() {
-    return { enabled: sandboxFirstRenewalsEnabled(), delayMinutes: FIRST_SANDBOX_RENEWAL_DELAY_MS / 60000,
+    return { enabled: sandboxFirstRenewalsEnabled(), delayMinutes: firstSandboxRenewalDelayMs() / 60000,
       due: (await this.firstSandboxRenewalCandidates(this.clock.now())).length };
   }
 
@@ -355,7 +357,7 @@ export class PremiumBillingService {
       await tx.allSecureLog.create({ data: { correlationId: randomUUID(), environment: env.appEnv, sandbox: true,
         direction: "INTERNAL", operation: "PREMIUM_SANDBOX_FIRST_RENEWAL", stage: "RESERVED", artistAccountId: owner,
         product: "PREMIUM", amountCents: amount, currency: "EUR", metadata: { initialAttemptId: initialId, attemptId: attempt.id,
-          delayMinutes: FIRST_SANDBOX_RENEWAL_DELAY_MS / 60000 } } });
+          delayMinutes: firstSandboxRenewalDelayMs() / 60000 } } });
       return { id: attempt.id, amount, reference: s.registeredTransactionId! };
     });
   }
@@ -436,6 +438,10 @@ export class PremiumBillingService {
       await this.lock(tx, owner); const a = await this.account(tx, owner), s = a.subscription;
       if (!s || !isManagedRecurring(s) || s.cancelAtPeriodEnd || s.suspendedAt || !s.nextBillingDate || s.nextBillingDate > dateLabel(today) || !s.currentPeriodEnd || !s.registeredTransactionId || !s.monthlyAmountCents || s.recurringConsentVersion !== RECURRING_CONSENT_VERSION) return null;
       if (await cardRenewalBlocked(tx, s)) return null;
+      const sqlReset = await tx.allSecureLog.findFirst({ where: { artistAccountId: owner, sandbox: true,
+        operation: "PREMIUM_SANDBOX_TEST", stage: "DUE_RESET",
+        metadata: { path: ["preparedPeriodEnd"], equals: s.currentPeriodEnd.toISOString() } }, select: { id: true } });
+      if (sqlReset && !(sandboxFirstRenewalsEnabled() && env.premiumSandboxFirstRenewalImmediate)) return null;
       if (await tx.subscriptionPaymentAttempt.count({ where: { invoice: { subscriptionId: s.id }, status: { in: active } } })) return null;
       let invoice = await tx.subscriptionInvoice.findUnique({ where: { subscriptionId_periodStart: { subscriptionId: s.id, periodStart: s.currentPeriodEnd } } });
       if (!invoice) {

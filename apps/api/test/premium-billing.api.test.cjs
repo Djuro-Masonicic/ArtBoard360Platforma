@@ -80,7 +80,7 @@ before(async () => {
   };
 });
 beforeEach(()=>{ clockDate='2026-12-01T11:38:00Z';calls=[];statusCalls=[];failureCode=null;networkFailure=false;mailFailure=false;mails=[];onDebit=null;cardCalls=[];cardMode='success';onDeregister=null;
-  env.premiumRecurringEnabled=true;env.billingWorkerEnabled=true;env.premiumSandboxFirstRenewalEnabled=false;env.appEnv='test';env.allsecureSandboxEnabled=true;env.allsecureApiOrigin='https://asxgw.paymentsandbox.cloud';app.get(GuestProcessingGuard).buckets.clear(); });
+  env.premiumRecurringEnabled=true;env.billingWorkerEnabled=true;env.premiumSandboxFirstRenewalEnabled=false;env.premiumSandboxFirstRenewalImmediate=false;env.appEnv='test';env.allsecureSandboxEnabled=true;env.allsecureApiOrigin='https://asxgw.paymentsandbox.cloud';app.get(GuestProcessingGuard).buckets.clear(); });
 after(async()=>{global.fetch=originalFetch;await app?.close();await prisma?.$disconnect();});
 async function artist(){const artist=await prisma.artist.create({data:{name:'Billing Test',slug:'billing-'+randomUUID()}});const a=await prisma.artistAccount.create({data:{artistId:artist.id,email:randomUUID()+'@example.invalid',name:'Billing Test'}});const token=randomUUID();sessions.set(token,{id:a.id});return {...a,token};}
 async function request(a,path,body,method='POST'){
@@ -735,4 +735,93 @@ test('inactive accounts, Free memberships, unconfirmed payments and mock provide
   await prisma.artistSubscription.update({where:{artistAccountId:a.id},data:{provider:'allsecure'}});
   await prisma.subscriptionPaymentAttempt.update({where:{id:a.initial},data:{status:'FAILED'}});
   assert.equal((await billing.runDue()).processed,0);assert.equal(calls.length,0);
+});
+
+test('manual workflow mode previews and sends one immediate first renewal for an ordinary Premium account without changing billing dates',async()=>{
+  const a=await firstRenewalFixture();await prisma.artistAccount.update({where:{id:a.id},data:{email:randomUUID()+'@ordinary.invalid'}});
+  env.premiumSandboxFirstRenewalImmediate=true;
+  const before=await sub(a),paid=await prisma.subscriptionInvoice.findFirstOrThrow({where:{subscriptionId:before.id,status:'PAID'}});
+  assert.deepEqual(await billing.sandboxFirstRenewalReadiness(),{enabled:true,delayMinutes:0,due:1});
+  assert.deepEqual(await sub(a),before);assert.equal(calls.length,0);
+  const results=await Promise.all([billing.runDue(),billing.runDue()]);
+  assert.equal(results.reduce((n,r)=>n+r.firstRenewalsProcessed,0),1);assert.equal(calls.length,1);
+  assert.equal(calls[0].transactionIndicator,'RECURRING');assert.equal(calls[0].withRegister,false);assert.equal(calls[0].referenceUuid,before.registeredTransactionId);
+  assert.deepEqual(await prisma.subscriptionInvoice.findUniqueOrThrow({where:{id:paid.id}}),paid);
+  assert.equal((await sub(a)).currentPeriodEnd.toISOString(),'2027-01-01T17:30:00.000Z');
+  assert.equal((await billing.runDue()).processed,0);assert.equal(calls.length,1);
+  const log=await prisma.allSecureLog.findFirstOrThrow({where:{artistAccountId:a.id,operation:'PREMIUM_SANDBOX_FIRST_RENEWAL',stage:'RESERVED'}});
+  assert.equal(log.metadata.delayMinutes,0);
+  env.premiumSandboxFirstRenewalImmediate=false;clockDate='2026-12-01T12:08:00Z';
+  assert.equal((await billing.runDue()).processed,0);assert.equal(calls.length,1);
+});
+
+test('immediate workflow mode does not bypass settlement timing, sandbox switches, cancellation or card deletion',async()=>{
+  const a=await firstRenewalFixture();env.premiumSandboxFirstRenewalImmediate=true;
+  clockDate='2026-12-01T11:38:00Z';assert.equal((await billing.sandboxFirstRenewalReadiness()).due,0);
+  assert.equal((await billing.runDue()).processed,0);assert.equal(calls.length,0);
+  clockDate='2026-12-01T11:39:00Z';env.premiumSandboxFirstRenewalEnabled=false;
+  assert.equal((await billing.sandboxFirstRenewalReadiness()).enabled,false);assert.equal((await billing.runDue()).processed,0);
+  env.premiumSandboxFirstRenewalEnabled=true;env.appEnv='production';
+  assert.equal((await billing.sandboxFirstRenewalReadiness()).enabled,false);await assert.rejects(()=>billing.runDue());
+  env.appEnv='test';env.allsecureApiOrigin='https://live.example.invalid';
+  assert.equal((await billing.sandboxFirstRenewalReadiness()).enabled,false);assert.equal((await billing.runDue()).processed,0);
+  env.allsecureApiOrigin='https://asxgw.paymentsandbox.cloud';await billing.setRenewal(a.id,false);
+  assert.equal((await billing.sandboxFirstRenewalReadiness()).due,0);assert.equal((await billing.runDue()).processed,0);
+  await billing.setRenewal(a.id,true);await removeCard(a);
+  assert.equal((await billing.runDue()).processed,0);assert.equal(calls.length,0);
+});
+
+async function resetWithSql(a){
+  const fs=require('node:fs'),{Client}=require('pg');
+  let sql=fs.readFileSync(path.resolve(__dirname,'../../../scripts/sql/reset-premium-renewal-test.sql'),'utf8');
+  sql=sql.replace("SET LOCAL artboard.test_email = 'milicadjuro1@gmail.com';",`SET LOCAL artboard.test_email = '${a.email}';`)
+    .replace('v_now timestamptz := clock_timestamp();',`v_now timestamptz := TIMESTAMPTZ '${new Date(clockDate).toISOString()}';`);
+  const client=new Client({connectionString:url.toString()});await client.connect();
+  try{return await client.query(sql);}finally{await client.query('ROLLBACK');await client.end();}
+}
+async function repeatedResetFixture(){
+  const a=await activated();await clearDue(a);
+  env.premiumSandboxFirstRenewalEnabled=true;env.premiumSandboxFirstRenewalImmediate=true;
+  clockDate='2026-12-01T11:39:00Z';assert.equal((await billing.runDue()).firstRenewalsProcessed,1);
+  calls=[];mails=[];clockDate='2026-12-01T11:40:00Z';return a;
+}
+
+test('SQL reset closes only unused invoices, preserves paid history and supports repeated SQL then manual-workflow cycles',async()=>{
+  const a=await repeatedResetFixture(),s=await sub(a);
+  const paid=await prisma.subscriptionInvoice.findMany({where:{subscriptionId:s.id,status:'PAID'},orderBy:{id:'asc'}});
+  for(const start of ['2027-01-01T17:30:00Z','2026-12-01T14:00:00Z'])await prisma.subscriptionInvoice.create({data:{subscriptionId:s.id,
+    amountCents:890,periodStart:new Date(start),periodEnd:new Date('2027-02-01T17:30:00Z'),dueDate:calendar.dateLabel('2027-01-01'),nextAttemptDate:calendar.dateLabel('2027-01-01')}});
+  await resetWithSql(a);assert.equal(calls.length,0);
+  const prepared=await sub(a);assert.equal(prepared.currentPeriodEnd.toISOString(),'2026-12-01T11:40:00.000Z');
+  assert.equal(await prisma.subscriptionInvoice.count({where:{subscriptionId:s.id,status:'CANCELED'}}),2);
+  assert.deepEqual(await prisma.subscriptionInvoice.findMany({where:{subscriptionId:s.id,status:'PAID'},orderBy:{id:'asc'}}),paid);
+  assert.equal(await prisma.allSecureLog.count({where:{artistAccountId:a.id,operation:'PREMIUM_SANDBOX_TEST',stage:'DUE_RESET'}}),1);
+  clockDate='2026-12-01T11:40:01Z';await resetWithSql(a);assert.deepEqual(await sub(a),prepared);
+  assert.equal(await prisma.allSecureLog.count({where:{artistAccountId:a.id,operation:'PREMIUM_SANDBOX_TEST',stage:'DUE_RESET'}}),1);
+  const result=await billing.runDue();assert.equal(result.processed,1);assert.equal(result.firstRenewalsProcessed,0);assert.equal(calls.length,1);
+  assert.equal((await billing.runDue()).processed,0);assert.equal(calls.length,1);
+  clockDate='2026-12-01T11:41:00Z';await resetWithSql(a);clockDate='2026-12-01T11:41:01Z';
+  assert.equal((await billing.runDue()).processed,1);assert.equal(calls.length,2);assert.equal((await billing.runDue()).processed,0);
+  assert(calls.every(c=>c.transactionIndicator==='RECURRING'&&c.withRegister===false));
+  assert.deepEqual(await prisma.subscriptionInvoice.findMany({where:{id:{in:paid.map(i=>i.id)}},orderBy:{id:'asc'}}),paid);
+});
+
+test('a SQL-prepared repeat is reserved for a manual workflow, even when the normal daily cutoff has passed',async()=>{
+  const a=await repeatedResetFixture();clockDate='2026-12-01T17:31:00Z';await resetWithSql(a);
+  env.premiumSandboxFirstRenewalImmediate=false;clockDate='2026-12-01T17:32:00Z';
+  assert.equal((await billing.runDue()).processed,0);assert.equal(calls.length,0);
+  env.premiumSandboxFirstRenewalImmediate=true;
+  const results=await Promise.all([billing.runDue(),billing.runDue()]);assert.equal(results.reduce((n,r)=>n+r.processed,0),1);
+  assert.equal(calls.length,1);assert.equal((await billing.runDue()).processed,0);
+});
+
+test('SQL reset refuses in-flight transactions and rolls back without rewriting or canceling their invoices',async()=>{
+  const a=await repeatedResetFixture(),s=await sub(a);
+  await prisma.subscriptionInvoice.create({data:{subscriptionId:s.id,amountCents:890,status:'OPEN',periodStart:new Date('2026-12-01T11:39:30Z'),
+    periodEnd:new Date('2027-01-01T17:30:00Z'),dueDate:calendar.dateLabel('2026-12-01'),automaticAttempts:1,
+    attempts:{create:{operationKey:randomUUID(),kind:'RECURRING',status:'UNKNOWN',attemptDate:calendar.dateLabel('2026-12-01')}}}});
+  const invoices=await prisma.subscriptionInvoice.findMany({where:{subscriptionId:s.id},orderBy:{id:'asc'}}),logs=await prisma.allSecureLog.count({where:{artistAccountId:a.id}});
+  await assert.rejects(()=>resetWithSql(a),/UNFINISHED_BILLING_MUST_BE_RESOLVED/);
+  assert.deepEqual(await sub(a),s);assert.deepEqual(await prisma.subscriptionInvoice.findMany({where:{subscriptionId:s.id},orderBy:{id:'asc'}}),invoices);
+  assert.equal(await prisma.allSecureLog.count({where:{artistAccountId:a.id}}),logs);assert.equal(calls.length,0);
 });

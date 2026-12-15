@@ -42,3 +42,11 @@ test('first-renewal counters preserve only validated public fields',()=>{
   assert.equal(readBillingReport(report({...ready,sandboxFirstRenewal:{enabled:true,delayMinutes:30,due:-1}}),true),null);
   assert.equal(readBillingReport(report({mode:'run',processed:1,reconciled:0,firstRenewalsProcessed:2}),false),null);
 });
+
+test('manual readiness shows immediate first renewals without accepting arbitrary delays or private fields',()=>{
+  const result=readBillingReport(report({...ready,sandboxFirstRenewal:{enabled:true,delayMinutes:0,due:1,private:'HIDDEN'}}),true);
+  assert.deepEqual(result.sandboxFirstRenewal,{enabled:true,delayMinutes:0,due:1});
+  assert.match(formatBillingSummary({checkOnly:true,success:true,exitCode:0,result}),/Prve sandbox obnove spremne odmah: 1/);
+  assert(!JSON.stringify(result).includes('HIDDEN'));
+  for(const delayMinutes of [-1,1,31,'0'])assert.equal(readBillingReport(report({...ready,sandboxFirstRenewal:{enabled:true,delayMinutes,due:1}}),true),null);
+});

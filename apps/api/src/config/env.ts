@@ -105,6 +105,7 @@ export const env = {
   premiumRecurringEnabled: sandboxAllowed(appEnvironment, process.env.ALLSECURE_SANDBOX_ENABLED === "true") && process.env.PREMIUM_RECURRING_ENABLED !== "false",
   billingWorkerEnabled: process.env.BILLING_WORKER_ENABLED === "true",
   premiumSandboxFirstRenewalEnabled: process.env.PREMIUM_SANDBOX_FIRST_RENEWAL_ENABLED === "true",
+  premiumSandboxFirstRenewalImmediate: process.env.PREMIUM_SANDBOX_FIRST_RENEWAL_IMMEDIATE === "true",
   allsecureApiUsername : readOptionalEnv("ALLSECURE_API_USERNAME"),
   allsecureApiPassword : readOptionalEnv("ALLSECURE_API_PASSWORD"),
   allsecureApiKey: readOptionalEnv("ALLSECURE_API_KEY"),

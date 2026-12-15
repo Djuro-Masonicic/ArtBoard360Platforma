@@ -16,3 +16,7 @@ export function sandboxFirstRenewalsEnabled() {
   return env.premiumSandboxFirstRenewalEnabled && env.billingWorkerEnabled &&
     sandboxRenewalEnvironmentEnabled();
 }
+
+export function firstSandboxRenewalDelayMs() {
+  return sandboxFirstRenewalsEnabled() && env.premiumSandboxFirstRenewalImmediate ? 0 : FIRST_SANDBOX_RENEWAL_DELAY_MS;
+}

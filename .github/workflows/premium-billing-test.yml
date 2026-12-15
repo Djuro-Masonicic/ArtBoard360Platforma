@@ -40,6 +40,7 @@ jobs:
           PREMIUM_RECURRING_ENABLED: 'true'
           BILLING_WORKER_ENABLED: 'true'
           PREMIUM_SANDBOX_FIRST_RENEWAL_ENABLED: ${{ vars.PREMIUM_SANDBOX_FIRST_RENEWAL_ENABLED }}
+          PREMIUM_SANDBOX_FIRST_RENEWAL_IMMEDIATE: ${{ github.event_name == 'workflow_dispatch' && 'true' || 'false' }}
           BILLING_CHECK_ONLY: ${{ github.event_name == 'workflow_dispatch' && inputs.check_only && 'true' || 'false' }}
           DATABASE_URL: ${{ secrets.BILLING_DATABASE_URL }}
           DIRECT_URL: ${{ secrets.BILLING_DATABASE_URL }}
