@@ -42,17 +42,11 @@ function BrandLinks({ brands, label, dark = false }: { brands: Brand[]; label: s
 
 export function PaymentBranding({ variant = "checkout", tone = "light" }: { variant?: "checkout" | "footer"; tone?: "light" | "dark" }) {
   const dark = variant === "footer" && tone === "dark";
-  return <section className={`${styles.branding} ${variant === "footer" ? styles.footer : ""}`} aria-label="Kartice i sigurnost plaćanja" data-payment-branding={variant}>
+  return <section className={`${styles.branding} ${variant === "footer" ? styles.footer : ""}`} aria-label={variant === "footer" ? "Kartice i sigurnost plaćanja" : "Prihvaćene platne kartice"} data-payment-branding={variant}>
     {variant === "footer" ? <>
       <BrandLinks brands={cards} label="Prihvaćene kartice" dark={dark} />
       <BrandLinks brands={partners} label="Banka i platni procesor" dark={dark} />
       <BrandLinks brands={security} label="3D Secure programi" dark={dark} />
-    </> : <>
-      <div className={styles.methods}>
-        <BrandLinks brands={cards} label="Prihvaćene kartice" dark={dark} />
-        <BrandLinks brands={security} label="3D Secure programi" dark={dark} />
-      </div>
-      <BrandLinks brands={partners} label="Banka i platni procesor" dark={dark} />
-    </>}
+    </> : <BrandLinks brands={cards} label="Prihvaćene kartice" />}
   </section>;
 }

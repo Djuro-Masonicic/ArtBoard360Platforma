@@ -9,6 +9,7 @@ require('ts-node').register({project:path.join(__dirname,'../tsconfig.json'),tra
 require('reflect-metadata');
 const {buildPaymentReceipt,storePaymentReceipt,readPaymentReceipt}=require('../src/modules/payments/payment-receipt');
 const {paymentReceiptRows}=require('../src/modules/payments/payment-receipt-summary');
+const {paymentResultDescription}=require('../src/modules/payments/payment-result-description');
 const {paymentReceiptCopy}=require('../src/mail/payment-receipt-copy');
 const {ResendMailService}=require('../src/mail/resend-mail.service');
 const now=new Date('2026-12-10T08:33:08.148Z'), id='00000000-0000-4000-8000-000000000001';
@@ -53,6 +54,45 @@ test('store and read expose only a validated projection of durable receipt metad
   const read=await readPaymentReceipt(reader,{purchaseId:id});assert.deepEqual(read,fixture());
   reader.allSecureLog.findFirst=async()=>({metadata:{...saved.metadata,receivedAt:'not-a-date'},gatewayTransactionId:raw.uuid});
   assert.equal(await readPaymentReceipt(reader,{purchaseId:id}),null);
+});
+
+test('Exchange error containers preserve the real code and issuer reason in every supported JSON shape',()=>{
+  const error={code:2006,message:'Payment declined',adapterMessage:'Issuer: insufficient funds',adapterCode:'51'};
+  for(const errors of [[error],error,{error},{error:[error]}]){
+    const receipt=fixture({...raw,result:'ERROR',errors},'FAILED');
+    assert.equal(receipt.responseCode,'2006');assert.equal(receipt.responseDescription,'Payment declined · Issuer: insufficient funds');
+  }
+  const single=fixture({...raw,result:'ERROR',error:{errorCode:'2021',errorMessage:'3DS authentication failed'}},'FAILED');
+  assert.equal(single.responseCode,'2021');assert.equal(single.responseDescription,'3DS authentication failed');
+  const adapter=fixture({...raw,result:'ERROR',errors:[{adapterCode:'issuer-new-code',adapterMessage:'Issuer supplied a new reason'}]},'FAILED');
+  assert.equal(adapter.responseCode,'issuer-new-code');assert.equal(adapter.responseDescription,'Issuer supplied a new reason');
+});
+
+test('code-only declines get customer-readable fallbacks without guessing an unknown issuer reason',()=>{
+  for(const [code,reason]of [['2006','Nema dovoljno raspoloživih sredstava za plaćanje.'],['2009','Kartica je istekla.'],['2021','3D Secure potvrda nije uspjela.'],['3003','Platni sistem je privremeno nedostupan.']]){
+    const receipt=fixture({...raw,result:'ERROR',errors:[{errorCode:code}]},'FAILED');
+    assert.equal(receipt.responseCode,code);assert.equal(receipt.responseDescription,reason);
+    assert.equal(paymentReceiptRows(receipt).find(r=>r.label==='Opis rezultata').value,reason);
+    assert(paymentReceiptCopy(receipt,'buyer@example.invalid').text.includes(reason));
+  }
+  const supplied=fixture({...raw,result:'ERROR',errors:[{code:'2006',message:'Custom issuer explanation'}]},'FAILED');
+  assert.equal(supplied.responseDescription,'Custom issuer explanation');
+  for(const code of ['issuer-new-code','constructor']){
+    const unknown=fixture({...raw,result:'ERROR',errors:[{code}]},'FAILED');
+    assert.equal(unknown.responseCode,code);assert.equal(typeof unknown.responseDescription,'string');
+    assert(unknown.responseDescription.includes('nije dostavio detaljan razlog'));
+  }
+  assert(paymentResultDescription({status:'FAILED',responseCode:'2006',responseDescription:'ERROR'}).includes('Nema dovoljno'));
+  assert(paymentResultDescription({status:'FAILED',responseCode:'2006',responseDescription:'Payment declined'}).includes('Nema dovoljno'));
+  assert(paymentResultDescription({status:'FAILED',responseCode:'__proto__'}).includes('nije dostavio detaljan razlog'));
+});
+
+test('previously stored code-only receipts gain the same reason on reads and in email without a migration',async()=>{
+  const old={...fixture(raw,'FAILED'),responseCode:'2006',responseDescription:'Plaćanje nije uspjelo. Sistem nije dostavio detaljan razlog odbijanja.'};
+  const reader={allSecureLog:{findFirst:async()=>({metadata:old,gatewayTransactionId:raw.uuid})}};
+  const receipt=await readPaymentReceipt(reader,{purchaseId:id});
+  assert.equal(receipt.responseDescription,'Nema dovoljno raspoloživih sredstava za plaćanje.');
+  assert(paymentReceiptCopy(old,'buyer@example.invalid').text.includes(receipt.responseDescription));
 });
 test('legacy paid orders use settlement evidence and preserve its sandbox flag without inventing card data',async()=>{
   const reader={allSecureLog:{findFirst:async q=>q.where.operation==='PAYMENT_RECEIPT'?null:{sandbox:true}},

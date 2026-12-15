@@ -4,6 +4,7 @@ import { env } from "../../config/env";
 import merchant from "../../config/payment-merchant.json";
 import type { PaymentReceipt, PaymentReceiptProduct } from "./payment-receipt.types";
 import { sanitizeAllSecureJson } from "./allsecure-log-sanitizer";
+import { paymentResultDescription } from "./payment-result-description";
 export type { PaymentReceipt, PaymentReceiptProduct } from "./payment-receipt.types";
 
 type Reader = Pick<Prisma.TransactionClient, "allSecureLog" | "portfolioPurchase" | "subscriptionPaymentAttempt">;
@@ -32,11 +33,14 @@ function resultDetails(raw: unknown) {
   // as audit logs before projecting only the public result code/description.
   const data = object(sanitizeAllSecureJson(raw, [env.allsecureApiKey, env.allsecureApiUsername, env.allsecureApiPassword,
     env.allsecureSharedSecret, env.adminAuthSecret].filter((item): item is string => typeof item === "string")));
-  const errors = Array.isArray(data.errors) ? data.errors.slice(0, 10).map(object) : [];
+  const errorContainer = object(data.errors);
+  const errorValue = Array.isArray(data.errors) ? data.errors : errorContainer.error ?? data.errors ?? data.error;
+  const errors = (Array.isArray(errorValue) ? errorValue : errorValue ? [errorValue] : []).slice(0, 10).map(object);
   const result = object(data.result);
   const code = [data.responseCode, data.errorCode, data.code, ...errors.flatMap(error => [error.code, error.errorCode]),
-    result.code, typeof data.result === "string" ? data.result : null, data.transactionStatus].map(responseCode).find(Boolean) ?? null;
-  const messages = [data.errorMessage, data.message, result.description, ...errors.flatMap(error => [error.message, error.errorMessage, error.adapterMessage]), data.adapterMessage]
+    result.code, data.adapterCode, ...errors.map(error => error.adapterCode),
+    typeof data.result === "string" ? data.result : null, data.transactionStatus].map(responseCode).find(Boolean) ?? null;
+  const messages = [data.responseDescription, data.errorMessage, data.message, result.description, ...errors.flatMap(error => [error.message, error.errorMessage, error.adapterMessage]), data.adapterMessage]
     .map(description).filter((value): value is string => Boolean(value));
   return { responseCode: code, responseDescription: description([...new Set(messages)].join(" · ")) };
 }
@@ -58,7 +62,7 @@ export function buildPaymentReceipt(raw: unknown, orderId: string, status: "PAID
     authorizationCode: status === "PAID" ? [extra.authCode, extra.ConnectorTxID3, object(data.resultDetails).ConnectorTxID3]
       .map(authorization).find(Boolean) ?? null : null,
     responseCode: outcome.responseCode,
-    responseDescription: outcome.responseDescription ?? (status === "PAID" ? "Plaćanje je uspješno potvrđeno." : "Plaćanje nije uspjelo. Sistem nije dostavio detaljan razlog odbijanja."),
+    responseDescription: paymentResultDescription({ status, ...outcome }),
     sandbox: env.allsecureSandboxEnabled, merchantName: merchant.legalName,
     merchantAddress: merchant.address, merchantTaxId: merchant.taxId };
 }
@@ -91,7 +95,8 @@ export async function readPaymentReceipt(reader: Reader, identity: { purchaseId:
     last4: digits(data.last4, 4),
     authorizationCode: data.status === "PAID" ? authorization(data.authorizationCode) : null,
     responseCode: responseCode(data.responseCode),
-    responseDescription: resultDetails({ message: data.responseDescription }).responseDescription,
+    responseDescription: paymentResultDescription({ status: data.status as "PAID" | "FAILED", responseCode: responseCode(data.responseCode),
+      responseDescription: resultDetails({ message: data.responseDescription }).responseDescription }),
     sandbox: data.sandbox === true, merchantName: typeof data.merchantName === "string" ? data.merchantName : merchant.legalName,
     merchantAddress: typeof data.merchantAddress === "string" ? data.merchantAddress : merchant.address,
     merchantTaxId: typeof data.merchantTaxId === "string" ? data.merchantTaxId : merchant.taxId };

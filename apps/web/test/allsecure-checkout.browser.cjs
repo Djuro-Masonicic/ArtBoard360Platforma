@@ -20,6 +20,12 @@ let generatorState = { status: 'PENDING', allsecureStarted: false }, generatorCa
 let browser, next, api, page, state, calls = 0, tokenizations = 0, statusReads = 0, statusFailure = false, redirectDebit = false, pdfDownloads = 0;
 const write = (file, value) => { const p = path.join(dir, file); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, value); };
 const check = name => checks.push(name);
+const declineReceipt = (orderId, product, responseCode, responseDescription = null) => ({
+  orderId, product, status:'FAILED', amountCents:product==='PREMIUM'?890:490, currency:'EUR',
+  receivedAt:'2026-12-15T09:00:00.000Z', sandbox:true, cardBrand:'visa', first6:'411111', last4:'1111',
+  transactionId:'synthetic-decline', authorizationCode:null, responseCode, responseDescription,
+  merchantName:'Test merchant', merchantAddress:'Test address', merchantTaxId:'test',
+});
 const context = {
   product: 'portfolio', variant: 'PORTFOLIO_GUEST', amountCents: 490, checkoutAvailable: true, status: 'UNAVAILABLE',
   catalog: { currency: 'EUR', guestExportCents: 490, extraExportCents: 490, premiumAmountsCents: [890, 1000],
@@ -138,6 +144,7 @@ const context = {
   write('app/layout.tsx', `export default function Layout({children}:{children:React.ReactNode}){return <html lang="sr"><head><style>{'*{box-sizing:border-box}main{padding:32px 20px}@media(min-width:640px){main{padding:40px 32px}}@media(min-width:1024px){main{padding:48px 40px}}'}</style></head><body style={{margin:0,fontFamily:'Arial,sans-serif'}}><main>{children}</main></body></html>}`);
   write('app/page.tsx', `import {PaymentWorkspace} from '@/components/payment-workspace';import {PaymentPurchaseLoader} from '@/components/payment-purchase-loader';export default async function Page({searchParams}:{searchParams:Promise<Record<string,string>>}){const q=await searchParams;const c:any=${JSON.stringify(context)};const product=q.product||q.proizvod;if(product==='generator'){if(q.narudzbina)return <PaymentPurchaseLoader id={q.narudzbina} product="generator"/>;c.product='generator';c.variant='GENERATOR_FREE';c.purchase=null;c.portfolio=null;c.account={name:'Test Artist',email:'artist@example.invalid'};c.quota={plan:'FREE',limit:1,used:1,remaining:0,reserved:0};c.catalog.mockPaymentsEnabled=false;}if(product==='premium'){c.product='premium';c.variant='PREMIUM';c.purchase=null;c.amountCents=890;if(q.recurring||q.narudzbina){c.account={name:'Test Artist',email:'artist@example.invalid'};c.catalog.premiumRecurringEnabled=true;}if(q.narudzbina)return <PaymentPurchaseLoader id={q.narudzbina} product="premium"/>;}if(q.started){c.purchase.allsecureStarted=true;}return <PaymentWorkspace context={c}/> }`);
   write('app/preparation/page.tsx', `import {PaymentWorkspace} from '@/components/payment-workspace';export default function Page(){return <PaymentWorkspace context={${JSON.stringify({ ...context, variant:'PORTFOLIO_FREE', purchase:null, account:{name:'Test Artist',email:'artist@example.invalid'}, quota:{plan:'FREE',used:1,limit:1,remaining:0,reserved:0,periodEnd:null}, portfolio:{...context.portfolio,id:freshProjectId} })} as any}/>}`);
+  write('app/branding/page.tsx', `import {PaymentBranding} from '@/components/payment-branding';export default function Page(){return <><PaymentBranding/><div style={{background:'#0b0d12',padding:24}}><PaymentBranding variant="footer" tone="dark"/></div></>}`);
   write('app/api/artist/subscription/billing/[...path]/route.ts', `export const runtime='nodejs';export {GET,POST} from '@/app/api/artist/subscription/billing/[...path]/route';`);
   write('app/api/artist/promotions/purchases/[id]/allsecure-payment/route.ts', `export const runtime='nodejs';export {POST} from '@/app/api/artist/promotions/purchases/[id]/allsecure-payment/route';`);
   write('app/api/artist/promotions/purchases/[id]/retry/route.ts', `export {POST} from '@/app/api/artist/promotions/purchases/[id]/retry/route';`);
@@ -179,6 +186,9 @@ const context = {
     };
   ` }));
   await page.goto(base);
+  await expect(page.locator('[data-payment-branding="checkout"] img')).toHaveCount(3);
+  assert.deepEqual(await page.locator('[data-payment-branding="checkout"] img').evaluateAll(es=>es.map(e=>e.alt)),['Visa','Maestro','Mastercard']);
+  check('Card entry displays only Visa, Maestro and Mastercard');
   await expect(page.getByRole('button', { name: /Simuliraj|Mock/ })).toHaveCount(0);
   await expect(page.getByRole('button', { name: /Simuliraj uspješnu/ })).toHaveCount(0);
   const pay = page.getByRole('button', { name: 'Plati testnom karticom · 4,90 €' });
@@ -325,7 +335,10 @@ const context = {
   await page.screenshot({path:path.join(out,'generator-paid-mobile.png'),fullPage:true});
   await page.setViewportSize({width:1440,height:1000});
   check('Server-confirmed Generator success shows credits/account action with responsive layout');
-  generatorState.status='FAILED';await page.reload();
+  generatorState.status='FAILED';generatorState.receipt=declineReceipt(generatorId,'GENERATOR_PACK','2003','Issuer: payment limit exceeded');await page.reload();
+  await expect(page.locator('[data-payment-result="failed"]')).toContainText('Razlog odbijanja: Issuer: payment limit exceeded');
+  await expect(page.locator('[data-payment-result="failed"]')).toContainText('Kod rezultata: 2003');
+  check('Generator failure prominently displays the supplied issuer reason and response code');
   await expect(page.locator('p[role="status"]')).toContainText('Krediti');
   await expect(page.getByRole('link',{name:'Otvori Generator i provjeri kredite',exact:true})).toHaveCount(0);
   check('Generator failed payment does not claim granted credits');
@@ -373,7 +386,10 @@ const context = {
   await page.setViewportSize({width:390,height:844});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
   await page.screenshot({path:path.join(out,'premium-paid-mobile.png'),fullPage:true});await page.setViewportSize({width:1440,height:1000});
   check('Server-confirmed Premium activation has responsive success UI and membership action');
-  premiumState.status='FAILED';await page.reload();await expect(page.locator('p[role="status"]')).toContainText('Premium nije aktiviran');
+  premiumState.status='FAILED';premiumState.receipt=declineReceipt(premiumId,'PREMIUM','2021');await page.reload();await expect(page.locator('p[role="status"]')).toContainText('Premium nije aktiviran');
+  await expect(page.locator('[data-payment-result="failed"]')).toContainText('Razlog odbijanja: 3D Secure potvrda nije uspjela.');
+  await expect(page.locator('[data-payment-result="failed"]')).toContainText('Kod rezultata: 2021');
+  check('Premium code-only failure displays its documented reason beside the failed status');
   await expect(page.getByRole('button',{name:'Pokušaj ponovo',exact:true})).toBeVisible();
   await page.getByRole('button',{name:'Pokušaj ponovo',exact:true}).click();
   await expect(premiumPay).toHaveCount(0);await expect(preparePremium).toBeDisabled();
@@ -440,9 +456,17 @@ const context = {
   check('Wrong email token, unpaid purchase, missing cookie and foreign origin cannot unlock or consume a PDF');
   // Repeat payment preparation uses the actual new Next routes and fresh scoped
   // cookies. No real API, gateway, mailbox, database or storage is involved.
-  state={status:'FAILED',allsecureStarted:true};statusFailure=false;redirectDebit=false;
+  state={status:'FAILED',allsecureStarted:true,receipt:declineReceipt(id,'PORTFOLIO','2006')};statusFailure=false;redirectDebit=false;
   await browserContext.addCookies([{name:`portfolio_delivery_${id}`,value:secret,domain:'localhost',path:`/api/portfolio-commerce/purchases/${id}`,httpOnly:true,sameSite:'Strict'}]);
   await page.goto(base+`/pretplata/placanje?proizvod=portfolio&narudzbina=${id}`);
+  await expect(page.locator('[data-payment-result="failed"]')).toContainText('Razlog odbijanja: Nema dovoljno raspoloživih sredstava za plaćanje.');
+  await expect(page.locator('[data-payment-result="failed"]')).toContainText('Kod rezultata: 2006');
+  await page.screenshot({path:path.join(out,'decline-reason-desktop.png')});
+  await page.setViewportSize({width:390,height:844});
+  await expect(page.locator('[data-payment-result="failed"]')).toBeVisible();
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await page.screenshot({path:path.join(out,'decline-reason-mobile.png')});await page.setViewportSize({width:1440,height:1000});
+  check('Guest Portfolio failure shows the reason and code immediately on desktop and mobile');
   await expect(page.getByRole('button',{name:'Pokušaj ponovo',exact:true})).toBeVisible();
   const beforeRetry=calls;
   await page.getByRole('button',{name:'Pokušaj ponovo',exact:true}).click();
@@ -499,6 +523,15 @@ const context = {
   const orderBeforeFields = await page.locator('[aria-label="Sažetak narudžbine"]').evaluate(summary => Boolean(summary.compareDocumentPosition(document.querySelector('[aria-label="AllSecure sandbox plaćanje"]')) & Node.DOCUMENT_POSITION_FOLLOWING));
   assert(orderBeforeFields);assert.equal(portfolioPreparations,1);assert.equal(calls,beforePreparationCalls);assert.equal(tokenizations,beforePreparationTokens);
   check('Fresh owner Portfolio checkout shows a real order reference before card fields without tokenizing or charging');
+  await page.goto(base+'/branding');
+  for(const width of [1440,768,390,320]){
+    await page.setViewportSize({width,height:1000});
+    assert.deepEqual(await page.locator('[data-payment-branding="checkout"] img').evaluateAll(es=>es.map(e=>e.alt)),['Visa','Maestro','Mastercard']);
+    assert.deepEqual(await page.locator('[data-payment-branding="footer"] img').evaluateAll(es=>es.map(e=>e.alt)),['Visa','Maestro','Mastercard','Hipotekarna banka','AllSecure','Visa Secure','Mastercard Identity Check']);
+    await expect.poll(()=>page.locator('[data-payment-branding] img').evaluateAll(es=>es.every(e=>e.complete&&e.naturalWidth>0))).toBe(true);
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  }
+  check('Checkout contains only three card brands; all seven required footer marks remain loaded in order at four widths');
   assert.deepEqual(errors, []);
   check('No browser runtime errors');
   fs.writeFileSync(path.join(out, 'results.json'), JSON.stringify({ checks, errors }, null, 2));

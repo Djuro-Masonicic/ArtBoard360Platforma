@@ -1,4 +1,5 @@
 import type { PaymentReceipt } from "./payment-receipt.types";
+import { paymentResultDescription } from "./payment-result-description";
 
 // Pure shared presentation: the browser and email use the same safe fields,
 // labels, EUR formatting and Montenegro time zone. No server configuration.
@@ -14,7 +15,7 @@ export function paymentReceiptRows(receipt: PaymentReceipt): ReceiptRow[] {
     { label: "Naziv usluge", value: receipt.product ? services[receipt.product] : "ArtBoard usluga" },
     { label: "Status plaćanja", value: receipt.status === "PAID" ? "Uspješno" : "Neuspješno" },
     { label: "Kod rezultata (response code)", value: receipt.responseCode ?? missing, reference: true },
-    { label: "Opis rezultata", value: receipt.responseDescription ?? (receipt.status === "PAID" ? "Plaćanje je uspješno potvrđeno." : "Plaćanje nije uspjelo. Sistem nije dostavio detaljan razlog odbijanja.") },
+    { label: "Opis rezultata", value: paymentResultDescription(receipt) },
     { label: "Broj narudžbine", value: receipt.orderId, reference: true },
     { label: "Iznos", value: new Intl.NumberFormat("sr-Latn-ME", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(receipt.amountCents / 100) + " " + receipt.currency, emphasis: true },
     { label: "Tip kartice", value: receipt.cardBrand?.toUpperCase() ?? missing },

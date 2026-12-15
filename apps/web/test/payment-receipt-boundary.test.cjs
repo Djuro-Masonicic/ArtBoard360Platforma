@@ -24,6 +24,6 @@ test('web receipt imports type-check without Prisma or API runtime modules', () 
   }));
   const apiFiles = program.getSourceFiles().map(source => source.fileName.replaceAll('\\', '/'))
     .filter(file => file.includes('/apps/api/'));
-  assert.equal(apiFiles.length, 2);
-  assert(apiFiles.every(file => /\/payment-receipt(?:\.types|-summary)\.ts$/.test(file)), apiFiles.join('\n'));
+  assert.equal(apiFiles.length, 3);
+  assert(apiFiles.every(file => /\/(?:payment-receipt(?:\.types|-summary)|payment-result-description)\.ts$/.test(file)), apiFiles.join('\n'));
 });

@@ -18,6 +18,7 @@ import { AllSecureCardFields } from "./allsecure-card-fields";
 import { PaymentDisclosures } from "./payment-disclosures";
 import { PaymentBranding } from "./payment-branding";
 import { PaymentReceiptDetails } from "./payment-receipt-details";
+import { paymentResultDescription } from "../../api/src/modules/payments/payment-result-description";
 import { paymentMerchant } from "@/lib/payment-merchant";
 import { artBoardPremiumFeatures } from "@/lib/artboard-plans";
 
@@ -189,6 +190,8 @@ export function PaymentWorkspace({ context }: { context: PaymentContext }) {
   const bankStarted = bankAttempted || Boolean(c.purchase?.allsecureStarted);
   const sandbox = sandboxAvailable || bankStarted;
   const bankTerminal = ["PAID", "FAILED", "CANCELED"].includes(c.purchase?.status ?? "");
+  const failureReceipt = c.purchase?.receipt?.status === "FAILED" ? c.purchase.receipt : null;
+  const failureReason = paymentResultDescription(failureReceipt ?? { status: "FAILED" });
   const canRetry = sandboxAvailable && c.checkoutAvailable && Boolean(c.purchase) &&
     (c.purchase?.status === "FAILED" || (isPremium && c.purchase?.status === "CANCELED"));
   const progress = bankPhase !== "idle" && !bankTerminal ? progressCopy[bankPhase] : null;
@@ -537,7 +540,9 @@ export function PaymentWorkspace({ context }: { context: PaymentContext }) {
                 {!bankTerminal && !bankMessage ? <UiLoaderMark /> : <span className={styles.resultIcon} aria-hidden="true">{paid ? "✓" : bankTerminal ? "!" : "…"}</span>}
                 <div><strong>{verificationTitle}</strong><p>{paid
                   ? isPremium ? "Premium je aktivan. Potvrdu šaljemo na e-mail tvog naloga." : generator ? "Dopuna je dodata na tvoj nalog. Možeš se vratiti u Generator." : "Tvoj PDF je otključan. Preuzmi ga dugmetom ispod."
-                  : bankTerminal ? "Ovaj pokušaj nije potvrdio uplatu. Plaćene mogućnosti nijesu otključane." : "Sačekaj serversku potvrdu. Povratak sa bankarske stranice sam po sebi ne potvrđuje uplatu. Nemoj ponavljati plaćanje."}</p></div>
+                  : c.purchase?.status === "FAILED" ? `Razlog odbijanja: ${failureReason}`
+                  : bankTerminal ? "Ovaj pokušaj nije potvrdio uplatu. Plaćene mogućnosti nijesu otključane." : "Sačekaj serversku potvrdu. Povratak sa bankarske stranice sam po sebi ne potvrđuje uplatu. Nemoj ponavljati plaćanje."}</p>
+                  {!paid && c.purchase?.status === "FAILED" && failureReceipt?.responseCode ? <p>Kod rezultata: {failureReceipt.responseCode}</p> : null}</div>
               </div>}
               {sandbox ? (
                 <div className={styles.mockBanner}><strong>AllSecure sandbox · bez stvarne naplate</strong>
