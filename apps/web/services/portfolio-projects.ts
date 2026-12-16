@@ -315,6 +315,17 @@ export function getPortfolioLivePreviewUrl(portfolioId: string) {
   return `/api/portfolio-projects/${portfolioId}/actions/live-preview`;
 }
 
+export async function downloadGeneratedPortfolioPdf(project: PortfolioProject) {
+  if (!project.latestPdfUrl) throw new Error("PDF je generisan, ali link za preuzimanje nije dostupan. Pokušaj ponovo iz istorije verzija.");
+  const response = await fetch(project.latestPdfUrl, { cache: "no-store" });
+  if (!response.ok) throw new Error("PDF je sačuvan. Preuzmi ga ponovo iz istorije verzija.");
+  const file = await response.blob();
+  if (!file.type.includes("application/pdf")) throw new Error("PDF trenutno nije dostupan za preuzimanje.");
+  const url = URL.createObjectURL(file), link = document.createElement("a");
+  link.href = url; link.download = `portfolio-${project.artistName.replace(/[^\p{L}\p{N}-]+/gu,"-")}.pdf`;
+  document.body.appendChild(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 30_000);
+}
+
 export async function downloadPortfolioCoverTestPdf(portfolioId: string) {
   const requestUrl = `/api/portfolio-projects/${portfolioId}/actions/cover-test-pdf`;
   const response = await fetch(requestUrl, {

@@ -3,10 +3,14 @@ import { UiLoadingOverlay } from "./ui-loading-overlay";
 
 import Link from "@/components/ui-link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useState } from "react";
+import { Trash2 } from "lucide-react";
+import { deleteCurrentArtistPortfolioDraft } from "@/services/portfolio-projects";
+import { PortfolioConfirmDialog } from "./portfolio-confirm-dialog";
 
 import styles from "@/components/portfolio-builder-landing.module.css";
 import type { PortfolioProject, PortfolioTemplate } from "@/types/api";
+import { getMinimalDesignLabel } from "@artboard/portfolio-document-plan";
 
 type PortfolioBuilderLandingProps = {
   isArtistLoggedIn: boolean;
@@ -23,15 +27,6 @@ const builderFeatures = [
   { label: "~ 5 minuta", color: "#0D74FF", icon: <><circle cx="12" cy="12" r="8.5" /><polyline points="12,7.5 12,12 15,14" /></> },
 ] as const;
 
-type DraftFilter = "ALL" | PortfolioTemplate;
-
-const draftFilters: Array<{ label: string; value: DraftFilter }> = [
-  { label: "Svi", value: "ALL" },
-  { label: "Institutional Minimal", value: "INSTITUTIONAL_MINIMAL" },
-  { label: "ArtBoard Editorial", value: "ARTBOARD_EDITORIAL" },
-  { label: "Sales Pro", value: "SALES_PRO" },
-];
-
 const templateLabels: Record<PortfolioTemplate, string> = {
   INSTITUTIONAL_MINIMAL: "Institutional Minimal",
   ARTBOARD_EDITORIAL: "ArtBoard Editorial",
@@ -45,14 +40,16 @@ export function PortfolioBuilderLanding({
   const router = useRouter();
   const [isCreating, setIsCreating] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [activeDraftFilter, setActiveDraftFilter] = useState<DraftFilter>("ALL");
-  const filteredProjects = useMemo(
-    () =>
-      activeDraftFilter === "ALL"
-        ? recentProjects
-        : recentProjects.filter((project) => project.template === activeDraftFilter),
-    [activeDraftFilter, recentProjects],
-  );
+  const [deletedIds, setDeletedIds] = useState<string[]>([]), [deleting, setDeleting] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<PortfolioProject | null>(null);
+  const filteredProjects = recentProjects.filter(p => !deletedIds.includes(p.id));
+  async function deleteDraft() {
+    if (!deleteTarget || deleting) return;
+    setDeleting(true); setErrorMessage(null);
+    try { await deleteCurrentArtistPortfolioDraft(deleteTarget.id); setDeletedIds(ids => [...ids, deleteTarget.id]); setDeleteTarget(null); }
+    catch (e) { setErrorMessage(e instanceof Error ? e.message : "Draft nije mogao biti obrisan."); setDeleteTarget(null); }
+    finally { setDeleting(false); }
+  }
 
   async function handleCreateFromProfile() {
     if (!isArtistLoggedIn) {
@@ -192,28 +189,14 @@ export function PortfolioBuilderLanding({
               <div>
                 <div className={styles.savedProjectsEyebrow}>
                   <span className={styles.gradientDot} aria-hidden="true" />
-                  <span>Sačuvani draftovi · {recentProjects.length}</span>
+                  <span>Sačuvani draftovi · {filteredProjects.length}</span>
                 </div>
                 <h2 id="saved-projects-title">Nastavi gdje si stao</h2>
               </div>
 
-              {recentProjects.length > 0 ? (
-                <div className={styles.draftFilters} aria-label="Filtriraj portfolio draftove">
-                  {draftFilters.map((filter) => (
-                    <button
-                      className={activeDraftFilter === filter.value ? styles.activeDraftFilter : undefined}
-                      key={filter.value}
-                      onClick={() => setActiveDraftFilter(filter.value)}
-                      type="button"
-                    >
-                      {filter.label}
-                    </button>
-                  ))}
-                </div>
-              ) : null}
             </div>
 
-            {recentProjects.length === 0 ? (
+            {filteredProjects.length === 0 ? (
               <div className={styles.savedProjectsEmpty}>
                 <strong>Još nemaš sačuvan portfolio draft.</strong>
                 <span>Kada kreiraš prvi portfolio, moći ćeš da nastaviš rad odavde.</span>
@@ -233,7 +216,7 @@ export function PortfolioBuilderLanding({
                       <div className={styles.savedProjectCopy}>
                         <h3>{project.title || `${project.artistName} Portfolio`}</h3>
                         <p>
-                          <span>{templateLabels[project.template]}</span>
+                          <span>{project.template === "INSTITUTIONAL_MINIMAL" ? getMinimalDesignLabel(project) : templateLabels[project.template]}</span>
                           <span>{project.counts.selectedArtworks} radova</span>
                           <span>{formatPortfolioDate(project.updatedAt)}</span>
                         </p>
@@ -246,22 +229,23 @@ export function PortfolioBuilderLanding({
                         </span>
                       </div>
 
-                      <Link className={styles.openDraftButton} href={`/portfolio-builder/${project.id}`}>
-                        Otvori
-                      </Link>
+                      <div className={styles.draftActions}><Link className={styles.openDraftButton} href={`/portfolio-builder/${project.id}`}>Otvori</Link>
+                        {project.status === "DRAFT" ? <button className={styles.deleteDraft} type="button" aria-label={`Izbriši draft ${project.title || project.artistName}`} onClick={() => setDeleteTarget(project)}><Trash2 size={18} /></button> : null}
+                      </div>
                     </article>
                   );
                 })}
               </div>
             ) : (
               <div className={styles.savedProjectsEmpty}>
-                <strong>Nema portfolija u ovom filteru.</strong>
+                <strong>Nema sačuvanih draftova.</strong>
                 <span>Izaberi drugi šablon ili prikaži sve sačuvane draftove.</span>
               </div>
             )}
           </div>
         </section>
       ) : null}
+      {deleteTarget ? <PortfolioConfirmDialog title="Izbriši portfolio draft?" message={`„${deleteTarget.title || deleteTarget.artistName}” biće obrisan. Radovi na tvom profilu ostaju sačuvani.`} busy={deleting} onCancel={() => setDeleteTarget(null)} onConfirm={() => void deleteDraft()} /> : null}
     </div>
   );
 }

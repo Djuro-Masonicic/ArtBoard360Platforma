@@ -1,3 +1,4 @@
+const { assertWatermark } = require('./portfolio-watermark.fixture.cjs');
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const path = require('node:path');
@@ -14,7 +15,7 @@ async function pdf(project, watermark = true) {
   const task = getDocument({ data: new Uint8Array(buffer), useSystemFonts: true });
   try {
     const doc = await task.promise, pages = [];
-    for (let number = 1; number <= doc.numPages; number++) pages.push((await (await doc.getPage(number)).getTextContent()).items.map(item => item.str).join(' '));
+    for (let number = 1; number <= doc.numPages; number++) { const page = await doc.getPage(number); await assertWatermark(page, watermark); pages.push((await page.getTextContent()).items.map(item => item.str).join(' ')); }
     assert.equal(count, doc.numPages);
     return pages;
   } finally { await task.destroy(); }
@@ -51,10 +52,10 @@ test('all active templates render saved CV text once before Contact and watermar
   data.skills = 'LineOne\nLineTwo\r\nLineThree';
   for (const template of ['INSTITUTIONAL_MINIMAL', 'ARTBOARD_EDITORIAL', 'SALES_PRO']) {
     const pages = await pdf({ ...project(data), template });
-    assert.equal(pages.length, template === 'INSTITUTIONAL_MINIMAL' ? 5 : 4); assert(pages[2].includes('CV_BEGIN')); assert(pages.slice(2,-1).join(' ').includes('CV_END'));
+    assert.equal(pages.length, 4); assert(pages[2].includes('CV_BEGIN')); assert(pages.slice(2,-1).join(' ').includes('CV_END'));
     assert(pages.slice(2,-1).join(' ').replace(/\s+/g,' ').includes('LineOne LineTwo LineThree'));
     assert(pages[2].includes('Obrazovanje'.toUpperCase())); assert(pages.at(-1).includes('KONTAKT'));
-    assert(pages.every(page => page.includes('ARTBOARD PREVIEW')));
+    assert(pages.every(page => !page.includes('ARTBOARD PREVIEW')));
     assert.equal(pages.join(' ').split('CV_END').length - 1, 1);
   }
 });
@@ -63,7 +64,7 @@ test('long CV paginates without truncation, lost final rows or unwatermarked ove
   parsePortfolioCv(data);
   const pages = await pdf(project(data)), all = pages.join(' ');
   assert(pages.length > 5); for (let i = 0; i < 20; i++) assert(all.includes(`FINAL_${String(i).padStart(2, '0')}`), `row ${i} survives pagination`);
-  assert(pages.every(page => page.includes('ARTBOARD PREVIEW')));
+  assert(pages.every(page => !page.includes('ARTBOARD PREVIEW')));
   const clean = await pdf({ ...project(data), language: 'EN', pageFormat: 'US_LETTER' }, false);
   assert(clean.some(page => page.includes('EXPERIENCE'))); assert(clean.every(page => !page.includes('ARTBOARD PREVIEW')));
 });
@@ -74,12 +75,30 @@ test('empty or excluded CV never emits placeholder CV pages', async () => {
 });
 module.exports = { cv };
 
+test('CV line breaks are real separate lines in every style, without newline glyphs', async () => {
+  const data = cv(); data.experience = [{ id: 'lines', values: { description: 'RED_A\nRED_B\r\nRED_C\rRED_D\u2028RED_E\u2029RED_F' } }];
+  const selection = defaultDocumentSelection(true); selection.scope = 'CV';
+  const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const variants = [undefined, 'ROUNDED', 'GRADIENT', 'EDITORIAL', 'CARDS', 'BLOCKS'].map(style => ({ template: 'INSTITUTIONAL_MINIMAL', style }));
+  variants.push({ template: 'ARTBOARD_EDITORIAL' }, { template: 'SALES_PRO' });
+  for (const { template, style } of variants) {
+    const p = { ...project(data), template, designConfig: { minimal: { version: 1, cover: 'A', ...(style ? { style } : {}) }, documentSelection: selection } };
+    const task = getDocument({ data: new Uint8Array(await generatePortfolioPdf(p)) });
+    try {
+      const doc = await task.promise, content = await (await doc.getPage(1)).getTextContent();
+      const lines = content.items.filter(item => item.str.includes('RED_'));
+      assert.deepEqual(lines.map(item => item.str.trim()), ['RED_A', 'RED_B', 'RED_C', 'RED_D', 'RED_E', 'RED_F'], template + '/' + style);
+      assert.equal(new Set(lines.map(item => item.transform[5])).size, 6, 'each newline has its own vertical position');
+    } finally { await task.destroy(); }
+  }
+});
+
 test('document section choices preserve selected works and a CV-only PDF has no portfolio pages', async () => {
   const data = cv(); data.skills = 'Only CV content';
   const selection = defaultDocumentSelection(true); selection.scope = 'CV';
   const p = { ...project(data), designConfig: { documentSelection: selection } };
   const pages = await pdf(p);
-  assert.equal(pages.length, 1); assert(pages[0].includes('Only CV content')); assert(!pages[0].includes('KONTAKT')); assert(pages[0].includes('ARTBOARD PREVIEW'));
+  assert.equal(pages.length, 1); assert(pages[0].includes('Only CV content')); assert(!pages[0].includes('KONTAKT')); assert(!pages[0].includes('ARTBOARD PREVIEW'));
   selection.scope = 'PORTFOLIO'; selection.sections.cover = false; selection.sections.profile = false; selection.sections.collections = false; selection.sections.artworks = false; selection.sections.contact = false;
   assert.equal(buildPortfolioDocumentPlan(p).pages.length, 1);
   assert.throws(() => parseDocumentSelection({ ...selection, sections: { ...selection.sections, cv: false } }));

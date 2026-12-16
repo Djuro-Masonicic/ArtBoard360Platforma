@@ -16,8 +16,9 @@ import { PortfolioAccountPurchase } from "./portfolio-account-purchase";
 const templateNames = { INSTITUTIONAL_MINIMAL: "Minimal", ARTBOARD_EDITORIAL: "Editorial", SALES_PRO: "Sales / Pro" };
 const date = (value: string) => new Intl.DateTimeFormat("sr-Latn-ME", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
 
-export function PortfolioExportWorkspace({ project, collectionsMode, isMemoryGuest, isGeneratingPdf, isSaving, hasUnsavedChanges,
+export function PortfolioExportWorkspace({ previewPageCount, project, collectionsMode, isMemoryGuest, isGeneratingPdf, isSaving, hasUnsavedChanges,
   temporaryContent, guestAdapter, isMemoryProfile = false, onTestExport, onPageCount, onIncludeCvChange, onDocumentSelectionChange, onGeneratePdf, onOpenCleanPdf, onOpenPayment, onOpenPreview, onSave, onPrevious, onValidate, totalSteps = collectionsMode ? 5 : 4 }: {
+  previewPageCount?: number | null;
   onValidate?: () => boolean;
   totalSteps?: number;
   guestAdapter?: GuestPortfolioMemoryAdapter;
@@ -37,10 +38,9 @@ export function PortfolioExportWorkspace({ project, collectionsMode, isMemoryGue
   const [revoked, setRevoked] = useState(false);
   const [history, setHistory] = useState(project.versions), [nextPage, setNextPage] = useState(1), [loadingHistory, setLoadingHistory] = useState(false), [historyError, setHistoryError] = useState("");
   useEffect(() => { setHistory(project.versions); setNextPage(1); }, [project.id, project.versions]);
-  const [actualPages, setActualPages] = useState<number | null>(null);
+  const actualPages = previewPageCount ?? null;
   const copiedTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(copiedTimer.current), []);
-  useEffect(() => { setActualPages(null); }, [project.id, project.updatedAt, project.revision]);
   useEffect(() => { if (actualPages !== null) onPageCount(actualPages); }, [actualPages, onPageCount]);
   const [guestPreview, setGuestPreview] = useState("");
   const plan = buildPortfolioDocumentPlan(project), canExport = project.access.canGeneratePdf ?? project.access.canDownloadCleanPdf, quota = project.access.quota;
@@ -90,27 +90,13 @@ export function PortfolioExportWorkspace({ project, collectionsMode, isMemoryGue
       <p className={styles.subtitle}>Izaberi strane, generiši PDF i podijeli portfolio linkom.</p>
     </div></header>
     <div className={styles.columns}>
-      <section className={styles.preview} aria-label="PDF pregled za izvoz">
-        <div className={styles.previewHeader}><span className={styles.liveLabel}>Pregled uživo</span>
-          <p>{project.template === "INSTITUTIONAL_MINIMAL" ? getMinimalDesignLabel(project) : templateNames[project.template]} · {project.pageFormat === "US_LETTER" ? "Letter" : "A4"} · {actualPages ?? plan.pageCount} strana{actualPages === null ? " · procjena" : ""}</p></div>
-        <div className={styles.previewBody}>
-          {isMemoryGuest ? guestPreview ? <iframe title="Guest PDF preview" src={guestPreview} style={{ width: "100%", height: "75vh", border: 0 }} /> : <p className={styles.help}>Pokreni PDF preview u kartici Guest kupovina. Pregled ne čuva draft.</p>
-            : <PortfolioExportPdfPages loadDocument={loadMemoryDocument} src={isMemoryProfile ? "" : getPortfolioLivePreviewUrl(project.id)} revision={`${project.updatedAt}:${project.revision ?? 0}`} onPageCount={setActualPages}
-              labels={plan.pages.map(page => pageLabels[page.kind])} cvOnly={selection.scope === "CV"} />}
-        </div>
-        <div className={styles.actions}><div className={styles.actionRow}>
-          {!isMemoryGuest ? <><button className={styles.outline} disabled={isSaving} onClick={onSave} type="button">{isSaving ? "Čuvanje…" : "Sačuvaj draft"}</button>
-          <button className={styles.primary} onClick={onOpenPreview} type="button"><Eye size={15} /> Detaljni pregled</button></> : null}
-        </div><p className={styles.saved}>{isMemoryGuest ? "Privremeni rad se ne čuva kao draft." : isMemoryProfile ? "Portfolio nije sačuvan. Draft nastaje tek kada klikneš Sačuvaj draft." : hasUnsavedChanges ? "Imaš nesačuvane izmjene. Generisanje PDF-a će ih prvo sačuvati." : `Draft: sačuvano ${date(project.updatedAt)}`}</p>
-          {temporaryContent ? <p className={styles.help}>Novi prikaz dizajna ostaje privremen. Ovdje je aktuelni PDF iz sačuvanih podataka.</p> : null}</div>
-      </section>
-
       <div className={styles.panel}>
+        {guestPreview ? <a href={guestPreview} target="_blank" rel="noopener noreferrer">Otvori PDF pregled</a> : null}
         {isMemoryGuest && guestAdapter ? <PortfolioGuestCheckout project={project} adapter={guestAdapter} onPreview={setGuestPreview} onValidate={onValidate} disabled={isSaving || (!onValidate && hasUnsavedChanges)} /> : <section className={styles.card} aria-label="Izvoz PDF-a">
           <div className={styles.entitlement}><span className={styles.membership}><Check size={15} className={styles.gradientCheck} />{premium ? "Premium članstvo" : canExport ? "PDF je otključan" : "PDF izvoz"}</span>
             <strong className={styles.allowance}>{quota ? `${quota.used} od ${quota.limit} iskorišćeno` : canExport ? "PDF je uključen" : "Otključaj svoj PDF"}</strong>
             <p className={styles.muted}>{isMemoryGuest ? "Checkout čeka narednu funkcionalnu fazu." : canExport ? "Čist PDF bez vodenog žiga." : "Pregled je dostupan sa ArtBoard vodenim žigom."}</p></div>
-          <button className={styles.primary} disabled={isGeneratingPdf || isSaving || isMemoryGuest || isMemoryProfile || (!canExport && quota?.checkoutAvailable === false) || (canExport && ((!onValidate && hasUnsavedChanges) || project.access.privatePdfStorageReady === false))} onClick={canExport ? onGeneratePdf : onOpenPayment} type="button"><Download size={15} />{isGeneratingPdf ? "Generišem…" : canExport ? (selection.scope === "CV" ? "Generiši CV PDF" : "Generiši portfolio PDF") : quota?.checkoutAvailable ? "Plati dodatni izvoz · 4,90 €" : "Dodatni izvoz · 4,90 € · uskoro"}</button>
+          <button className={styles.primary} disabled={isGeneratingPdf || isSaving || isMemoryGuest || (!canExport && quota?.checkoutAvailable === false) || (canExport && ((!onValidate && hasUnsavedChanges) || project.access.privatePdfStorageReady === false))} onClick={canExport ? onGeneratePdf : onOpenPayment} type="button"><Download size={15} />{isGeneratingPdf ? "Generišem…" : canExport ? (selection.scope === "CV" ? "Generiši CV PDF" : "Generiši portfolio PDF") : quota?.checkoutAvailable ? "Plati dodatni izvoz · 4,90 €" : "Dodatni izvoz · 4,90 € · uskoro"}</button>
           {project.access.localTestExportAvailable && onTestExport ? <>
             <button className={styles.outline} disabled={isGeneratingPdf || isSaving} onClick={onTestExport} type="button"><Download size={15} />Preuzmi testni PDF</button>
             <p className={styles.help}>Razvojni izvoz bez vodenog žiga. Ne čuva draft i ne troši kvotu.</p>

@@ -1,7 +1,7 @@
 "use client";
 
 import styles from "./portfolio-cv-workspace.module.css";
-import { readPortfolioCv, type PortfolioCvData } from "@artboard/portfolio-document-plan";
+import { PORTFOLIO_CONTENT_LIMITS as LIMITS, readPortfolioCv, type PortfolioCvData } from "@artboard/portfolio-document-plan";
 
 const rowSections = [
   { id: "education", title: "Obrazovanje", description: "Škole, fakulteti, kursevi i rezidencije.", add: "Dodaj obrazovanje", fields: [
@@ -45,18 +45,22 @@ export function PortfolioCvWorkspace({ value, onChange, onPrevious, onNext, prev
   totalSteps?: number;
 }) {
   const hasPreviousCv = previousCv != null && !readPortfolioCv(previousCv) && (typeof previousCv !== "object" || Object.keys(previousCv).length > 0);
+  const totalCharacters = value.skills.length + value.programs.length + rowSections.reduce((total, section) => total + value[section.id].reduce((n,row)=>n+Object.values(row.values).reduce((m,text)=>m+text.length,0),0),0);
   function section(config: RowSection) {
     const rows = value[config.id];
     return <section className={styles.card} aria-label={config.title} key={config.id}>
-      <div className={styles.cardHeader}><span className={styles.cardCopy}><span className={styles.cardTitle}>{config.title}</span><span className={styles.cardHelp}>{config.description}</span></span>
-        <button className={styles.add} disabled={rows.length >= 20} type="button" onClick={() => onChange({ ...value, [config.id]: [...rows, newRow()] })}>
+      <div className={styles.cardHeader}><span className={styles.cardCopy}><span className={styles.cardTitle}>{config.title}</span><span className={styles.cardHelp}>{config.description} · {rows.length}/{LIMITS.cvRows} stavki</span></span>
+        <button className={styles.add} disabled={rows.length >= LIMITS.cvRows} type="button" onClick={() => onChange({ ...value, [config.id]: [...rows, newRow()] })}>
           <span className={styles.addCircle} aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg></span>{config.add}
         </button>
       </div>
       {rows.length ? <div className={styles.rows}>{rows.map((row, index) => <div className={styles.row} role="group" aria-label={`${config.title} ${index + 1}`} key={row.id}>
         {config.fields.map(([key, label, placeholder]) => <label className={`${styles.field} ${key === "description" ? styles.full : ""}`} key={key}><span>{label}</span>
-          <input className={styles.input} maxLength={key === "description" ? 1500 : key === "link" ? 500 : 240} value={row.values[key] ?? ""} placeholder={placeholder} onChange={event => onChange({ ...value,
+          {key === "description" ? <textarea aria-label={label} className={styles.textarea} rows={3} maxLength={LIMITS.cvDescription} value={row.values[key] ?? ""} placeholder={placeholder} onChange={event => onChange({ ...value,
             [config.id]: rows.map(item => item.id === row.id ? { ...item, values: { ...item.values, [key]: event.target.value } } : item) })} />
+            : <input aria-label={label} className={styles.input} maxLength={key === "link" ? LIMITS.cvLink : LIMITS.cvField} value={row.values[key] ?? ""} placeholder={placeholder} onChange={event => onChange({ ...value,
+            [config.id]: rows.map(item => item.id === row.id ? { ...item, values: { ...item.values, [key]: event.target.value } } : item) })} />}
+          <small className={styles.counter}>{(row.values[key] ?? "").length}/{key === "description" ? LIMITS.cvDescription : key === "link" ? LIMITS.cvLink : LIMITS.cvField}</small>
         </label>)}
         <button className={styles.remove} type="button" aria-label="Ukloni" title="Ukloni" onClick={() => onChange({ ...value, [config.id]: rows.filter(item => item.id !== row.id) })}>×</button>
       </div>)}</div> : null}
@@ -65,12 +69,13 @@ export function PortfolioCvWorkspace({ value, onChange, onPrevious, onNext, prev
   function textSection(key: "skills" | "programs", title: string, description: string, placeholder: string) {
     return <section className={styles.card} aria-label={title}><div className={styles.cardHeader}><span className={styles.cardCopy}>
       <span className={styles.cardTitle}>{title}</span><span className={styles.cardHelp}>{description}</span></span></div>
-      <textarea aria-label={title} maxLength={2000} className={styles.textarea} rows={3} value={value[key]} placeholder={placeholder} onChange={event => onChange({ ...value, [key]: event.target.value })} />
+      <textarea aria-label={title} maxLength={LIMITS.cvList} className={styles.textarea} rows={3} value={value[key]} placeholder={placeholder} onChange={event => onChange({ ...value, [key]: event.target.value })} /><small className={styles.counter}>{value[key].length}/{LIMITS.cvList} znakova</small>
     </section>;
   }
   return <div className={styles.workspace}>
     <header className={styles.header}><div className={styles.headerCopy}><span className={styles.eyebrow}>Korak 3 od {totalSteps}</span><h1 className={styles.heading}>CV</h1>
-      <p className={styles.subtitle}>Dodaj obrazovanje, iskustvo, izložbe i nagrade. CV se raspoređuje na onoliko PDF strana koliko je potrebno.</p>
+      <p className={styles.subtitle}>Dodaj obrazovanje, iskustvo, izložbe i nagrade. Kratak CV staje na jednu stranu; duži se automatski nastavlja. Do 20 stavki po oblasti.</p>
+      <small className={styles.counter}>{totalCharacters}/{LIMITS.cvTotal} znakova u CV-u</small>
     </div></header>
     <div className={styles.body}>
       {section(rowSections[0])}{section(rowSections[1])}{section(rowSections[2])}{section(rowSections[3])}
@@ -79,7 +84,7 @@ export function PortfolioCvWorkspace({ value, onChange, onPrevious, onNext, prev
       {section(rowSections[4])}{section(rowSections[5])}
     </div>
     <label className={styles.status}><input type="checkbox" checked={includeInPdf} disabled={!onIncludeChange || isBusy} onChange={event => onIncludeChange?.(event.target.checked)} /> Uključi CV u portfolio PDF</label>
-    <p className={styles.status} role="status">{isMemoryGuest ? "CV ostaje u otvorenoj stranici. PDF pregled i priprema narudžbine su u koraku Izvoz."
+    <p className={styles.status} role="status">{isMemoryGuest ? "CV ostaje u otvorenoj stranici. Pregled uživo prati izmjene, a PDF preuzimaš u koraku Izvoz."
       : "Sačuvaj draft da zadržiš CV za sljedeće otvaranje. Za zaseban CV izaberi „Samo CV” u koraku Izvoz."}</p>
     {hasPreviousCv ? <><details className={styles.existing}><summary>Postojeći CV podaci ostaju sačuvani u prethodnom formatu</summary><ExistingCv value={previousCv} /></details>
       <label className={styles.status}><input type="checkbox" checked={replaceLegacy} onChange={event => onReplaceLegacy?.(event.target.checked)} /> Pri čuvanju zamijeni prethodni CV novim unosom. Prethodni podaci neće biti automatski prepisani.</label></> : null}

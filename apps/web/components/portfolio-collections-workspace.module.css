@@ -41,7 +41,27 @@
 .workspace button:disabled, .dialog button:disabled { opacity:.45; cursor:not-allowed; }
 .error { padding:12px 16px; border-radius:14px; background:#fff0f2; color:#aa1932; overflow-wrap:anywhere; }
 .notice { padding:14px 18px; border-radius:14px; background:var(--collection-card); border:1px solid var(--collection-line); font-size:13px; line-height:1.6; }
-.dialog { width:min(700px,calc(100vw - 32px)); max-height:calc(100dvh - 40px); overflow:auto; border:1px solid var(--collection-line); border-radius:22px; padding:24px; margin:auto; background:var(--collection-card); color:var(--collection-ink); }
+.dialog { width:100vw; max-width:none; height:100dvh; max-height:none; overflow:hidden; border:0; border-radius:0; padding:0; margin:0; background:var(--collection-card); color:var(--collection-ink); }
+.dialog[open] { display:flex; flex-direction:column; }
+.dialogHeader { display:flex; flex-shrink:0; align-items:center; justify-content:space-between; gap:20px; padding:24px clamp(20px,4vw,72px); border-bottom:1px solid var(--collection-line); }
+.dialogHeader h2 { margin:0; }
+.closeDialog { width:40px; height:40px; border:0; border-radius:50%; background:var(--collection-field); color:inherit; font-size:28px; cursor:pointer; }
+.dialogBody { display:flex; flex-direction:column; flex:1; min-height:0; overflow:auto; }
+.dialogBody > .dialogForm { flex:1; min-height:0; overflow:hidden; gap:0; }
+.dialogBody > .dialogForm:not(form) { overflow:auto; padding:24px clamp(20px,4vw,72px); gap:16px; }
+.dialogScroll { flex:1; min-height:0; overflow:auto; padding:24px clamp(20px,4vw,72px); overscroll-behavior:contain; }
+.dialogFooter { display:flex; flex-shrink:0; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:16px; padding:16px clamp(20px,4vw,72px); background:var(--collection-card); border-top:1px solid var(--collection-line); font-size:13px; }
+.pickerSearch { padding:20px clamp(20px,4vw,72px) 0; flex-shrink:0; }
+.pickerSearch p { margin:12px 0 0; }
+.pickerGrid { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr)); gap:14px; }
+.pickerGroup { margin-bottom:28px; }.pickerGroup h3 { margin:0 0 16px; }
+.pickerLabel { min-width:0; }.pickerLabel > span { display:flex; flex-direction:column; gap:8px; min-width:0; overflow-wrap:anywhere; font-size:13px; }.pickerLabel small { color:var(--collection-muted); }.pickerLabel strong { font-weight:700; }
+.pickerSelected { box-shadow:0 0 0 2px #282a2f inset; }.pickerLabel input { accent-color:#282a2f; }
+.collectionFields { display:grid; grid-template-columns:minmax(0,3fr) minmax(0,1fr); gap:18px; }.collectionFields>label:last-child { grid-column:1/-1; }
+.coverGallery { display:grid; grid-template-columns:repeat(auto-fill,minmax(120px,1fr)); gap:14px; margin:16px 0 24px; }
+.coverTile { border:0; border-radius:14px; padding:8px; background:var(--collection-field); color:inherit; cursor:pointer; display:flex; flex-direction:column; gap:8px; min-width:0; text-align:left; }
+.coverTile img,.coverTile>span:first-child { display:grid; place-items:center; width:100%; aspect-ratio:4/5; object-fit:cover; border-radius:9px; }.coverTile>span:last-child { font-size:12px; overflow-wrap:anywhere; }.coverTile[aria-pressed=true] { box-shadow:0 0 0 2px #1673f2; }
+.groupToolbar { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; }
 .dialog::backdrop { background:#11131888; }
 .dialog h2 { margin:0 0 16px; font-size:23px; font-weight: var(--ab-type-heading-weight, 700); }
 .dialog p { line-height:1.6; }
@@ -77,7 +97,7 @@
   .menu { margin:0; }
   .workTitle { font-size:11px; }
   .add { align-self:start; min-width:0; font-size:11px; }
-  .dialog { width:calc(100% - 24px); max-height:calc(100dvh - 24px); padding:18px; overscroll-behavior:contain; }
+  .dialog { width:100vw; height:100dvh; max-height:none; padding:0; }.dialogHeader{padding:18px 20px}.dialogHeader h2{font-size:21px}.collectionFields{grid-template-columns:minmax(0,1fr)}.dialogFooter .primary{width:100%}
   .pickerLabel { min-width:0; overflow-wrap:anywhere; }
   .row select { max-width:100%; }
 }

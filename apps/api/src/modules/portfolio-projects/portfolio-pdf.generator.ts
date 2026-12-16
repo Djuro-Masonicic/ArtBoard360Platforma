@@ -1,6 +1,8 @@
 import PDFDocument from "pdfkit";
+import { AsyncLocalStorage } from "node:async_hooks";
 import sharp from "sharp";
-import { MinimalPdfPages, registerMinimalFonts } from "./portfolio-minimal.pages";
+import { cachedPortfolioImage } from "./portfolio-image-cache";
+import { MinimalPdfPages, portfolioWatermarkMark, registerMinimalFonts } from "./portfolio-minimal.pages";
 import { buildPortfolioDocumentPlan, portfolioCvBlocks } from "@artboard/portfolio-document-plan";
 
 import type {
@@ -24,8 +26,37 @@ type PortfolioPdfGenerationOptions = {
    * portfolioWatermarkedPreviewPdf so the watermark is not a removable layer.
    */
   watermark?: boolean;
+  watermarkPattern?: boolean;
   onPageCount?: (count: number) => void;
+  onPageKinds?: (kinds: string[]) => void;
+  /** Internal preview layout/segment options. Never accepted from a client DTO. */
+  layoutOnly?: boolean;
+  logicalPage?: number;
+  pageOffset?: number;
 };
+const layoutPass = new AsyncLocalStorage<boolean>();
+
+// A single transparent page-sized texture avoids embedding 30 copies of the
+// same triangle per physical page. It contains branding only, no user data.
+const watermarkTextures = new Map<string, Promise<Buffer>>();
+function watermarkTexture(mark: Buffer, width: number, height: number) {
+  const key = `${width}:${height}`;
+  let pending = watermarkTextures.get(key);
+  if (!pending) {
+    pending = (async () => {
+      const resized = await sharp(mark).resize(Math.round(width * .12)).png().toBuffer();
+      const size = await sharp(resized).metadata();
+      const neutral = await sharp({ create: { width: size.width!, height: size.height!, channels: 4, background: "#888888" } })
+        .composite([{ input: resized, blend: "dest-in" }]).png().toBuffer();
+      const tile = await sharp(neutral).rotate(-24, { background: "#00000000" }).png().toBuffer();
+      const layers = Array.from({ length: 30 }, (_, index) => ({ input: tile, left: Math.round(width * (.07 + (index % 5) * .22)), top: Math.round(height * (.07 + Math.floor(index / 5) * .17)) }));
+      return sharp({ create: { width: Math.ceil(width), height: Math.ceil(height), channels: 4, background: "#00000000" } }).composite(layers).png().toBuffer();
+    })();
+    watermarkTextures.set(key, pending); if (watermarkTextures.size > 4) watermarkTextures.delete(watermarkTextures.keys().next().value!);
+    void pending.catch(() => { watermarkTextures.delete(key); });
+  }
+  return pending;
+}
 
 type CvBlock = {
   title: string;
@@ -147,10 +178,10 @@ export async function generatePortfolioPdf(
   project: PortfolioProjectForPdf,
   options: PortfolioPdfGenerationOptions = {},
 ) {
-  return generatePortfolioDocumentMapWithTemplate(project, {
+  return layoutPass.run(options.layoutOnly === true, () => generatePortfolioDocumentMapWithTemplate(project, {
     options,
     template: resolvePortfolioPdfTemplate(project.template),
-  });
+  }));
 }
 
 async function generatePortfolioPdfWithTemplate(
@@ -163,6 +194,7 @@ async function generatePortfolioPdfWithTemplate(
     template: PortfolioPdfTemplateConfig;
   },
 ) {
+  await warmPortfolioImages(project);
   const document = createPortfolioDocument(project);
   const chunks: Buffer[] = [];
   document.on("data", (chunk: Buffer) => chunks.push(chunk));
@@ -196,7 +228,7 @@ async function generatePortfolioPdfWithTemplate(
     document.on("error", reject);
   });
 
-  context.watermarkAllPages();
+  await context.watermarkAllPages();
   document.end();
   await finished;
 
@@ -254,13 +286,17 @@ async function generatePortfolioDocumentMapWithTemplate(
     template: PortfolioPdfTemplateConfig;
   },
 ) {
+  const plan = buildPortfolioDocumentPlan(project);
+  if (!options.layoutOnly) await warmPortfolioImages(project, options.logicalPage === undefined ? undefined : plan.pages[options.logicalPage]);
   const document = createPortfolioDocument(project);
+  if (options.layoutOnly) document.image = (() => document) as typeof document.image;
   let actualPageCount = 0;
-  document.on("pageAdded", () => { actualPageCount++; });
+  let activeKind = "cover";
+  const pageKinds: string[] = [];
+  document.on("pageAdded", () => { actualPageCount++; pageKinds.push(activeKind); });
   const chunks: Buffer[] = [];
   document.on("data", (chunk: Buffer) => chunks.push(chunk));
 
-  const plan = buildPortfolioDocumentPlan(project);
   const selectedArtworks = plan.selectedArtworks;
 
   const context = new PortfolioTemplateContext(
@@ -271,10 +307,13 @@ async function generatePortfolioDocumentMapWithTemplate(
     resolvePortfolioDesignConfig(project, template),
   );
   const design = resolvePortfolioDesignConfig(project, template);
-  const minimal = new MinimalPdfPages(document, project, () => context.addMinimalPage(), fetchImageBuffer);
+  const minimal = new MinimalPdfPages(document, project, () => context.addMinimalPage(), fetchImageBuffer, options.layoutOnly, options.pageOffset);
   let artworkIndex = 0;
   if (!plan.pages.length) throw new Error("Izabrane PDF sekcije nemaju sadržaj.");
-  for (const page of plan.pages) {
+  for (const [logicalIndex, page] of plan.pages.entries()) {
+    if (page.kind === "artwork") artworkIndex++;
+    if (options.logicalPage !== undefined && logicalIndex !== options.logicalPage) continue;
+    activeKind = page.kind;
     const kind = page.kind === "featured" || page.kind === "cv" ? null : page.kind === "artwork" ? "artwork" : page.kind === "collection" ? "collection" : page.kind;
     if ((kind ? design.pages[kind] : template).visualTone === "institutional") {
       await minimal.render(page, plan); continue;
@@ -287,7 +326,7 @@ async function generatePortfolioDocumentMapWithTemplate(
       if (group) await context.collectionPageForDesign(group.artworks, group.collection ?? undefined);
     } else if (page.kind === "artwork") {
       const artwork = selectedArtworks.find(artwork => artwork.id === page.artworkId);
-      if (artwork) await context.artworkPageForDesign(artwork, ++artworkIndex);
+      if (artwork) await context.artworkPageForDesign(artwork, artworkIndex);
     } else if (page.kind === "cv") context.cvPages(true);
     else if (page.kind === "contact") await context.contactPageForDesign(selectedArtworks);
   }
@@ -297,11 +336,12 @@ async function generatePortfolioDocumentMapWithTemplate(
     document.on("error", reject);
   });
 
-  context.watermarkAllPages();
+  await context.watermarkAllPages();
   document.end();
   await finished;
 
   options.onPageCount?.(actualPageCount);
+  options.onPageKinds?.(pageKinds);
 
   return Buffer.concat(chunks);
 }
@@ -422,7 +462,7 @@ class PortfolioTemplateContext {
     private template: PortfolioPdfTemplateConfig,
     private readonly options: PortfolioPdfGenerationOptions = {},
     private readonly designConfig: ResolvedPortfolioDesignConfig,
-  ) {}
+  ) { this.pageNumber = options.pageOffset ?? 0; }
 
   /**
    * Premium custom design works by changing the active renderer only while one
@@ -1714,15 +1754,19 @@ class PortfolioTemplateContext {
         this.document.font(this.bodyFont()).fontSize(8);
         // Measure with the actual PDF font. Split long words too, so URLs and
         // descriptions cannot escape the column or disappear below the footer.
-        const lines: string[] = []; let line = "";
-        for (const token of item.replace(/\s+/gu, " ").split(/( +)/u)) {
-          if (line && this.document.widthOfString(line + token) > width - 10) { lines.push(line.trimEnd()); line = ""; }
-          for (const character of token) {
-            if (line && this.document.widthOfString(line + character) > width - 10) { lines.push(line.trimEnd()); line = ""; }
-            line += character;
+        const lines: string[] = [];
+        for (const paragraph of item.replace(/\r\n?|\u2028|\u2029/g, "\n").split("\n")) {
+          let line = "";
+          for (const token of paragraph.replace(/[^\S\n]+/gu, " ").split(/( +)/u)) {
+            if (line && this.document.widthOfString(line + token) > width - 10) { lines.push(line.trimEnd()); line = ""; }
+            for (const character of token) {
+              if (!line && character === " ") continue;
+              if (line && this.document.widthOfString(line + character) > width - 10) { lines.push(line.trimEnd()); line = ""; }
+              line += character;
+            }
           }
+          lines.push(line.trimEnd());
         }
-        if (line.trim()) lines.push(line.trimEnd());
         for (const text of lines) {
           if (y + 12 > bottom) { nextColumn(); heading(block.title); }
           this.document.font(this.bodyFont()).fontSize(8).fillColor(INK).text(text, 64 + column * (width + 32), y, { width: width - 10, lineBreak: false });
@@ -2912,37 +2956,41 @@ class PortfolioTemplateContext {
   }
 
   // Apply after layout so PDFKit's automatic overflow pages are covered too.
-  watermarkAllPages() {
-    if (!this.options.watermark) return;
+  async watermarkAllPages() {
+    if (!this.options.watermark || this.options.layoutOnly) return;
+    const source = await portfolioWatermarkMark();
+    const mark = this.options.watermarkPattern ? await watermarkTexture(source, this.pageWidth(), this.pageHeight()) : source;
+    const image = `data:image/png;base64,${mark.toString("base64")}`;
     const range = this.document.bufferedPageRange();
     for (let index = range.start; index < range.start + range.count; index++) {
       this.document.switchToPage(index);
-      this.previewWatermark(true);
+      this.previewWatermark(true, image);
     }
   }
 
-  private previewWatermark(finalPass = false) {
-    if (!finalPass) return;
+  private previewWatermark(finalPass = false, mark?: Buffer | string) {
+    if (!finalPass || !mark) return;
     if (!this.options.watermark) {
       return;
+    }
+
+    if (this.options.watermarkPattern) {
+      this.document.save().opacity(0.13);
+      this.document.markContent("Artifact", { type: "Layout" });
+      this.document.image(mark, 0, 0, { width: this.pageWidth(), height: this.pageHeight() });
+      this.document.endMarkedContent(); this.document.restore(); return;
     }
 
     const centerX = this.pageWidth() / 2;
     const centerY = this.pageHeight() / 2;
 
-    this.document.save();
-    this.document
-      .font(this.headingFont())
-      .fontSize(66)
-      .fillColor(BRAND_BLUE)
-      .opacity(0.12);
-    this.document.rotate(-18, {
-      origin: [centerX, centerY],
-    });
-    this.document.text("ARTBOARD PREVIEW", centerX - 310, centerY - 44, {
-      align: "center",
-      width: 620,
-    });
+    const width = this.pageWidth() * 0.54, height = width * 160 / 178;
+    this.document.save().opacity(0.12);
+    // Use the official standalone mark. An artifact is decorative, so screen
+    // readers ignore it; unpaid delivery still bakes it into the page pixels.
+    this.document.markContent("Artifact", { type: "Layout" });
+    this.document.image(mark, centerX - width / 2, centerY - height / 2, { width, height });
+    this.document.endMarkedContent();
     this.document.restore();
   }
 
@@ -3001,14 +3049,36 @@ class PortfolioTemplateContext {
 }
 
 async function fetchImageBuffer(url: string | null | undefined) {
-  if (!url) {
+  if (!url || layoutPass.getStore()) {
     return null;
   }
   // Anonymous snapshots contain server-normalized JPEG bytes, never remote URLs.
   if (url.startsWith("data:image/jpeg;base64,") && url.length < 15_000_000) return Buffer.from(url.slice(23), "base64");
 
+  return cachedPortfolioImage(url, () => loadRemotePortfolioImage(url));
+}
+
+async function warmPortfolioImages(project: PortfolioProjectForPdf, page?: ReturnType<typeof buildPortfolioDocumentPlan>["pages"][number]) {
+  const plan = buildPortfolioDocumentPlan(project);
+  if (page?.kind === "cv" || plan.pages.every(page => page.kind === "cv")) return;
+  let sources: Array<string | null | undefined> = [project.profileImageUrl, project.coverImageUrl, project.collectionCoverUrl,
+    ...(project.collections ?? []).filter(c => c.isIncluded).map(c => c.coverImageUrl),
+    ...project.artworks.filter(w => w.isSelected).map(w => w.imageUrl)];
+  if (page && project.template === "INSTITUTIONAL_MINIMAL") {
+    if (page.kind === "artwork") sources = [plan.selectedArtworks.find(w => w.id === page.artworkId)?.imageUrl];
+    else if (page.kind === "featured") sources = plan.selectedArtworks.map(w => w.imageUrl);
+    else if (page.kind === "collection") { const group = plan.groups.find(g => (g.collection?.id ?? null) === page.collectionId); sources = [group?.collection?.coverImageUrl, project.collectionCoverUrl, ...((group?.artworks.slice(0,3) ?? []).map(w => w.imageUrl))]; }
+    else sources = [project.profileImageUrl, project.coverImageUrl || plan.selectedArtworks[0]?.imageUrl];
+  }
+  const urls = [...new Set(sources.filter((url): url is string => Boolean(url) && !url!.startsWith("data:")))];
+  let index = 0;
+  await Promise.all(Array.from({ length: Math.min(4, urls.length) }, async () => { while (index < urls.length) await fetchImageBuffer(urls[index++]!); }));
+}
+
+async function loadRemotePortfolioImage(url: string) {
+
   try {
-    const response = await fetch(url);
+    const response = await fetch(url, { signal: AbortSignal.timeout(15000) });
 
     if (!response.ok) {
       return null;

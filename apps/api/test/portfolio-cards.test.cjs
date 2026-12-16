@@ -1,3 +1,4 @@
+const { assertWatermark } = require('./portfolio-watermark.fixture.cjs');
 const assert = require('node:assert/strict'), path = require('node:path');
 const { test } = require('node:test');
 require('ts-node').register({ project: path.resolve(__dirname, '../tsconfig.json'), transpileOnly: true });
@@ -14,7 +15,7 @@ async function read(p, watermark = false) {
   const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs'); const task = getDocument({ data: new Uint8Array(bytes), useSystemFonts: true });
   try {
     const pdf = await task.promise; assert.equal(pdf.numPages, count); const pages = [];
-    for (let n = 1; n <= pdf.numPages; n++) { const page = await pdf.getPage(n), data = await page.getTextContent(); pages.push({ text: data.items.map(i => i.str).join(' '), items: data.items, annotations: await page.getAnnotations(), width: page.view[2], height: page.view[3] }); }
+    for (let n = 1; n <= pdf.numPages; n++) { const page = await pdf.getPage(n), data = await page.getTextContent(); await assertWatermark(page, watermark); pages.push({ text: data.items.map(i => i.str).join(' '), items: data.items, annotations: await page.getAnnotations(), width: page.view[2], height: page.view[3] }); }
     return pages;
   } finally { await task.destroy(); }
 }
@@ -35,7 +36,7 @@ test('seven Cards covers preserve actual data, bold names and reference position
 test('Cards content, six-image pagination, collection ordering, prices and CV come from the document plan without mutation', async () => {
   const p = await fixture(); p.includePrices = true; p.artworks.forEach((a, i) => a.title = 'TITLE_' + i); p.artworks[0].price = '123 EUR';
   const before = structuredClone(p), pages = await read(p, true), text = pages.map(p => p.text).join(' ');
-  assert(pages.every(p => p.text.includes('ARTBOARD PREVIEW'))); assert.equal(pages.filter(p => p.text.replace(/\s/g, '').includes('IZDVOJENIRADOVI')).length, 2);
+  assert(pages.every(p => !p.text.includes('ARTBOARD PREVIEW'))); assert.equal(pages.filter(p => p.text.replace(/\s/g, '').includes('IZDVOJENIRADOVI')).length, 2);
   assert(text.includes('RAD 01 / 03')); assert(text.includes('RAD 03 / 03')); assert(text.includes('123 EUR'));
   const expected = buildPortfolioDocumentPlan(p).pages.filter(p => p.kind === 'artwork').map(page => before.artworks.find(a => a.id === page.artworkId).title);
   for (let i = 1; i < expected.length; i++) assert(text.indexOf(expected[i - 1]) < text.indexOf(expected[i]));
@@ -48,7 +49,7 @@ test('Cards paginates simultaneous long columns, biography and statement without
   p.phone = 'Contact details. '.repeat(160) + ' PHONE_TAIL'; p.artistStatement = 'Statement details. '.repeat(180) + ' STATEMENT_TAIL';
   const pages = await read(p, true), text = pages.map(p => p.text).join(' '); assert(pages.length > 3);
   for (const tail of ['BIOGRAPHY_TAIL', 'MOTTO_TAIL', 'PHONE_TAIL', 'STATEMENT_TAIL']) assert(text.includes(tail), tail);
-  assert(pages.every(p => p.text.includes('ARTBOARD PREVIEW')));
+  assert(pages.every(p => !p.text.includes('ARTBOARD PREVIEW')));
 });
 test('Cards preserves long artwork metadata, descriptions and collection descriptions across card continuations', async () => {
   const p = await fixture(); p.artworks = p.artworks.slice(3, 4);
@@ -56,14 +57,14 @@ test('Cards preserves long artwork metadata, descriptions and collection descrip
   p.artworks[0].description = 'Artwork details. '.repeat(400) + ' ARTWORK_TAIL'; p.collections[0].description = 'Collection details. '.repeat(400) + ' COLLECTION_TAIL';
   const pages = await read(p, true), text = pages.map(p => p.text).join(' ');
   for (const tail of ['TITLE_TAIL', 'TECHNIQUE_TAIL', 'ARTWORK_TAIL', 'COLLECTION_TAIL']) assert(text.includes(tail), tail);
-  assert(pages.every(p => p.text.includes('ARTBOARD PREVIEW')));
+  assert(pages.every(p => !p.text.includes('ARTBOARD PREVIEW')));
 });
 test('Cards separate CV export on Letter retains long and legacy CV content and watermarks every continuation page', async () => {
   const p = await fixture(); p.pageFormat = 'US_LETTER'; p.includeBranding = false;
   p.cvSections.experience = Array.from({ length: 10 }, (_, i) => ({ id: 'row-' + i, values: { period: '2020 - 2026', organization: 'Organization ' + i, description: 'Details. '.repeat(100) + ' TAIL_' + i } }));
   const scoped = only(p, 'cv'); scoped.designConfig.documentSelection.scope = 'CV'; const pages = await read(scoped, true), text = pages.map(p => p.text).join(' ');
   for (let i = 0; i < 10; i++) assert(text.includes('TAIL_' + i)); assert(!text.includes('KONTAKT'));
-  for (const page of pages) { assert.equal(page.width, 612); assert.equal(page.height, 792); assert(page.text.includes('ARTBOARD PREVIEW')); }
+  for (const page of pages) { assert.equal(page.width, 612); assert.equal(page.height, 792); assert(!page.text.includes('ARTBOARD PREVIEW')); }
   const legacy = await read({ ...scoped, cvSections: [{ title: 'Legacy section', items: ['Legacy final content'] }] }); assert(legacy.map(p => p.text).join(' ').includes('Legacy final content'));
 });
 test('Cards omits a QR without a safe link and never creates executable or credential-bearing contact links', async () => {

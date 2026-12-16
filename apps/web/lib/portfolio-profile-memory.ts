@@ -3,6 +3,7 @@ import type { PortfolioProject, PortfolioCollection } from "@/types/api";
 import type { PortfolioCatalog } from "@/services/portfolio-collections";
 import { registerLocalCollections } from "@/services/portfolio-collections";
 import { forTransport } from "./portfolio-guest-transport";
+import {appendPortfolioImage,clearPreviewUploads,rememberPreviewUploads} from "./portfolio-preview-uploads";
 import type { UpdatePortfolioProjectPayload } from "@/services/portfolio-projects";
 
 export type ProfileEditorSeed = { project: PortfolioProject; sourceVersion: string; catalog: PortfolioCatalog };
@@ -12,13 +13,13 @@ const projectFields = ["title", "artistName", "discipline", "location", "email",
 const artworkFields = ["id", "sourceArtworkId", "portfolioCollectionId", "collectionOrderIndex", "title", "collectionName", "year", "technique", "dimensions", "description", "price", "availability", "isSelected", "orderIndex"];
 const pick = (value: any, keys: string[]) => Object.fromEntries(keys.filter(k => value[k] != null).map(k => [k, value[k]]));
 
-export async function editorDocumentForm(project: PortfolioProject, files: ReadonlyMap<string, File>, context: Record<string, string> = {}) {
+export async function editorDocumentForm(project: PortfolioProject, files: ReadonlyMap<string, File>, context: Record<string, string> = {}, preview=false) {
   const form = new FormData(), refs = new Map<string, string>();
   async function image(url?: string | null) {
     if (!url) return null; if (!url.startsWith("blob:")) return url;
     if (refs.has(url)) return refs.get(url);
     const file = files.get(url); if (!file) throw Error("Privremena slika više nije dostupna.");
-    const ref = `upload:${refs.size}`; refs.set(url, ref); const body = await forTransport(file); form.append("images", body, `image-${refs.size}.image`); return ref;
+    const ref=await appendPortfolioImage(form,file,project.id,preview,()=>forTransport(file));refs.set(url,ref);return ref;
   }
   const metadata: any = pick(project, projectFields);
   metadata.designConfig = { mode: "PRESET", ...(project.designConfig?.minimal ? { minimal: project.designConfig.minimal } : {}) };
@@ -27,15 +28,20 @@ export async function editorDocumentForm(project: PortfolioProject, files: Reado
   const collections = []; for (const c of project.collections ?? []) collections.push({ ...pick(c, ["id", "sourceCollectionId", "title", "description", "year", "orderIndex", "isIncluded"]), coverImageUrl: await image(c.coverImageUrl) });
   form.set("document", JSON.stringify({ ...context, project: metadata, artworks, collections, includeUncollectedArtworks: project.includeUncollectedArtworks !== false })); return form;
 }
-export async function editorRequest(action: "preview" | "live-preview" | "test-export" | "save", project: PortfolioProject, signal?: AbortSignal) {
+export async function editorRequest(action: "preview" | "live-preview" | "detailed-preview" | "test-export" | "save", project: PortfolioProject, signal?: AbortSignal) {
   const adapter = active.get(project.id), context = adapter ? (adapter as any).context : { baseProjectId: project.id };
-  const response = await fetch(`/api/portfolio-editor/${action}`, { method: "POST", cache: "no-store", signal, body: await editorDocumentForm(project, adapter?.getFiles() ?? new Map(), context) });
+  const preview=["live-preview","detailed-preview"].includes(action),query=preview?"?paged=1":"";
+  let form=await editorDocumentForm(project,adapter?.getFiles()??new Map(),context,preview);
+  const send=()=>fetch(`/api/portfolio-editor/${action}${query}`,{method:"POST",cache:"no-store",signal,body:form});
+  let response=await send();if(preview&&response.status===410){clearPreviewUploads(project.id);form=await editorDocumentForm(project,adapter?.getFiles()??new Map(),context,true);response=await send();}
+  await rememberPreviewUploads(form,response);
   if (!response.ok) { const error = await response.json(); throw Error(error.message || "Portfolio nije obrađen."); } return response;
 }
 export const profileMemoryPreview = (project: PortfolioProject, draft: UpdatePortfolioProjectPayload, signal?: AbortSignal) => editorRequest("live-preview", { ...project, ...draft } as PortfolioProject, signal);
 
 export function createProfileMemoryAdapter(seed: ProfileEditorSeed): ProfileMemoryAdapter {
   const core = createGuestPortfolioMemoryAdapter({}, URL, seed.project);
+  let leases = 0, unregister: (() => void) | undefined;
   const catalog = structuredClone(seed.catalog); let pending: Promise<PortfolioProject> | null = null;
   const local = {
     catalog: () => structuredClone(catalog),
@@ -70,8 +76,9 @@ export function createProfileMemoryAdapter(seed: ProfileEditorSeed): ProfileMemo
   const adapter: ProfileMemoryAdapter = { ...core, kind: "profile-memory", async save(project) {
     if (!pending) pending = editorRequest("save", project).then(r => r.json()).finally(() => { pending = null; }); return pending;
   }, retain() {
-    active.set(seed.project.id, adapter); const unregister = registerLocalCollections(seed.project.id, local), release = core.retain();
-    return () => { unregister(); if (active.get(seed.project.id) === adapter) active.delete(seed.project.id); release(); };
+    if (leases++ === 0) { active.set(seed.project.id, adapter); unregister = registerLocalCollections(seed.project.id, local); }
+    const release = core.retain(); let released = false;
+    return () => { if (released) return; released = true; if (--leases === 0) { unregister?.(); if (active.get(seed.project.id) === adapter) active.delete(seed.project.id); } release(); };
   } };
   Object.assign(adapter, { context: { sourceVersion: seed.sourceVersion, saveKey: seed.project.id.split(":")[1]! } }); return adapter;
 }

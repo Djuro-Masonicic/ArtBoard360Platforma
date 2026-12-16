@@ -1,4 +1,4 @@
-import { BadRequestException, Body, CanActivate, Controller, Delete, ExecutionContext, Get, Header, Injectable, Param, ParseUUIDPipe, Post, Query, Req, Res, UploadedFiles, UseGuards, UseInterceptors } from "@nestjs/common";
+import { BadRequestException, Body, CanActivate, Controller, Delete, ExecutionContext, Get, Header, HttpCode, Injectable, Param, ParseUUIDPipe, Post, Query, Req, Res, UploadedFiles, UseGuards, UseInterceptors } from "@nestjs/common";
 import { FilesInterceptor } from "@nestjs/platform-express";
 import { memoryStorage } from "multer";
 import { IsString, MaxLength } from "class-validator";
@@ -8,18 +8,21 @@ import { ArtistAuthGuard, type ArtistRequest } from "../auth/artist-auth.guard";
 import { PaginationQueryDto } from "../../common/dto/pagination-query.dto";
 import { PortfolioCommerceService } from "./portfolio-commerce.service";
 import { PortfolioGuestService } from "./portfolio-guest.service";
+import { portfolioPreviewPage } from "./portfolio-paged-preview";
 
 class GuestDocumentDto {
   @IsString() @MaxLength(128_000) document!: string;
   @IsString() @MaxLength(36) operationKey!: string;
   @IsString() @MaxLength(64) deliverySecret!: string;
 }
+class GuestLiveDocumentDto { @IsString() @MaxLength(128_000) document!: string; }
 class PurchaseRequestDto {
   @IsString() @MaxLength(36) operationKey!: string;
   @IsString() @MaxLength(64) deliverySecret!: string;
 }
 @Injectable()
 export class GuestProcessingGuard implements CanActivate {
+  protected readonly maxRequests: number = 10;
   private buckets = new Map<string, { count: number; reset: number }>();
   private active = 0;
   canActivate(context: ExecutionContext) {
@@ -27,15 +30,34 @@ export class GuestProcessingGuard implements CanActivate {
     // Per-process bound; deployment ingress must also enforce global rate/body limits.
     const now = Date.now(); for (const [key, value] of this.buckets) if (value.reset <= now) this.buckets.delete(key);
     const key = request.ip ?? "unknown", bucket = this.buckets.get(key) ?? { count: 0, reset: now + 60_000 };
-    if (this.active >= 2 || bucket.count >= 10 || this.buckets.size >= 10_000) throw new BadRequestException("Previše zahtjeva. Pokušaj malo kasnije.");
+    if (this.active >= 2 || bucket.count >= this.maxRequests || this.buckets.size >= 10_000) throw new BadRequestException("Previše zahtjeva. Pokušaj malo kasnije.");
     bucket.count++; this.buckets.set(key, bucket); this.active++;
     let done = false; const finish = () => { if (!done) { done = true; this.active--; } };
     response.once("finish", finish); response.once("close", finish); return true;
   }
 }
+/** Read-only rendering has a separate budget from checkout and saving. */
+@Injectable()
+export class PortfolioPreviewProcessingGuard extends GuestProcessingGuard { protected override readonly maxRequests = 120; }
 @Controller("portfolio-commerce")
 export class PortfolioCommerceController {
   constructor(private readonly commerce: PortfolioCommerceService, private readonly guest: PortfolioGuestService) {}
+  @Get("guest/preview-pages/:token")
+  async guestPage(@Param("token") token: string, @Res() response: Response) {
+    const page=await portfolioPreviewPage(token,"guest");
+    response.set({"Content-Type":"image/jpeg","Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff","X-Portfolio-Watermarked":"true","Server-Timing":page.serverTiming});response.send(page.buffer);
+  }
+  @Post("guest/live-preview")
+  @HttpCode(200)
+  @UseGuards(PortfolioPreviewProcessingGuard)
+  @UseInterceptors(FilesInterceptor("images", 33, { storage: memoryStorage(), limits: { fileSize: 1024 * 1024, files: 33, fields: 1, fieldSize: 128_000, parts: 34 } }))
+  async liveGuest(@Body() dto: GuestLiveDocumentDto, @UploadedFiles() files: Express.Multer.File[], @Res() response: Response, @Query("detail") detail?: string, @Query("paged") paged?: string) {
+    const snapshot = await this.guest.snapshot(dto.document, files ?? [], true), preview = await this.guest.livePreview(snapshot, detail === "1", paged === "1");
+    if ("serverTiming" in preview) response.setHeader("Server-Timing", String(preview.serverTiming));
+    response.set({ "Content-Type": preview.contentType, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
+      "X-Portfolio-Page-Count": String(preview.pageCount), "X-Portfolio-Watermarked": "true" });
+    response.send(preview.buffer);
+  }
   @Post("projects/:id/purchase") @UseGuards(ArtistAuthGuard, GuestProcessingGuard)
   ownerPurchase(@Param("id", ParseUUIDPipe) id: string, @Req() request: ArtistRequest, @Body() dto: PurchaseRequestDto) { return this.commerce.createOwnerPurchase(request.artistUser!.id, id, dto.operationKey, dto.deliverySecret); }
   @Post("guest/:action")

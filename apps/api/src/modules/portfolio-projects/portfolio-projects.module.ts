@@ -11,7 +11,7 @@ import { PortfolioCollectionsController } from "./portfolio-collections.controll
 import { PortfolioCollectionsEnabledGuard } from "./portfolio-collections-enabled.guard";
 import { PortfolioCommerceService } from "./portfolio-commerce.service";
 import { PortfolioGuestService } from "./portfolio-guest.service";
-import { PortfolioCommerceController, AdminPortfolioPurchasesController, GuestProcessingGuard } from "./portfolio-commerce.controller";
+import { PortfolioCommerceController, AdminPortfolioPurchasesController, GuestProcessingGuard, PortfolioPreviewProcessingGuard } from "./portfolio-commerce.controller";
 import { PortfolioEditorController, PortfolioEditorProcessingGuard } from "./portfolio-editor.controller";
 import { PortfolioEditorService } from "./portfolio-editor.service";
 import { PortfolioPaymentContextController } from "./portfolio-payment-context.controller";
@@ -27,7 +27,7 @@ import { PortfolioPurchaseMailService } from "./portfolio-purchase-mail.service"
 @Module({
   imports: [AuthModule, StorageModule, MailModule],
   controllers: [PortfolioProjectsController, AdminPortfolioProjectsController, PortfolioCollectionsController, PortfolioCommerceController, AdminPortfolioPurchasesController, PortfolioEditorController, PortfolioPaymentContextController, MockPaymentsController],
-  providers: [PortfolioProjectsService, PortfolioAccessGuard, PortfolioCollectionsService, PortfolioCollectionsEnabledGuard, PortfolioCommerceService, PortfolioGuestService, GuestProcessingGuard, PortfolioEditorService, PortfolioEditorProcessingGuard, PortfolioPaymentContextService, MockPaymentsService, MockPaymentsGuard, PromotionPurchaseService, PortfolioPurchaseMailService],
+  providers: [PortfolioProjectsService, PortfolioAccessGuard, PortfolioCollectionsService, PortfolioCollectionsEnabledGuard, PortfolioCommerceService, PortfolioGuestService, GuestProcessingGuard, PortfolioPreviewProcessingGuard, PortfolioEditorService, PortfolioEditorProcessingGuard, PortfolioPaymentContextService, MockPaymentsService, MockPaymentsGuard, PromotionPurchaseService, PortfolioPurchaseMailService],
   exports: [PortfolioCommerceService, PortfolioPurchaseMailService],
 })
 export class PortfolioProjectsModule {}

@@ -5,7 +5,7 @@ export const runtime = "nodejs";
 export async function POST(request: Request, { params }: { params: Promise<{ operation: string[] }> }) {
   const operation = (await params).operation.join("/");
   const owned = /^projects\/[a-f0-9-]{36}\/purchase$/i.test(operation);
-  if (!owned && !["guest/preview", "guest/purchase"].includes(operation)) return new Response(null, { status: 404 });
+  if (!owned && !["guest/preview", "guest/live-preview", "guest/purchase"].includes(operation)) return new Response(null, { status: 404 });
   const origin = request.headers.get("origin");
   if (origin && origin !== new URL(request.url).origin) return new Response(null, { status: 403 });
   if (owned) {
@@ -25,18 +25,25 @@ export async function POST(request: Request, { params }: { params: Promise<{ ope
   const bytes = Buffer.concat(chunks.map(chunk => Buffer.from(chunk)));
   let form: FormData;
   try { form = await new Request(request.url, { method: "POST", headers: { "Content-Type": request.headers.get("content-type") ?? "" }, body: bytes }).formData(); } catch { return new Response(null, { status: 400 }); }
-  const response = await fetch(`${serverEnv.apiBaseUrl}/portfolio-commerce/${operation}`, { method: "POST", body: form, cache: "no-store" });
+  const query = new URLSearchParams();if(operation==="guest/live-preview") for(const key of ["detail","paged"])if(new URL(request.url).searchParams.get(key)==="1")query.set(key,"1");
+  const response = await fetch(`${serverEnv.apiBaseUrl}/portfolio-commerce/${operation}${query.size ? `?${query}` : ""}`, { method: "POST", body: form, cache: "no-store" });
   if (operation === "guest/purchase" && response.ok) {
     const purchase = await response.json(), secret = String(form.get("deliverySecret") ?? "");
     (await cookies()).set(`portfolio_delivery_${purchase.id}`, secret, { httpOnly: true, sameSite: "strict", secure: process.env.NODE_ENV === "production", path: `/api/portfolio-commerce/purchases/${purchase.id}`, maxAge: 7 * 86400 });
     return Response.json(purchase, { headers: { "Cache-Control": "no-store" } });
   }
   const headers = new Headers({ "Cache-Control": "no-store" });
-  for (const name of ["Content-Type", "Content-Disposition", "X-Portfolio-Page-Count", "X-Content-Type-Options"]) { const value = response.headers.get(name); if (value) headers.set(name, value); }
+  for (const name of ["Content-Type", "Content-Disposition", "X-Portfolio-Page-Count", "X-Portfolio-Watermarked", "X-Content-Type-Options", "Server-Timing"]) { const value = response.headers.get(name); if (value) headers.set(name, value); }
   return new Response(response.body, { status: response.status, headers });
 }
 export async function GET(request: Request, { params }: { params: Promise<{ operation: string[] }> }) {
   const operation = (await params).operation.join("/");
+  if (/^guest\/preview-pages\/[a-f0-9]{64}$/.test(operation)) {
+    const response=await fetch(`${serverEnv.apiBaseUrl}/portfolio-commerce/${operation}`,{cache:"no-store"});
+    const headers=new Headers({"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"});
+    for(const key of ["Content-Type","Server-Timing","X-Portfolio-Watermarked"]){const value=response.headers.get(key);if(value)headers.set(key,value);}
+    return new Response(response.body,{status:response.status,headers});
+  }
   if (/^generator-purchases\/[a-f0-9-]{36}\/checkout-context$/i.test(operation)) {
     const token = await getArtistSessionToken();
     if (!token) return Response.json({ message: "Potrebna je prijava." }, { status: 401 });

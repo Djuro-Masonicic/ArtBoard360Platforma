@@ -1,11 +1,13 @@
 import {
   Body,
   Headers,
+  HttpCode,
   Controller,
   Delete,
   Get,
   Header,
   Param,
+  ParseUUIDPipe,
   Patch,
   Post,
   Query,
@@ -25,10 +27,12 @@ import {
   GeneratePortfolioPdfDto,
   ListPortfolioProjectsQueryDto,
   UpdatePortfolioArtworkDto,
+  PortfolioLivePreviewDto,
   UpdatePortfolioProjectDto,
 } from "./portfolio-projects.dto";
 import { PortfolioProjectsService } from "./portfolio-projects.service";
 import { PortfolioAccessGuard } from "./portfolio-access.guard";
+import { PortfolioPreviewProcessingGuard } from "./portfolio-commerce.controller";
 import { PortfolioRevisionDto } from "./portfolio-collections.dto";
 import type { Response } from "express";
 import { PaginationQueryDto } from "../../common/dto/pagination-query.dto";
@@ -156,6 +160,17 @@ export class PortfolioProjectsController {
   @UseGuards(ArtistAuthGuard)
   async livePreview(@Req() request: ArtistRequest, @Param("id") id: string, @Res() response: Response) {
     const preview = await this.portfolioProjectsService.generateLivePreview(id, request.artistUser!.id);
+    response.set({ "Content-Type": preview.contentType, "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff",
+      "X-Portfolio-Page-Count": String(preview.pageCount), "X-Portfolio-Watermarked": String(preview.watermarked) });
+    response.send(preview.buffer);
+  }
+
+  @Post("public/:id/live-preview")
+  @HttpCode(200)
+  @UseGuards(ArtistAuthGuard, PortfolioPreviewProcessingGuard)
+  async transientLivePreview(@Req() request: ArtistRequest, @Param("id", new ParseUUIDPipe({ version: "4" })) id: string, @Body() dto: PortfolioLivePreviewDto, @Res() response: Response, @Query("paged") paged?: string) {
+    const preview = await this.portfolioProjectsService.generateTransientPreview(id, request.artistUser!.id, dto, true, paged === "1");
+    if ("serverTiming" in preview) response.setHeader("Server-Timing", String(preview.serverTiming));
     response.set({ "Content-Type": preview.contentType, "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff",
       "X-Portfolio-Page-Count": String(preview.pageCount), "X-Portfolio-Watermarked": String(preview.watermarked) });
     response.send(preview.buffer);

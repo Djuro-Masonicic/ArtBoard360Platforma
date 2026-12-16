@@ -1,4 +1,6 @@
-import { portfolioWatermarkedPreviewPdf } from "./portfolio-live-preview";
+import { portfolioWatermarkedPreviewPdf, portfolioScreenPreview } from "./portfolio-live-preview";
+import { portfolioPagedPreview } from "./portfolio-paged-preview";
+import {previewUploadImage} from "./portfolio-preview-uploads";
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
 import { randomUUID, createHash } from "node:crypto";
 import { plainToInstance } from "class-transformer";
@@ -11,7 +13,7 @@ import { PortfolioProjectsService } from "./portfolio-projects.service";
 import { PortfolioGuestService } from "./portfolio-guest.service";
 import { UpdatePortfolioArtworkDto, UpdatePortfolioProjectDto } from "./portfolio-projects.dto";
 import { contentHash } from "./portfolio-commerce.service";
-import { buildPortfolioDocumentPlan, parseDocumentSelection, parseMinimalDesign, parsePortfolioCv } from "@artboard/portfolio-document-plan";
+import { buildPortfolioDocumentPlan, parseDocumentSelection, parseMinimalDesign, parsePortfolioCv, readPortfolioCv } from "@artboard/portfolio-document-plan";
 import { generatePortfolioPdf } from "./portfolio-pdf.generator";
 
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
@@ -51,7 +53,7 @@ export class PortfolioEditorService {
     if (!Array.isArray(raw.artworks) || raw.artworks.length > 30 || !Array.isArray(raw.collections) || raw.collections.length > 100) throw new BadRequestException("Previše radova ili kolekcija.");
     return raw;
   }
-  private async prepare(owner: string, raw: any, files: Express.Multer.File[]) {
+  private async prepare(owner: string, raw: any, files: Express.Multer.File[], preview=false) {
     const source = raw.baseProjectId ? null : await this.collections.captureSource(owner);
     const base: any = raw.baseProjectId ? await this.collections.owned(owner, identity(raw.baseProjectId)) : null;
     if (source && raw.sourceVersion !== source.version) throw new ConflictException("Izvorni profil je promijenjen. Podaci u editoru nijesu obrisani; ponovo otvori novi portfolio kada sačuvaš svoj unos.");
@@ -62,17 +64,20 @@ export class PortfolioEditorService {
     for (const w of source?.artworks ?? base.artworks) remember(w.imageUrl, w.storagePath);
     for (const c of source?.collections ?? base.collections) remember(c.coverImageUrl, c.coverImageStoragePath);
     const uploads = await this.guest.normalizeImages(files, 64, 20 * 1024 * 1024);
-    const image = (value: any) => { if (!value) return null; if (typeof value !== "string") throw new BadRequestException("Neispravna slika."); if (uploads.has(value)) return uploads.get(value)!; if (allowed.has(value)) return value; throw new BadRequestException("Slika ne pripada ovom nalogu ili dokumentu."); };
+    const image = (value: any) => { if (!value) return null; if (typeof value !== "string") throw new BadRequestException("Neispravna slika."); if(preview&&value.startsWith("preview-upload:"))return previewUploadImage(value,owner);if (uploads.has(value)) return uploads.get(value)!; if (allowed.has(value)) return value; throw new BadRequestException("Slika ne pripada ovom nalogu ili dokumentu."); };
     if (!raw.project || typeof raw.project !== "object" || Array.isArray(raw.project)) throw new BadRequestException("Podaci portfolija nijesu ispravni.");
-    const dto = plainToInstance(UpdatePortfolioProjectDto, raw.project);
+    const trustedLegacyCv = base?.cvSections && !readPortfolioCv(base.cvSections) && raw.project.cvSections !== undefined && contentHash(raw.project.cvSections) === contentHash(base.cvSections);
+    const dto = plainToInstance(UpdatePortfolioProjectDto, trustedLegacyCv ? { ...raw.project, cvSections: undefined } : raw.project);
     if ((await validate(dto, { whitelist: true, forbidNonWhitelisted: true })).length || !dto.artistName?.trim()) throw new BadRequestException("Podaci portfolija nijesu ispravni.");
+    if (trustedLegacyCv) dto.cvSections = base.cvSections;
     if (dto.designConfig && dto.designConfig.mode !== "PRESET") throw new BadRequestException("Izaberi jedan PDF stil.");
     if (dto.designConfig) object(dto.designConfig, ["mode", "minimal", "documentSelection"]);
     const template = dto.template ?? "INSTITUTIONAL_MINIMAL";
     const config: any = { mode: "PRESET",
       pages: Object.fromEntries(["cover", "profile", "collection", "artwork", "contact"].map(key => [key, template])),
       footer: template === "ARTBOARD_EDITORIAL" ? "ARTBOARD" : template === "SALES_PRO" ? "SALES" : "MINIMAL" };
-    try { if (dto.designConfig?.minimal) config.minimal = parseMinimalDesign(dto.designConfig.minimal); if (dto.cvSections) dto.cvSections = parsePortfolioCv(dto.cvSections) as any;
+    try { if (dto.designConfig?.minimal) config.minimal = parseMinimalDesign(dto.designConfig.minimal);
+      if (dto.cvSections && !(base?.cvSections && !readPortfolioCv(base.cvSections) && contentHash(dto.cvSections) === contentHash(base.cvSections))) dto.cvSections = parsePortfolioCv(dto.cvSections) as any;
       if (dto.documentSelection) config.documentSelection = parseDocumentSelection(dto.documentSelection);
       else if (dto.designConfig && "documentSelection" in dto.designConfig) config.documentSelection = parseDocumentSelection((dto.designConfig as any).documentSelection);
     } catch { throw new BadRequestException("CV ili PDF podešavanja nijesu ispravni."); }
@@ -110,12 +115,14 @@ export class PortfolioEditorService {
       const url = image(imageUrl); if (!url) throw new BadRequestException("Rad mora imati sliku.");
       p.artworks.push({ ...w, id, sourceArtworkId: sourceArtworkId || null, portfolioCollectionId: portfolioCollectionId || null, collectionOrderIndex: order(collectionOrderIndex, p.artworks.length), imageUrl: url, orderIndex: w.orderIndex ?? p.artworks.length, isSelected: w.isSelected ?? true, availability: w.availability ?? "UNKNOWN" });
     }
-    return { project: p, source, allowed };
+    return { project: p, source, allowed, uploads };
   }
-  async render(owner: string, document: string, files: Express.Multer.File[], clean = false, live = false) {
+  async render(owner: string, document: string, files: Express.Multer.File[], clean = false, live = false, detailed = false, paged = false) {
     if (clean && env.nodeEnv !== "development") throw new NotFoundException();
-    const { project } = await this.prepare(owner, this.input(document), files);
+    const { project, uploads } = await this.prepare(owner, this.input(document), files, live||detailed);
     if (!buildPortfolioDocumentPlan(project).pages.length) throw new BadRequestException("Izaberi sadržaj PDF-a.");
+    if (paged && (live || detailed)) return portfolioPagedPreview(project, owner, detailed, uploads);
+    if (detailed) { let kinds: string[] = []; const pdf = await generatePortfolioPdf(project, { watermark: true, watermarkPattern: true, onPageKinds: value => { kinds = value; } }); return portfolioScreenPreview(pdf, true, kinds); }
     if (live) return this.projects.renderLivePreview(project, owner);
     let count = 0; const buffer = await generatePortfolioPdf(project, { watermark: !clean, onPageCount: n => { count = n; } }); return { buffer: clean ? buffer : await portfolioWatermarkedPreviewPdf(buffer), count, contentType: "application/pdf", watermarked: !clean };
   }

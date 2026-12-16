@@ -10,9 +10,12 @@ import { useEditorValidation } from "./editor-validation-notice";
 import { EditorFeedbackNotice } from "./editor-feedback-notice";
 import { portfolioCheckoutIssues } from "@/lib/editor-validation";
 import type { GuestPortfolioMemoryAdapter } from "@/lib/guest-portfolio-memory";
-import { buildPortfolioDocumentPlan, parsePortfolioCv, readPortfolioCv, getMinimalDesign, getMinimalDesignLabel, type MinimalDesign } from "@artboard/portfolio-document-plan";
+import { guestMemoryLivePreview } from "@/lib/portfolio-guest-transport";
+import { PORTFOLIO_CONTENT_LIMITS as LIMITS, buildPortfolioDocumentPlan, parsePortfolioCv, readPortfolioCv, getDocumentSelection, getMinimalDesign, getMinimalDesignLabel, type MinimalDesign } from "@artboard/portfolio-document-plan";
 import { PortfolioCollectionsWorkspace } from "./portfolio-collections-workspace";
 import { PortfolioSourceChanges } from "./portfolio-source-changes";
+import { PortfolioBirthDateInput } from "./portfolio-birth-date-input";
+import { openPortfolioPreview, pendingPortfolioReturn, finishPortfolioReturn } from "@/lib/portfolio-preview-session";
 import { PortfolioLivePdfPreview } from "./portfolio-live-pdf-preview";
 import { PortfolioWorksWorkspace } from "./portfolio-works-workspace";
 import { PortfolioCvWorkspace, createPortfolioCvDraft, type PortfolioCvDraft } from "./portfolio-cv-workspace";
@@ -21,7 +24,7 @@ import { commandPortfolioCollections } from "@/services/portfolio-collections";
 import Link from "@/components/ui-link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Moon, Sun } from "lucide-react";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import styles from "@/components/portfolio-builder-editor-shell.module.css";
@@ -33,6 +36,7 @@ import disciplineStyles from "./artboard-discipline-chip.module.css";
 
 import {
   generatePublicPortfolioPdf,
+  downloadGeneratedPortfolioPdf,
   type UpdatePortfolioArtworkPayload,
   type UpdatePortfolioProjectPayload,
 } from "@/services/portfolio-projects";
@@ -173,21 +177,33 @@ function toggleDisciplineValue(values: string[], value: string) {
   return values.includes(value) ? values.filter((item) => item !== value) : [...values, value];
 }
 
-export function PortfolioBuilderEditorShell({ project, adapter = backendPortfolioEditorAdapter, initialStep, initialTheme = "light" }: PortfolioBuilderEditorShellProps) {
+export function PortfolioBuilderEditorShell({ project: suppliedProject, adapter = backendPortfolioEditorAdapter, initialStep: suppliedStep, initialTheme: suppliedTheme = "light" }: PortfolioBuilderEditorShellProps) {
+  const [restored] = useState(() => pendingPortfolioReturn(adapter.kind, suppliedProject.id));
+  const [project] = useState<PortfolioProject>(() => { const source = restored?.project ?? suppliedProject; return { ...source, documentSelection: getDocumentSelection(source) }; });
+  const initialStep = restored?.step ?? suppliedStep, initialTheme = restored?.theme ?? suppliedTheme;
   const router = useRouter();
   const isMemoryGuest = adapter.kind === "guest-memory";
   const isMemoryProfile = adapter.kind === "profile-memory";
   const isMemoryEditor = isMemoryGuest || isMemoryProfile;
   const [currentProject, setCurrentProject] = useState(project);
-  const [artworkDrafts, setArtworkDrafts] = useState<Record<string, UpdatePortfolioArtworkPayload>>({});
+  const [restoredUnsaved, setRestoredUnsaved] = useState(Boolean(restored?.saveFailed));
+  const [artworkDrafts, setArtworkDrafts] = useState<Record<string, UpdatePortfolioArtworkPayload>>(() => {
+    if (!restored?.saveFailed || adapter.kind !== "backend") return {};
+    const fields = ["title","collectionName","year","technique","dimensions","description","price","availability","isSelected","orderIndex"] as const;
+    return Object.fromEntries(project.artworks.map(work => { const previous = restored.baseline.artworks.find(w=>w.id===work.id);
+      return [work.id, Object.fromEntries(fields.filter(k=>work[k]!==previous?.[k] && work[k]!=null).map(k=>[k,work[k]]))]; }));
+  });
   const [cvDraft, setCvDraft] = useState<PortfolioCvDraft>(() => createPortfolioCvDraft(project.cvSections));
-  const [cvEdited, setCvEdited] = useState(false);
+  const [cvEdited, setCvEdited] = useState(Boolean(restored?.saveFailed && comparableJson(project.cvSections) !== comparableJson(restored.baseline.cvSections)));
   const [replaceLegacyCv, setReplaceLegacyCv] = useState(false);
   const [includeCv, setIncludeCv] = useState(project.includeCv);
   const cvEditVersion = useRef(0);
+  const currentCvKey = comparableJson(currentProject.cvSections);
   useEffect(() => {
     if (!cvEdited) setCvDraft(createPortfolioCvDraft(currentProject.cvSections));
-  }, [currentProject.cvSections, cvEdited]);
+  // Memory snapshots clone nested values. Comparing CV content avoids a
+  // reset -> mirror -> cloned snapshot loop when returning from preview.
+  }, [currentCvKey, cvEdited]);
   const [designPreview, setDesignPreview] = useState<PortfolioDesignPreview>(() => ({ ...createPortfolioDesignPreview(), look: getMinimalDesign(project).style === "BLOCKS" ? "Blocks" : getMinimalDesign(project).style === "CARDS" ? "Cards" : getMinimalDesign(project).style === "EDITORIAL" ? "Editorial" : getMinimalDesign(project).style === "GRADIENT" ? "Gradient" : getMinimalDesign(project).style === "ROUNDED" ? "Rounded" : "Minimal", cover: getMinimalDesign(project).cover }));
   const [designPreviewEdited, setDesignPreviewEdited] = useState(false);
   const [activeStep, setActiveStep] = useState<BuilderStep>(() => getBuilderSteps(project).find(step => step.id === (initialStep === "collections" ? "works" : initialStep))?.id ?? "profile");
@@ -242,6 +258,7 @@ export function PortfolioBuilderEditorShell({ project, adapter = backendPortfoli
   const { theme: studioTheme, changeTheme: changeStudioTheme, error: themeError } = useAccountTheme(initialTheme, Boolean(project.artistAccountId), false);
 
   useEffect(() => adapter.retain?.(), [adapter]);
+  useEffect(() => { finishPortfolioReturn(project.id); }, [project.id]);
 
   // In memory mode these fields are just the current document state, with no
   // save operation, persistence, network request or success-as-draft message.
@@ -255,7 +272,7 @@ export function PortfolioBuilderEditorShell({ project, adapter = backendPortfoli
       dateOfBirth: parseBirthDateInput(birthDateInput) ?? undefined, behanceUrl, motto, mottoAuthor,
       collectionName, collectionYear, collectionDescription, biography: bio, artistStatement,
       template: selectedTemplate, pageFormat, language, fontStyle, includeBranding,
-      includeCv, ...(cvEdited ? { cvSections: cvDraft } : {}),
+      includeCv, documentSelection: currentProject.documentSelection, ...(cvEdited ? { cvSections: cvDraft } : {}),
       designConfig: designConfig.mode === "CUSTOM" ? designConfig : createPresetDesignConfig(selectedTemplate, designConfig.minimal),
     }).then((local) => { if (active) setCurrentProject(local); })
       .catch((error: unknown) => { if (active) setSaveError(error instanceof Error ? error.message : "Izmjena nije primijenjena."); });
@@ -271,9 +288,14 @@ export function PortfolioBuilderEditorShell({ project, adapter = backendPortfoli
   const liveDraft: UpdatePortfolioProjectPayload = { artistName, discipline, email, phone, location, websiteUrl, instagramUrl,
     dateOfBirth: parseBirthDateInput(birthDateInput) ?? undefined, behanceUrl, motto, mottoAuthor,
     profileImageUrl, biography: bio, artistStatement, template: selectedTemplate, pageFormat, language, fontStyle, includeBranding,
-    designConfig: designConfig.mode === "CUSTOM" ? designConfig : createPresetDesignConfig(selectedTemplate, designConfig.minimal), includeCv,
+    designConfig: designConfig.mode === "CUSTOM" ? designConfig : createPresetDesignConfig(selectedTemplate, designConfig.minimal), includeCv, documentSelection: currentProject.documentSelection,
     ...(cvEdited ? { cvSections: cvDraft } : {}) };
-  const hasUnsavedMetadata = Object.keys(artworkDrafts).length > 0 || Object.entries(liveDraft).some(([key,value]) => comparableJson(value ?? "") !== comparableJson(key === "designConfig" ? normalizeDesignConfig(currentProject, currentProject.template) : (currentProject as unknown as Record<string,unknown>)[key] ?? ""));
+  const lastValidPreviewCv = useRef<PortfolioCvDraft>(createPortfolioCvDraft(currentProject.cvSections));
+  if (cvEdited) { try { lastValidPreviewCv.current = parsePortfolioCv(cvDraft); } catch { /* Retain a complete CV while typing an unfinished link. */ } }
+  const previewDraft: UpdatePortfolioProjectPayload = cvEdited ? { ...liveDraft, cvSections: lastValidPreviewCv.current } : liveDraft;
+  const renderGuestPreview = useCallback((previewProject: PortfolioProject, draft: UpdatePortfolioProjectPayload, signal: AbortSignal) =>
+    guestMemoryLivePreview(previewProject, draft, adapter as GuestPortfolioMemoryAdapter, signal), [adapter]);
+  const hasUnsavedMetadata = restoredUnsaved || Object.keys(artworkDrafts).length > 0 || Object.entries(liveDraft).some(([key,value]) => comparableJson(value ?? "") !== comparableJson(key === "designConfig" ? normalizeDesignConfig(currentProject, currentProject.template) : (currentProject as unknown as Record<string,unknown>)[key] ?? ""));
   const checkoutValidation = useEditorValidation(step => setActiveStep(step as BuilderStep));
   function validateCheckout(requireEmail = true, allowUnsaved = false) {
     const issues = portfolioCheckoutIssues({ artistName, email, behanceUrl }, parseBirthDateInput(birthDateInput) === null, requireEmail);
@@ -294,7 +316,7 @@ export function PortfolioBuilderEditorShell({ project, adapter = backendPortfoli
   const coverImage =
     currentProject.coverImageUrl || selectedArtworks[0]?.imageUrl || currentProject.profileImageUrl;
 
-  async function saveProject(overrides: UpdatePortfolioProjectPayload = {}) {
+  async function saveProject(overrides: UpdatePortfolioProjectPayload = {}, navigate = true) {
     setIsSaving(true);
     setSaveMessage(null);
     setSaveError(null);
@@ -337,6 +359,7 @@ export function PortfolioBuilderEditorShell({ project, adapter = backendPortfoli
         fontStyle,
         includeBranding,
         includeCv,
+        documentSelection: currentProject.documentSelection,
         ...(cvSections ? { cvSections } : {}),
         designConfig:
           designConfig.mode === "CUSTOM"
@@ -347,10 +370,11 @@ export function PortfolioBuilderEditorShell({ project, adapter = backendPortfoli
 
       if (isMemoryProfile) {
         savedProject = await (adapter as ProfileMemoryAdapter).save(savedProject);
-        router.replace(`/portfolio-builder/${savedProject.id}?step=${activeStep}`, { scroll: false });
+        if (navigate) router.replace(`/portfolio-builder/${savedProject.id}?step=${activeStep}`, { scroll: false });
         return savedProject;
       }
       setCurrentProject(savedProject);
+      setRestoredUnsaved(false);
       setArtworkDrafts({});
       setProfileImageUrl(savedProject.profileImageUrl ?? "");
       setCollectionName(savedProject.collectionName ?? "");
@@ -508,14 +532,13 @@ export function PortfolioBuilderEditorShell({ project, adapter = backendPortfoli
       const dragged=currentProject.artworks.find(w=>w.id===draggedArtworkId), target=currentProject.artworks.find(w=>w.id===targetArtworkId);
       if(!dragged||!target)return;
       const same=(dragged.portfolioCollectionId??null)===(target.portfolioCollectionId??null);
-      if(!same && !window.confirm("Premjesti rad u drugu portfolio kolekciju? Izvorni profil i ru?ni metapodaci ostaju sa?uvani."))return;
       setIsSaving(true);setSaveError(null);
       try {
         if(!same){setCurrentProject(await commandPortfolioCollections(currentProject,{action:"move",artworkIds:[dragged.id],collectionId:target.portfolioCollectionId??null}));return;}
         const group=currentProject.artworks.filter(w=>(w.portfolioCollectionId??null)===(dragged.portfolioCollectionId??null)).sort((a,b)=>dragged.portfolioCollectionId?(a.collectionOrderIndex??a.orderIndex)-(b.collectionOrderIndex??b.orderIndex):a.orderIndex-b.orderIndex);
         const ids=group.filter(w=>w.id!==dragged.id).map(w=>w.id);ids.splice(ids.indexOf(target.id),0,dragged.id);
         setCurrentProject(await commandPortfolioCollections(currentProject,{action:"reorderWorks",artworkIds:ids,collectionId:dragged.portfolioCollectionId??null}));
-      }catch(error){setSaveError(error instanceof Error?error.message:"Redosljed nije sa?uvan.");}finally{setIsSaving(false);}
+      }catch(error){setSaveError(error instanceof Error?error.message:"Redosljed nije sačuvan.");}finally{setIsSaving(false);}
       return;
     }
     if (draggedArtworkId === targetArtworkId) {
@@ -570,13 +593,16 @@ export function PortfolioBuilderEditorShell({ project, adapter = backendPortfoli
     setSaveError(null);
 
     try {
-      const exportProject = hasUnsavedMetadata ? await saveProject() : currentProject;
+      const exportProject = isMemoryProfile || hasUnsavedMetadata ? await saveProject({}, false) : currentProject;
       if (!exportProject) return;
       const generatedProject = await generatePublicPortfolioPdf(exportProject.id, exportKey(exportProject));
       exportAttempt.current = null;
 
-      setCurrentProject(generatedProject);
-      setSaveMessage("Nova PDF verzija je generisana i sacuvana.");
+      if (isMemoryProfile) router.replace(`/portfolio-builder/${generatedProject.id}?step=export`, { scroll:false });
+      else setCurrentProject(generatedProject);
+      setSaveMessage("PDF je sačuvan i preuzimanje je pokrenuto.");
+      await downloadGeneratedPortfolioPdf(generatedProject);
+      if (isMemoryProfile) router.refresh();
     } catch (error) {
       if (error instanceof ApiError && error.status < 500) exportAttempt.current = null;
       setSaveError(error instanceof Error ? error.message : "PDF nije mogao biti generisan.");
@@ -593,14 +619,15 @@ export function PortfolioBuilderEditorShell({ project, adapter = backendPortfoli
     setSaveError(null);
 
     try {
-      const exportProject = hasUnsavedMetadata ? await saveProject() : currentProject;
+      const exportProject = isMemoryProfile || hasUnsavedMetadata ? await saveProject({}, false) : currentProject;
       if (!exportProject) return;
       const generatedProject = await generatePublicPortfolioPdf(exportProject.id, exportKey(exportProject));
       exportAttempt.current = null;
 
-      setCurrentProject(generatedProject);
-      router.push(`/portfolio-builder/${currentProject.id}/download`);
-      router.refresh();
+      if (isMemoryProfile) router.replace(`/portfolio-builder/${generatedProject.id}?step=export`, { scroll:false });
+      else setCurrentProject(generatedProject);
+      await downloadGeneratedPortfolioPdf(generatedProject);
+      if (isMemoryProfile) router.refresh();
     } catch (error) {
       if (error instanceof ApiError && error.status < 500) exportAttempt.current = null;
       setSaveError(error instanceof Error ? error.message : "PDF nije mogao biti generisan.");
@@ -632,9 +659,8 @@ export function PortfolioBuilderEditorShell({ project, adapter = backendPortfoli
   }
 
   function openPreviewPage() {
-    if (isMemoryProfile) { void downloadEditorPdf(false); return; }
-    if (isMemoryGuest) return;
-    router.push(`/portfolio-builder/${currentProject.id}/preview`);
+    openPortfolioPreview({ ...currentProject, ...liveDraft, collectionName, collectionYear, collectionDescription, collectionCoverUrl, artworks: artworksWithDrafts } as PortfolioProject, adapter, activeStep, studioTheme, currentProject);
+    router.push(`/portfolio-builder/${encodeURIComponent(currentProject.id)}/preview`);
   }
 
   function openPaymentPage() {
@@ -674,13 +700,13 @@ export function PortfolioBuilderEditorShell({ project, adapter = backendPortfoli
           <MobileSteps activeStep={activeStep} setActiveStep={setActiveStep} project={currentProject} />
 
           <div className={`${styles.editorContent} ${activeStep !== "export" ? styles.profileEditorContent : ""}`}>
-            {!isMemoryGuest ? <div className={styles.editorToolbar} aria-label="Radnje portfolija">
-              <span className={styles.savedBadge}>{isSaving ? "Čuvanje…" : isMemoryProfile || hasUnsavedMetadata ? "Nesačuvane izmjene" : "Draft je sačuvan"}</span>
+            {<div className={styles.editorToolbar} aria-label="Radnje portfolija">
+              <span className={styles.savedBadge}>{isMemoryGuest ? "Privremeni portfolio" : isSaving ? "Čuvanje…" : isMemoryProfile || hasUnsavedMetadata ? "Nesačuvane izmjene" : "Draft je sačuvan"}</span>
               <div className={styles.editorToolbarActions}>
-                <button className={styles.outlineButton} disabled={isSaving} onClick={() => void saveProject()} type="button">{isSaving ? "Čuvam…" : "Sačuvaj draft"}</button>
-                <button className={styles.gradientButton} onClick={openPreviewPage} type="button" aria-label="Otvori pregled">Otvori pregled</button>
+                {!isMemoryGuest && <button className={styles.outlineButton} disabled={isSaving} onClick={() => void saveProject()} type="button">{isSaving ? "Čuvam…" : "Sačuvaj draft"}</button>}
+                <button className={styles.gradientButton} onClick={openPreviewPage} type="button" aria-label="Detaljni pregled">Detaljni pregled</button>
               </div>
-            </div> : null}
+            </div>}
             <EditorFeedbackNotice message={saveError || saveMessage} tone={saveError ? "error" : "success"} theme={studioTheme} />
             {isMemoryGuest ? <div className="rounded-2xl border border-[#35d07f]/35 bg-[#effbf4] px-4 py-3 text-[12px] font-semibold text-[#147a42] shadow-[0_16px_42px_rgba(17,19,24,0.08)]">Privremeni rad u otvorenoj stranici. Refresh briše nezavršeni rad. PDF pregled i priprema narudžbine dostupni su u Izvozu.</div> : null}
 
@@ -727,6 +753,7 @@ export function PortfolioBuilderEditorShell({ project, adapter = backendPortfoli
 
             {activeStep === "works" ? (
               <PortfolioWorksWorkspace
+                collections={currentProject.collections}
                 totalSteps={getBuilderSteps(currentProject).length}
                 collectionsContent={collectionsMode ? <section id="portfolio-collection-picker" className={styles.collectionPicker} tabIndex={-1} aria-label="Kolekcije portfolija"><PortfolioCollectionsWorkspace embedded project={currentProject} onProject={adoptCollectionsProject} theme={studioTheme} /></section> : undefined}
                 collectionsMode={collectionsMode}
@@ -760,7 +787,7 @@ export function PortfolioBuilderEditorShell({ project, adapter = backendPortfoli
                 setDesignPreview(value); setSaveMessage(null);
                 const activeMinimal = (value.look === "Minimal" || value.look === "Rounded" || value.look === "Gradient" || value.look === "Editorial" || value.look === "Cards" || value.look === "Blocks") && value.mode === "single";
                 setDesignPreviewEdited(!activeMinimal);
-                if (activeMinimal) { setSelectedTemplate("INSTITUTIONAL_MINIMAL"); setDesignConfig(createPresetDesignConfig("INSTITUTIONAL_MINIMAL", { version: 1, cover: value.cover, ...(value.look === "Blocks" ? { style: "BLOCKS" } : value.look === "Cards" ? { style: "CARDS" } : value.look === "Editorial" ? { style: "EDITORIAL" } : value.look === "Gradient" ? { style: "GRADIENT" } : value.look === "Rounded" ? { style: "ROUNDED" } : {}) })); }
+                if (activeMinimal) { setSelectedTemplate("INSTITUTIONAL_MINIMAL"); setDesignConfig(createPresetDesignConfig("INSTITUTIONAL_MINIMAL", { ...getMinimalDesign({ designConfig }), version: 1, cover: value.cover, style: value.look === "Blocks" ? "BLOCKS" : value.look === "Cards" ? "CARDS" : value.look === "Editorial" ? "EDITORIAL" : value.look === "Gradient" ? "GRADIENT" : value.look === "Rounded" ? "ROUNDED" : "MINIMAL" })); }
               }}
                 isSaving={isSaving} isMemoryGuest={isMemoryGuest}
                 hasChanges={isMemoryProfile || selectedTemplate !== currentProject.template || comparableJson(designConfig) !== comparableJson(normalizeDesignConfig(currentProject, currentProject.template))}
@@ -773,6 +800,7 @@ export function PortfolioBuilderEditorShell({ project, adapter = backendPortfoli
 
             {activeStep === "export" ? (
               <PortfolioExportWorkspace
+                previewPageCount={pdfPageCount}
                 totalSteps={getBuilderSteps(currentProject).length}
                 onValidate={validateCheckout}
                 isMemoryProfile={isMemoryProfile}
@@ -801,25 +829,10 @@ export function PortfolioBuilderEditorShell({ project, adapter = backendPortfoli
           </div>
         </section>
 
-        {activeStep !== "export" ? (currentProject.collectionSchemaVersion === 2 && !isMemoryGuest ? <PortfolioLivePdfPreview renderDocument={isMemoryProfile ? profileMemoryPreview : undefined} project={isMemoryProfile ? { ...currentProject, artworks: artworksWithDrafts } : currentProject} draft={liveDraft} valid={parseBirthDateInput(birthDateInput) !== null} onPageCount={setPdfPageCount}
-          onSave={() => void saveProject()} onOpenPreview={openPreviewPage} isSaving={isSaving}
-          saveStatus={saveMessage ?? (isMemoryProfile ? "Portfolio nije sačuvan." : hasUnsavedMetadata ? "Imaš nesačuvane izmjene." : "Draft je sačuvan.")} /> : <StudioPreviewPanel
-          artistName={artistName}
-          bio={bio}
-          collectionCoverUrl={collectionCoverUrl}
-          collectionDescription={collectionDescription}
-          collectionName={collectionName}
-          collectionYear={collectionYear}
-          coverImage={coverImage}
-          discipline={discipline}
-          email={email}
-          profileImageUrl={profileImageUrl}
-          project={{ ...currentProject, phone, artistStatement }}
-          designConfig={designConfig}
-          selectedArtworks={selectedArtworks.length}
-          selectedArtworkItems={selectedArtworks}
-          template={selectedTemplate}
-        />) : null}
+        {<PortfolioLivePdfPreview renderDocument={isMemoryGuest ? renderGuestPreview : isMemoryProfile ? profileMemoryPreview : undefined}
+          project={{ ...currentProject, artworks: artworksWithDrafts }} draft={previewDraft} valid={parseBirthDateInput(birthDateInput) !== null} onPageCount={setPdfPageCount}
+          onSave={isMemoryGuest ? undefined : () => void saveProject()} onOpenPreview={openPreviewPage} isSaving={isSaving}
+          saveStatus={saveMessage ?? (isMemoryGuest ? "Izmjene su privremene do kupovine." : isMemoryProfile ? "Portfolio nije sačuvan." : hasUnsavedMetadata ? "Imaš nesačuvane izmjene." : "Draft je sačuvan.")} />}
       </div>
     </main>
   );
@@ -1175,11 +1188,10 @@ function ProfileWorkspace({
             </div>
           </div>
           <div className={styles.profileFieldGrid}>
-            <ProfileTextInput label="Ime i prezime" value={artistName} onChange={onArtistNameChange} />
+            <ProfileTextInput maxLength={LIMITS.artistName} label="Ime i prezime" value={artistName} onChange={onArtistNameChange} />
             <ProfileTextInput label="E-mail" type="email" value={email} onChange={onEmailChange} />
             <ProfileTextInput label="Telefon" type="tel" placeholder="npr. +382 67 123 456" value={phone} onChange={onPhoneChange} />
-            <ProfileTextInput label="Datum rođenja" placeholder="DD.MM.GGGG."
-              value={birthDateInput} onChange={onBirthDateChange} />
+            <PortfolioBirthDateInput value={birthDateInput} onChange={onBirthDateChange} />
             <ProfileTextInput
               label="Lokacija"
               placeholder="npr. Podgorica, Crna Gora"
@@ -1196,12 +1208,12 @@ function ProfileWorkspace({
           <label className={styles.profileField}>
             <span className={styles.profileTextHeading}>
               <span>Biografija</span>
-              <span>{bio.length} / 1200 karaktera</span>
+              <span>{bio.length} / {LIMITS.biography} znakova</span>
             </span>
             <textarea
               aria-label="Biografija"
               className={styles.profileTextarea}
-              maxLength={1200}
+              maxLength={LIMITS.biography}
               onChange={(event) => onBioChange(event.target.value)}
               rows={6}
               value={bio}
@@ -1215,7 +1227,7 @@ function ProfileWorkspace({
             <textarea aria-label="Umjetnički iskaz" className={styles.profileTextarea} rows={3}
               placeholder="Kratko o tvom radu: teme, tehnike i pristup."
               value={artistStatement} onChange={(event) => onArtistStatementChange(event.target.value)} />
-            <span className={styles.profileHint}>Biografija govori o tebi, a iskaz o tvom radu.</span>
+            <span className={styles.profileHint}>Preporuka do 60 riječi. Najviše 1200 znakova; duži sadržaj se nastavlja na dodatnoj strani.</span>
           </label>
           <div className={styles.profileFieldGrid}>
             <ProfileTextInput label="Moto" optional placeholder="Citat koji predstavlja tvoj rad"

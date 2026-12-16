@@ -1,5 +1,8 @@
 import {
   IsBoolean,
+  IsArray,
+  ArrayMaxSize,
+  IsUUID,
   IsEmail,
   IsEnum,
   IsInt,
@@ -9,7 +12,9 @@ import {
   MaxLength,
   Min,
   ValidateIf,
+  ValidateNested,
 } from "class-validator";
+import { Type } from "class-transformer";
 import {
   PortfolioArtworkAvailability,
   PortfolioFontStyle,
@@ -18,6 +23,7 @@ import {
   PortfolioTemplate,
 } from "@prisma/client";
 
+import { PORTFOLIO_CONTENT_LIMITS as LIMITS } from "@artboard/portfolio-document-plan";
 import { PaginationQueryDto } from "../../common/dto/pagination-query.dto";
 import { IsBirthDate, IsBehanceProfile } from "../../common/validators/portfolio-profile-fields";
 export class GeneratePortfolioPdfDto {}
@@ -139,6 +145,7 @@ export class UpdatePortfolioProjectDto {
 
   @IsOptional()
   @IsString()
+  @MaxLength(LIMITS.collectionDescription)
   collectionDescription?: string;
 
   @IsOptional()
@@ -148,10 +155,12 @@ export class UpdatePortfolioProjectDto {
 
   @IsOptional()
   @IsString()
+  @MaxLength(LIMITS.biography)
   biography?: string;
 
   @IsOptional()
   @IsString()
+  @MaxLength(LIMITS.artistStatement)
   artistStatement?: string;
 
   @IsOptional()
@@ -225,6 +234,7 @@ export class UpdatePortfolioArtworkDto {
 
   @IsOptional()
   @IsString()
+  @MaxLength(LIMITS.artworkDescription)
   description?: string;
 
   @IsOptional()
@@ -244,4 +254,10 @@ export class UpdatePortfolioArtworkDto {
   @IsInt()
   @Min(0)
   orderIndex?: number;
+}
+
+export class PortfolioPreviewArtworkDto extends UpdatePortfolioArtworkDto { @IsUUID("4") id!: string; }
+export class PortfolioLivePreviewDto extends UpdatePortfolioProjectDto {
+  @IsOptional() @IsArray() @ArrayMaxSize(30) @ValidateNested({ each: true }) @Type(() => PortfolioPreviewArtworkDto)
+  artworks?: PortfolioPreviewArtworkDto[];
 }

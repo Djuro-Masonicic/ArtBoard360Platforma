@@ -481,9 +481,7 @@ function PreviewPage({ children, pageNumber, watermark }: PreviewPageProps) {
     >
       {watermark ? (
         <div className="pointer-events-none absolute inset-0 z-30 flex select-none items-center justify-center">
-          <span className="-rotate-12 whitespace-nowrap text-[92px] font-black uppercase tracking-[-0.08em] text-[#182fc7]/[0.12]">
-            ArtBoard Preview
-          </span>
+          <img alt="" src="/artboard-logo/ArtBoard-Gradient-Odvojeno.svg" className="h-auto w-[54%] opacity-[0.12]" />
         </div>
       ) : null}
 

@@ -1,3 +1,4 @@
+const { assertWatermark } = require('./portfolio-watermark.fixture.cjs');
 const assert = require('node:assert/strict'), path = require('node:path');
 const { test } = require('node:test');
 require('ts-node').register({ project: path.resolve(__dirname, '../tsconfig.json'), transpileOnly: true });
@@ -9,7 +10,7 @@ async function read(project, watermark = false) {
   const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
   const task = getDocument({ data: new Uint8Array(bytes), useSystemFonts: true }), pdf = await task.promise;
   assert.equal(pdf.numPages, count); const pages = [];
-  for (let n = 1; n <= pdf.numPages; n++) { const p = await pdf.getPage(n), c = await p.getTextContent(); pages.push({ text: c.items.map(i => i.str).join(' '), items: c.items, annotations: await p.getAnnotations(), width: p.view[2], height: p.view[3] }); }
+  for (let n = 1; n <= pdf.numPages; n++) { const p = await pdf.getPage(n), c = await p.getTextContent(); await assertWatermark(p, watermark); pages.push({ text: c.items.map(i => i.str).join(' '), items: c.items, annotations: await p.getAnnotations(), width: p.view[2], height: p.view[3] }); }
   await task.destroy(); return pages;
 }
 function only(p, section) {
@@ -45,7 +46,7 @@ test('Gradient headings, collection sequence, two CV groups and watermark use th
   const profile = pages.find(p => p.text.includes('PROFIL UMJETNIKA')), heading = profile.items.find(i => i.str === 'PROFIL UMJETNIKA');
   assert(Math.abs(heading.transform[4] - 68 * profile.width / 794) < 1);
   assert(Math.abs(Math.hypot(heading.transform[0], heading.transform[1]) - 29.33 * profile.width / 794) < .1);
-  assert(pages.every(p => p.text.includes('ARTBOARD PREVIEW'))); assert.equal(pages.filter(p => /CV – [12]/.test(p.text)).length, 2);
+  assert(pages.every(p => !p.text.includes('ARTBOARD PREVIEW'))); assert.equal(pages.filter(p => /CV – [12]/.test(p.text)).length, 2);
   assert(pages.some(p => p.text.includes('RAD 01 / 03'))); assert(pages.some(p => p.text.includes('RAD 03 / 03')));
   assert(pages.at(-1).annotations.some(a => a.url === p.artboardProfileUrl)); assert.deepEqual(p, before);
 });
@@ -55,6 +56,6 @@ test('Gradient CV-only Letter with long content preserves final rows and waterma
   p.cvSections.experience = Array.from({ length: 10 }, (_, i) => ({ id: 'long-' + i, values: { organization: 'Organization ' + i, description: 'Details. '.repeat(100) + ' TAIL_' + i } }));
   const scoped = only(p, 'cv'); scoped.designConfig.documentSelection.scope = 'CV'; const pages = await read(scoped, true);
   assert(pages.length > 2); const text = pages.map(p => p.text).join(' '); for (let i = 0; i < 10; i++) assert(text.includes('TAIL_' + i));
-  assert(!text.includes('KONTAKT')); for (const page of pages) { assert.equal(page.width, 612); assert.equal(page.height, 792); assert(page.text.includes('ARTBOARD PREVIEW')); }
+  assert(!text.includes('KONTAKT')); for (const page of pages) { assert.equal(page.width, 612); assert.equal(page.height, 792); assert(!page.text.includes('ARTBOARD PREVIEW')); }
 });
 

@@ -4,17 +4,22 @@ import { UiLoader } from "./ui-loader";
 import { useEffect, useRef, useState } from "react";
 import type { PDFDocumentLoadingTask, RenderTask } from "pdfjs-dist";
 import styles from "./portfolio-export-pdf-pages.module.css";
+import {parsePreviewDocument,observePreviewImages} from "@/lib/portfolio-preview-pages";
+import imageStyles from "./portfolio-preview-image.module.css";
 
 /** Screen previews contain pixels only; older watermarked PDF previews remain compatible. */
-export function PortfolioExportPdfPages({ src, revision, onPageCount, labels = [], cvOnly = false, loadDocument, documentLayout = false }: {
+export function PortfolioExportPdfPages({ src, revision, onPageCount, labels = [], cvOnly = false, loadDocument, documentLayout = false, onPreviewExpired }: {
   src: string; revision: string; onPageCount: (count: number) => void;
   labels?: string[]; cvOnly?: boolean;
   loadDocument?: (signal: AbortSignal) => Promise<Response>;
   documentLayout?: boolean;
+  onPreviewExpired?:()=>void;
 }) {
   const container = useRef<HTMLDivElement>(null);
+  const expired=useRef(onPreviewExpired);expired.current=onPreviewExpired;
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(true);
+  const [hasPages, setHasPages] = useState(false);
   const labelSignature = JSON.stringify(labels);
   useEffect(() => {
     const names = JSON.parse(labelSignature) as string[];
@@ -22,9 +27,10 @@ export function PortfolioExportPdfPages({ src, revision, onPageCount, labels = [
     let active = true, allocated = "", task: PDFDocumentLoadingTask | undefined;
     const imageUrls: string[] = [];
     let timer: ReturnType<typeof setTimeout> | undefined, observer: ResizeObserver | undefined;
+    let stopImages:(()=>void)|undefined;
     let renders: RenderTask[] = [], generation = 0;
     const root = container.current;
-    setBusy(true); setError(""); root?.replaceChildren();
+    setBusy(true); setError("");
     void (async () => {
       const response = loadDocument ? await loadDocument(controller.signal) : await fetch(src, { cache: "no-store", signal: controller.signal });
       if (!response.ok) {
@@ -32,25 +38,35 @@ export function PortfolioExportPdfPages({ src, revision, onPageCount, labels = [
         throw Error(failure?.message || "PDF trenutno nije moguće prikazati.");
       }
       if (response.headers.get("Content-Type")?.includes("application/json")) {
-        const preview = await response.json();
-        if (preview.kind !== "portfolio-screen-preview" || preview.version !== 1 || !Array.isArray(preview.pages) || preview.pages.length !== preview.pageCount || preview.pages.length > 120) throw Error("Neispravan pregled portfolija.");
+        const preview = parsePreviewDocument(await response.json());
         if (!active || !root) return;
         onPageCount(preview.pageCount);
+        const fragment = document.createDocumentFragment();
+        const existing=new Map(Array.from(root.children).map(group=>[(group as HTMLElement).dataset.pageKey,group]));
         const limit = documentLayout ? 120 : 10;
         for (const [index, page] of preview.pages.slice(0, limit).entries()) {
-          if (!/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(page.src) || !(page.width > 0 && page.width <= 640 && page.height > 0 && page.height <= 920)) throw Error("Neispravna stranica pregleda.");
+          if(preview.version===2 && existing.has(page.src)){fragment.append(existing.get(page.src)!);continue;}
           const group = document.createElement("div"); group.className = (index === 0 ? styles.cover : styles.page)!;
+          group.dataset.pageKey=page.src;
           const label = document.createElement("div"); label.className = styles.label!;
           const text = document.createElement("span"); text.textContent = `${String(index + 1).padStart(2, "0")} · ${cvOnly ? "CV" : names[index] || "Strana"}`; label.append(text);
-          const image = document.createElement("img"); image.src = page.src; image.width = page.width; image.height = page.height;
-          image.alt = `PDF strana ${index + 1}${preview.watermarked ? " sa vodenim žigom" : " bez vodenog žiga"}`; image.loading = "lazy";
-          const bytes = Uint8Array.from(atob(page.src.split(",")[1]!), value => value.charCodeAt(0));
-          const imageUrl = URL.createObjectURL(new Blob([bytes], { type: "image/jpeg" })); imageUrls.push(imageUrl);
+          const image = document.createElement("img"); image.width = page.width; image.height = page.height;
+          image.alt = `PDF strana ${index + 1} sa vodenim žigom`; image.loading = "eager";
+          let imageUrl=page.src;
+          if(preview.version===2)image.dataset.previewUrl=page.src;
+          else {image.src=page.src;const bytes=Uint8Array.from(atob(page.src.split(",")[1]!),value=>value.charCodeAt(0));imageUrl=URL.createObjectURL(new Blob([bytes],{type:"image/jpeg"}));imageUrls.push(imageUrl);}
           const zoom = document.createElement("a"); zoom.textContent = "Uvećaj"; zoom.href = imageUrl; zoom.target = "_blank"; zoom.rel = "noopener noreferrer"; label.append(zoom);
-          group.append(label, image); root.append(group);
+          if(preview.version===2){
+            const frame=document.createElement("div");frame.className=imageStyles.frame!;frame.style.setProperty("--preview-ratio",`${page.width}/${page.height}`);frame.dataset.previewFrame="";
+            const overlay=document.createElement("div");overlay.className=imageStyles.overlay!;overlay.setAttribute("role","status");
+            const text=document.createElement("span");text.className=imageStyles.loading!;text.textContent="Pripremamo stranicu…";
+            const retry=document.createElement("button");retry.className=imageStyles.retry!;retry.type="button";retry.textContent="Pokušaj ponovo";retry.onclick=()=>{stopImages?.();stopImages=observePreviewImages(root,()=>expired.current?.());};
+            overlay.append(text,retry);frame.append(image,overlay);group.append(label,frame);
+          }else group.append(label,image);
+          fragment.append(group);
         }
-        if (preview.pageCount > limit) { const more = document.createElement("p"); more.className = styles.more!; more.textContent = `+ još ${preview.pageCount - limit} strana`; root.append(more); }
-        setBusy(false); return;
+        if (preview.pageCount > limit) { const more = document.createElement("p"); more.className = styles.more!; more.textContent = `+ još ${preview.pageCount - limit} strana`; fragment.append(more); }
+        root.replaceChildren(fragment);stopImages=observePreviewImages(root,()=>expired.current?.());setHasPages(true);setBusy(false);return;
       }
       const data = await response.arrayBuffer();
       if (!active) return;
@@ -61,14 +77,16 @@ export function PortfolioExportPdfPages({ src, revision, onPageCount, labels = [
       task = pdfjs.getDocument({ data });
       const pdf = await task.promise;
       if (!active || !root) return;
+      if (pdf.numPages > 120) throw Error("Pregled može sadržati najviše 120 stranica.");
       onPageCount(pdf.numPages);
+      const limit = documentLayout ? 120 : 10;
       async function draw() {
         if (!active || !root) return;
         const current = ++generation;
         renders.forEach(render => render.cancel()); renders = [];
         root.replaceChildren();
         try {
-          for (let number = 1; number <= Math.min(pdf.numPages, 10); number++) {
+          for (let number = 1; number <= Math.min(pdf.numPages, limit); number++) {
             const page = await pdf.getPage(number);
             if (!active || current !== generation) return;
             const group = document.createElement("div");
@@ -95,10 +113,10 @@ export function PortfolioExportPdfPages({ src, revision, onPageCount, labels = [
             const render = page.render({ canvas, canvasContext: context, viewport, transform: [ratio, 0, 0, ratio, 0, 0] });
             renders.push(render); await render.promise;
           }
-          if (pdf.numPages > 10) {
-            const more = document.createElement("p"); more.className = styles.more!; more.textContent = `+ još ${pdf.numPages - 10} strana`; root.append(more);
+          if (pdf.numPages > limit) {
+            const more = document.createElement("p"); more.className = styles.more!; more.textContent = `+ još ${pdf.numPages - limit} strana`; root.append(more);
           }
-          if (active && current === generation) setBusy(false);
+          if (active && current === generation) { setHasPages(true); setBusy(false); }
         } catch (failure) {
           if (active && current === generation) { setBusy(false); setError(failure instanceof Error ? failure.message : "PDF pregled nije dostupan."); }
         }
@@ -115,12 +133,13 @@ export function PortfolioExportPdfPages({ src, revision, onPageCount, labels = [
     });
     return () => {
       active = false; generation++; controller.abort(); clearTimeout(timer); observer?.disconnect();
+      stopImages?.();
       renders.forEach(render => render.cancel()); void task?.destroy();
-      if (allocated) URL.revokeObjectURL(allocated); root?.replaceChildren();
+      if (allocated) URL.revokeObjectURL(allocated);
       imageUrls.forEach(url => URL.revokeObjectURL(url));
     };
   }, [src, revision, onPageCount, labelSignature, cvOnly, loadDocument, documentLayout]);
-  return <div>{busy ? <UiLoader label="Učitavamo PDF pregled" detail="Pripremamo stranice portfolija." /> : null}
+  return <div>{busy && !hasPages ? <UiLoader label="Učitavamo PDF pregled" detail="Pripremamo stranice portfolija." /> : null}
     {error ? <p className={styles.error} role="alert">{error} Otvori detaljni pregled ili pokušaj ponovo.</p> : null}
     <div className={styles.pages} data-document-layout={documentLayout || undefined} ref={container} />
   </div>;

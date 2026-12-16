@@ -41,4 +41,4 @@ function buildPortfolioDocumentPlan(project) {
   return { format, groups, selectedArtworks, pages, pageCount: pages.length, documentSelection,
     collectionCount: groups.filter(g => g.collection).length, artworkCount: selectedArtworks.length };
 }
-module.exports = { buildPortfolioDocumentPlan, ...cv, ...selection, ...require('./minimal.cjs') };
+module.exports = { buildPortfolioDocumentPlan, ...cv, ...selection, ...require('./minimal.cjs'), ...require('./limits.cjs') };

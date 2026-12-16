@@ -1,5 +1,7 @@
 import type { GuestPortfolioMemoryAdapter } from "./guest-portfolio-memory";
 import type { PortfolioProject } from "@/types/api";
+import type { UpdatePortfolioProjectPayload } from "@/services/portfolio-projects";
+import {appendPortfolioImage,clearPreviewUploads,rememberPreviewUploads} from "./portfolio-preview-uploads";
 const normalized = new WeakMap<File, Promise<Blob>>();
 export async function forTransport(file: File) {
   if (file.size <= 1024 * 1024) return file;
@@ -22,7 +24,7 @@ export async function forTransport(file: File) {
   }
   return pending;
 }
-export async function guestDocumentForm(project: PortfolioProject, adapter: GuestPortfolioMemoryAdapter, operationKey: string, deliverySecret: string) {
+export async function guestDocumentForm(project: PortfolioProject, adapter: GuestPortfolioMemoryAdapter, operationKey: string, deliverySecret: string, preview=false) {
   const fields = ["title", "artistName", "discipline", "location", "email", "phone", "dateOfBirth", "behanceUrl", "motto", "mottoAuthor", "websiteUrl", "instagramUrl", "profileImageUrl", "coverImageUrl", "collectionCoverUrl", "collectionName", "collectionYear", "collectionDescription", "biography", "artistStatement", "template", "language", "pageFormat", "fontStyle", "includeBranding", "includeCv", "includePrices", "cvSections", "documentSelection"];
   const data: Record<string, unknown> = {};
   if (project.designConfig?.minimal) data.designConfig = { mode: "PRESET", minimal: project.designConfig.minimal };
@@ -33,8 +35,7 @@ export async function guestDocumentForm(project: PortfolioProject, adapter: Gues
     if (!url) return undefined;
     if (references.has(url)) return references.get(url);
     const file = files.get(url); if (!file) throw Error("Slika ne pripada trenutnoj stranici.");
-    const reference = `upload:${references.size}`; references.set(url, reference);
-    const body = await forTransport(file); form.append("images", body, `image-${references.size}.${body.type === "image/jpeg" ? "jpg" : "image"}`); return reference;
+    const reference=await appendPortfolioImage(form,file,project.id,preview,()=>forTransport(file));references.set(url,reference);return reference;
   }
   for (const key of ["profileImageUrl", "coverImageUrl", "collectionCoverUrl"]) { const ref = await image(data[key] as string); if (ref) data[key] = ref; }
   const artworks = [];
@@ -43,3 +44,13 @@ export async function guestDocumentForm(project: PortfolioProject, adapter: Gues
   return form;
 }
 export const newDeliverySecret = () => Array.from(crypto.getRandomValues(new Uint8Array(32)), value => value.toString(16).padStart(2, "0")).join("");
+
+export async function guestMemoryLivePreview(project: PortfolioProject, draft: UpdatePortfolioProjectPayload, adapter: GuestPortfolioMemoryAdapter, signal: AbortSignal, detailed = false) {
+  signal.throwIfAborted();
+  const make=async()=>{const form=await guestDocumentForm({...project,...draft}as PortfolioProject,adapter,"","",true);form.delete("operationKey");form.delete("deliverySecret");return form;};
+  let form=await make();
+  signal.throwIfAborted();
+  const send=()=>fetch(`/api/portfolio-commerce/guest/live-preview?paged=1${detailed?"&detail=1":""}`,{method:"POST",cache:"no-store",signal,body:form});
+  let response=await send();if(response.status===410){clearPreviewUploads(project.id);form=await make();response=await send();}
+  await rememberPreviewUploads(form,response);return response;
+}

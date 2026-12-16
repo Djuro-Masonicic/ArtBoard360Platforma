@@ -9,13 +9,14 @@ import PDFDocument from "pdfkit";
 export type PortfolioScreenPreview = {
   version: 1; kind: "portfolio-screen-preview"; watermarked: boolean;
   pageCount: number; pages: { src: string; width: number; height: number }[];
+  pageKinds?: string[];
 };
 let active = 0;
 const nativeImport = new Function("url", "return import(url)") as (url: string) => Promise<any>;
 const localRequire = createRequire(__filename);
 let pdfjs: Promise<any> | undefined;
 
-export async function portfolioScreenPreview(pdf: Buffer, watermarked: boolean) {
+export async function portfolioScreenPreview(pdf: Buffer, watermarked: boolean, pageKinds?: string[], onlyPages?: number[]) {
   if (active >= 2) throw new ServiceUnavailableException("Pregled se trenutno obrađuje. Pokušaj ponovo.");
   active++;
   let task: any;
@@ -26,10 +27,12 @@ export async function portfolioScreenPreview(pdf: Buffer, watermarked: boolean) 
       standardFontDataUrl: base + "standard_fonts/", cMapUrl: base + "cmaps/", cMapPacked: true });
     const document = await task.promise;
     if (document.numPages > 120) throw new ServiceUnavailableException("Dokument ima previše stranica za pregled.");
+    const selected=onlyPages ?? Array.from({length:document.numPages},(_,i)=>i+1);
+    if(selected.some(n=>!Number.isInteger(n)||n<1||n>document.numPages))throw new ServiceUnavailableException("Stranica pregleda nije dostupna.");
     const result: PortfolioScreenPreview = { version: 1, kind: "portfolio-screen-preview", watermarked,
-      pageCount: document.numPages, pages: [] };
+      pageCount: selected.length, pages: [], ...(pageKinds?.length === document.numPages ? { pageKinds:selected.map(n=>pageKinds![n-1]!) } : {}) };
     let bytes = 0;
-    for (let index = 1; index <= document.numPages; index++) {
+    for (const index of selected) {
       const page = await document.getPage(index), original = page.getViewport({ scale: 1 });
       const viewport = page.getViewport({ scale: Math.min(640 / original.width, 920 / original.height) });
       const canvas = createCanvas(Math.min(640, Math.ceil(viewport.width)), Math.min(920, Math.ceil(viewport.height)));

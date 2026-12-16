@@ -1,6 +1,12 @@
 /* Shared ArtBoard control styles. */
 .optionCard { composes: ab-cta-secondary from global; }
 .openDraftButton { composes: ab-cta-secondary from global; }
+.draftActions { display:flex; align-items:center; gap:12px; }
+.deleteDraft { display:grid; place-items:center; width:38px; height:38px; padding:0; border:0; border-radius:50%; background:transparent; color:#777d8b; cursor:pointer; }
+.deleteDraft:hover { background:#fff0f2; color:#e02b49; }
+.deleteDraft:focus-visible { outline:2px solid #1673ff; outline-offset:3px; }
+@media(max-width:900px){.draftActions{grid-column:3;grid-row:1/span 2}.draftActions .openDraftButton{grid-column:auto;grid-row:auto}}
+@media(max-width:560px){.draftActions{grid-column:1/-1;grid-row:auto;width:100%}.draftActions .openDraftButton{flex:1}}
 .draftFilters { composes: ab-cta-secondary-group from global; }
 .optionIcon { composes: ab-ui-icon from global; }
 

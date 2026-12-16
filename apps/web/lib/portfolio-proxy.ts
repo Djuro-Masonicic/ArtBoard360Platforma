@@ -20,7 +20,7 @@ export async function proxyPortfolioRequest(request: Request, id: string, operat
       ? method === "PATCH"
       : ["artworks/upload", "profile-image", "cover-image", "collection-cover", "demo-payment", "generate-pdf", "share"].includes(operation)
         ? method === "POST"
-        : ["cover-test-pdf", "live-preview"].includes(operation) && method === "GET";
+        : operation === "live-preview" ? ["GET", "POST"].includes(method) : operation === "cover-test-pdf" && method === "GET";
   if (!uuid.test(id) || !(allowed || collectionAllowed || ownerOperation)) return Response.json({ message: "Unknown portfolio operation." }, { status: 404 });
 
   const origin = request.headers.get("origin");
@@ -43,12 +43,13 @@ export async function proxyPortfolioRequest(request: Request, id: string, operat
   if (operation === "versions") for (const key of ["page", "pageSize"]) {
     const value = new URL(request.url).searchParams.get(key); if (value !== null) url.searchParams.set(key, value);
   }
+  if (operation === "live-preview" && new URL(request.url).searchParams.get("paged") === "1") url.searchParams.set("paged","1");
   const response = await fetch(url, {
     method, headers, cache: "no-store",
     ...(method !== "GET" ? { body: await request.arrayBuffer() } : {}),
   });
   const responseHeaders = new Headers({ "Cache-Control": "no-store" });
-  for (const name of ["Content-Type", "Content-Disposition", "X-Portfolio-Page-Count", "X-Portfolio-Watermarked", "X-Content-Type-Options"]) {
+  for (const name of ["Content-Type", "Content-Disposition", "X-Portfolio-Page-Count", "X-Portfolio-Watermarked", "X-Content-Type-Options", "Server-Timing"]) {
     const value = response.headers.get(name);
     if (value) responseHeaders.set(name, value);
   }

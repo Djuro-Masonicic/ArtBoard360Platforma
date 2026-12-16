@@ -2,8 +2,6 @@
 .primary { composes: ab-cta-adaptive from global; }
 .outline { composes: ab-cta-secondary from global; }
 .previous { composes: ab-cta-secondary from global; }
-.presets { composes: ab-cta-secondary-group from global; }
-.sections { composes: ab-cta-secondary-group from global; }
 
 .workspace { --exp-card:#fff; --exp-ink:#111318; --exp-secondary:#4a5061; --exp-muted:#6b7184; --exp-line:#eef0f4; --exp-well:#f4f5f8; --exp-field:#f7f7f9; display:flex; flex-direction:column; gap:18px; min-width:0; color:var(--exp-ink); -webkit-font-smoothing:antialiased; }
 :global([data-theme="dark"]) .workspace { --exp-card:#0b0d15; --exp-ink:#f3f4f7; --exp-secondary:#c4c8d4; --exp-muted:#aab0bf; --exp-line:#343846; --exp-well:#202431; --exp-field:#171a23; }
@@ -45,7 +43,7 @@
 .pagesCard { gap:20px; }
 .presets { display:flex; flex-wrap:wrap; gap:4px; padding:4px; border-radius:24px; background:var(--exp-well); align-self:flex-start; }
 .presets button { border:0; height:34px; padding:0 16px; border-radius:999px; font-size:12.5px; font-weight:700; color:var(--exp-muted); background:transparent; }
-.presets .selectedPreset { background:var(--exp-card); color:var(--exp-ink); box-shadow:0 1px 3px #1113181f; }
+.presets .selectedPreset { background:var(--exp-card); color:var(--exp-ink); box-shadow:0 0 0 1.5px #1673ff inset; }
 .sections { display:flex; flex-wrap:wrap; gap:4px 14px; list-style:none; margin:0; padding:0; }
 .sections button { border:0; background:transparent; color:var(--exp-ink); cursor:pointer; display:inline-flex; align-items:center; gap:8px; min-height:34px; padding:0 10px 0 2px; font-size:13px; font-weight:700; }
 .sections button svg { color:#1a8a4a; flex-shrink:0; }
@@ -85,3 +83,4 @@
   .versionThumbnail { flex-basis:42px; height:62px; }
   .previous { align-self:flex-start; padding-inline:4px; }
 }
+.columns > .panel { flex:1 1 100%; max-width:none; }

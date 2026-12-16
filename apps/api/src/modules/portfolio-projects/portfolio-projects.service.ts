@@ -3,6 +3,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { PortfolioCommerceService, contentHash, frozenPortfolio } from "./portfolio-commerce.service";
 import { hasPremiumAccess } from "../artist-subscriptions/subscription-access";
 import { portfolioScreenPreview, portfolioWatermarkedPreviewPdf } from "./portfolio-live-preview";
+import { portfolioPagedPreview } from "./portfolio-paged-preview";
 import {
   PortfolioPaymentStatus,
   PortfolioProjectStatus,
@@ -240,7 +241,7 @@ export class PortfolioProjectsService {
       portfolioProject.latestPdfStoragePath,
       ...portfolioProject.artworks.map((artwork) => artwork.storagePath),
       ...portfolioProject.versions.map((version) => version.storagePath),
-    ].filter((path): path is string => Boolean(path));
+    ].filter((path): path is string => Boolean(path) && path!.startsWith(`portfolio-projects/${id}/`) && !path!.includes(".."));
 
     await this.prisma.portfolioProject.delete({
       where: {
@@ -250,7 +251,7 @@ export class PortfolioProjectsService {
     });
 
     await Promise.allSettled(
-      storagePaths.map((storagePath) => this.storageService.deleteFile(storagePath)),
+      [...new Set(storagePaths)].map((storagePath) => this.storageService.deleteFile(storagePath)),
     );
 
     return {
@@ -569,24 +570,33 @@ export class PortfolioProjectsService {
     return this.renderLivePreview(project, accountId);
   }
 
-  async renderLivePreview(project: Parameters<typeof generatePortfolioPdf>[0], accountId: string) {
-    // Recheck the verified account on every request; browser access flags are not authority.
-    const quota = this.commerce ? await this.commerce.entitlement(accountId) : null;
-    const watermarked = !(quota?.plan === "PREMIUM" && quota.remaining > 0);
-    const buffer = await generatePortfolioPdf(project, { watermark: watermarked });
-    return portfolioScreenPreview(buffer, watermarked);
+  async renderLivePreview(project: Parameters<typeof generatePortfolioPdf>[0], accountId: string, paged = false) {
+    // Even prepaid/Premium credits must be consumed through the export flow.
+    // A preview must never contain clean page pixels that bypass that flow.
+    if (paged) return portfolioPagedPreview(project, accountId);
+    const buffer = await generatePortfolioPdf(project, { watermark: true });
+    return portfolioScreenPreview(buffer, true);
   }
 
-  async generateTransientPreview(id: string, accountId: string, dto: UpdatePortfolioProjectDto, live = false) {
+  async generateTransientPreview(id: string, accountId: string, dto: UpdatePortfolioProjectDto & { artworks?: Array<UpdatePortfolioArtworkDto & { id: string }> }, live = false, paged = false) {
     const project = await this.prisma.$transaction(tx => tx.portfolioProject.findFirst({ where: { id, artistAccountId: accountId }, include: portfolioProjectInclude }),
       { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
     if (!project) throw new NotFoundException("Portfolio nije pronađen.");
     this.assertRevision(project, dto.expectedRevision);
     const data = this.buildProjectUpdateData(dto, project);
+    const artworkPatches = new Map<string, UpdatePortfolioArtworkDto>();
+    for (const patch of dto.artworks ?? []) {
+      if (artworkPatches.has(patch.id) || !project.artworks.some(work => work.id === patch.id)) throw new BadRequestException("Rad ne pripada ovom portfoliju ili je naveden više puta.");
+      artworkPatches.set(patch.id, patch);
+    }
+    const artworks = project.artworks.map(work => {
+      const patch = artworkPatches.get(work.id); if (!patch) return work;
+      return { ...work, ...Object.fromEntries(Object.entries(this.buildArtworkUpdateData(patch)).filter(([, value]) => value !== undefined)) };
+    });
     let pageCount = buildPortfolioDocumentPlan(project).pageCount;
     const preview = Object.fromEntries(Object.entries(data).filter(([, value]) => value !== undefined));
-    if (live) return this.renderLivePreview({ ...project, ...preview } as PortfolioProjectWithRelations, accountId);
-    const buffer = await portfolioWatermarkedPreviewPdf(await generatePortfolioPdf({ ...project, ...preview } as PortfolioProjectWithRelations, { watermark: true, onPageCount: count => { pageCount = count; } }));
+    if (live) return this.renderLivePreview({ ...project, ...preview, artworks } as PortfolioProjectWithRelations, accountId, paged);
+    const buffer = await portfolioWatermarkedPreviewPdf(await generatePortfolioPdf({ ...project, ...preview, artworks } as PortfolioProjectWithRelations, { watermark: true, onPageCount: count => { pageCount = count; } }));
     return { buffer, pageCount, contentType: "application/pdf", watermarked: true };
   }
 

@@ -8,6 +8,7 @@ import styles from "./portfolio-works-workspace.module.css";
 type Artwork = PortfolioProject["artworks"][number];
 type Props = {
   collectionsContent?: ReactNode;
+  collections?: PortfolioProject["collections"];
   totalSteps?: number;
   artworks: Artwork[];
   selectedArtworks: Artwork[];
@@ -25,10 +26,12 @@ type Props = {
   nextStepLabel?: string;
 };
 
-export function PortfolioWorksWorkspace({ artworks, selectedArtworks, collectionsMode, isMemoryGuest, isBusy, isUploadingArtwork, collectionsContent, totalSteps = collectionsMode ? 5 : 4,
+export function PortfolioWorksWorkspace({ artworks, selectedArtworks, collectionsMode, isMemoryGuest, isBusy, isUploadingArtwork, collectionsContent, collections = [], totalSteps = collectionsMode ? 5 : 4,
   onChooseArtworks, onUploadArtworks, onToggleArtwork, onUpdateArtwork, onReorderArtwork, onPrevious, onNext, nextStepLabel = "Dizajn" }: Props) {
   const input = useRef<HTMLInputElement>(null);
   const [dragged, setDragged] = useState<string | null>(null), [target, setTarget] = useState<string | null>(null);
+  const [grouped, setGrouped] = useState(true);
+  const detailGroups = grouped && collectionsMode ? [...collections.map(c => ({id:c.id,title:c.title,works:selectedArtworks.filter(w => w.portfolioCollectionId === c.id)})),{id:"outside",title:"Radovi van kolekcija",works:selectedArtworks.filter(w=>!w.portfolioCollectionId)}].filter(g=>g.works.length) : [{id:"all",title:"Svi radovi",works:selectedArtworks}];
   const positions = new Map(selectedArtworks.map((artwork, index) => [artwork.id, index + 1]));
   return <div className={styles.workspace}>
     <header className={styles.header}><div className={styles.headerCopy}>
@@ -59,19 +62,19 @@ export function PortfolioWorksWorkspace({ artworks, selectedArtworks, collection
       </section>
       <section className={styles.card} aria-label="Detalji radova">
         <div className={styles.detailsHeader}><span className={styles.cardTitle}>Detalji radova</span><span className={styles.detailsNote}>Izmjene važe za ovaj PDF, profil ostaje isti.</span></div>
-        {selectedArtworks.map((artwork, index) => <div className={styles.detail} key={artwork.id} role="group" aria-label={`Detalji rada ${index + 1}`}>
-          <span className={styles.thumbnail}><img src={artwork.imageUrl} alt="" /><span className={styles.number}>{index + 1}</span></span>
+        {detailGroups.map(group => <section key={group.id} className={styles.detailGroup} aria-label={`Detalji: ${group.title}`}>{grouped && collectionsMode ? <h3>{group.title} · {group.works.length}</h3> : null}{group.works.map(artwork => <div className={styles.detail} key={artwork.id} role="group" aria-label={`Detalji rada ${positions.get(artwork.id)}`}>
+          <span className={styles.thumbnail}><img src={artwork.imageUrl} alt="" /><span className={styles.number}>{positions.get(artwork.id)}</span></span>
           <div className={styles.fields}>
             <WorkField label="Naziv rada" full value={artwork.title} placeholder="Naziv rada" maxLength={180} disabled={isBusy} onChange={title => onUpdateArtwork(artwork.id, { title })} />
             <WorkField label="Tehnika i materijal" value={artwork.technique} placeholder="npr. Ulje na platnu" maxLength={160} disabled={isBusy} onChange={technique => onUpdateArtwork(artwork.id, { technique })} />
             <WorkField label="Dimenzije" value={artwork.dimensions} placeholder="npr. 50 × 70 cm" maxLength={80} disabled={isBusy} onChange={dimensions => onUpdateArtwork(artwork.id, { dimensions })} />
             <WorkField label="Godina" value={artwork.year} placeholder="npr. 2025" maxLength={40} disabled={isBusy} onChange={year => onUpdateArtwork(artwork.id, { year })} />
             <label className={`${styles.field} ${styles.full}`}><span className={`${styles.label} ${styles.descriptionLabel}`}><span>Opis rada · <span className={styles.optional}>opciono</span></span><span className={styles.optional}>do 40 riječi</span></span>
-              <textarea aria-label="Opis rada" className={styles.textarea} rows={2} placeholder="Kratak opis koji ide uz rad u PDF-u." value={artwork.description ?? ""} disabled={isBusy} onChange={event => onUpdateArtwork(artwork.id, { description: event.target.value })} />
+              <textarea maxLength={2000} aria-label="Opis rada" className={styles.textarea} rows={2} placeholder="Kratak opis koji ide uz rad u PDF-u." value={artwork.description ?? ""} disabled={isBusy} onChange={event => onUpdateArtwork(artwork.id, { description: event.target.value })} />
             </label>
             {!artwork.title?.trim() || !artwork.technique?.trim() ? <p className={styles.mobileValidation} role="status">Dodaj naziv i tehniku da bi rad izašao u PDF-u.</p> : null}
           </div>
-        </div>)}
+        </div>)}</section>)}
         {!selectedArtworks.length ? <p className={styles.empty}>Izaberi radove za unos detalja.</p> : null}
       </section>
     </div>

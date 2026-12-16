@@ -1,8 +1,6 @@
 /* Shared ArtBoard control styles. */
 .next { composes: ab-cta-adaptive from global; }
 .previous { composes: ab-cta-secondary from global; }
-.add { composes: ab-cta-secondary from global; }
-.remove { composes: ab-cta-secondary from global; }
 
 .workspace { --cv-card:#fff; --cv-ink:#111318; --cv-secondary:#4a5061; --cv-muted:#6b7184; --cv-label:#3b4050; --cv-row:#fbfbfc; --cv-edge:#eceef3; --cv-field:#f7f7f9; --cv-line:#e3e6ee; display:flex; flex-direction:column; gap:18px; min-width:0; color:var(--cv-ink); -webkit-font-smoothing:antialiased; }
 :global([data-theme="dark"]) .workspace { --cv-card:#0b0d15; --cv-ink:#f3f4f7; --cv-secondary:#c4c8d4; --cv-muted:#aab0bf; --cv-label:#c4c8d4; --cv-row:#11141e; --cv-edge:#252a38; --cv-field:#171a23; --cv-line:#343846; }
@@ -29,7 +27,8 @@
 .add { display:inline-flex; align-items:center; gap:10px; border:0; padding:0; background:transparent; color:var(--cv-ink); cursor:pointer; text-align:left; font-family:inherit; font-size:13px; font-weight: var(--ab-type-heading-weight, 700); letter-spacing:.015em; line-height:1.2; text-transform:uppercase; }
 .addCircle { flex:0 0 30px; width:30px; height:30px; display:inline-flex; align-items:center; justify-content:center; border:1px solid #ff3157; color:#ff3157; border-radius:50%; }
 .remove { position:absolute; top:8px; right:8px; width:24px; height:24px; padding:0; border:0; background:transparent; color:var(--cv-secondary); cursor:pointer; display:grid; place-items:center; font-family:inherit; font-size:18px; line-height:1; }
-.add:hover .addCircle { color:#fff; background:#ff3157; }
+.add:hover .addCircle { color:#fff; background:linear-gradient(135deg,#ff313b,#c92680); border-color:transparent; }
+.add:hover { color:#ff3157; }
 .remove:hover { color:#ff3157; }
 .input:focus-visible, .textarea:focus-visible { outline:2px solid #1a7cff; outline-offset:2px; }
 .add:focus-visible, .remove:focus-visible, .previous:focus-visible, .next:focus-visible { outline:2px solid #1a7cff; outline-offset:4px; }
@@ -54,3 +53,4 @@
   .remove { width:28px; height:40px; top:8px; right:6px; }
   .previous, .next { font-size:11px; padding-inline:14px; white-space:normal; }
 }
+.counter { display:block; color:var(--cv-muted); font-size:10px; line-height:1.4; font-weight:400; }

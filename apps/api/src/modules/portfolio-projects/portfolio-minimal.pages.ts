@@ -19,6 +19,7 @@ function branding() {
     sharp(resolve(web, "public/artboard-logo/ArtBoard-Horizontal-Gradient-Mark-Black-Text.svg"), { density: 384 }).png().toBuffer(),
   ]).then(([mark, logo]) => ({ mark, logo }));
 }
+export async function portfolioWatermarkMark() { return (await branding()).mark; }
 export function registerMinimalFonts(document: PDFKit.PDFDocument) {
   for (const weight of ["Regular", "Bold", "RegularItalic"]) document.registerFont(`Minimal-${weight}`, resolve(web, `../api/assets/portfolio-fonts/Alcyone-${weight}.ttf`));
 }
@@ -37,7 +38,7 @@ export class MinimalPdfPages {
   private filteredImages = new Map<string, Promise<Buffer>>();
   private serial = 0;
   constructor(private readonly doc: PDFKit.PDFDocument, private readonly project: Project,
-    private readonly addPage: () => void, private readonly imageLoader: (url: string) => Promise<Buffer | null>) {}
+    private readonly addPage: () => void, private readonly imageLoader: (url: string) => Promise<Buffer | null>, private readonly layoutOnly = false, private readonly pageOffset = 0) {}
   private get sx() { return this.doc.page.width / 794; }
   private get sy() { return this.doc.page.height / 1123; }
   private get rounded() { return getMinimalDesign(this.project).style === "ROUNDED"; }
@@ -55,7 +56,7 @@ export class MinimalPdfPages {
   private width(value: string, size: number, bold = false) { this.setFont(size, bold); return this.doc.widthOfString(value) / this.sx; }
   private lines(value: string, width: number, size: number, bold = false) {
     this.setFont(size, bold); const lines: string[] = [];
-    for (const paragraph of value.replace(/\r\n?/g, "\n").split("\n")) {
+    for (const paragraph of value.replace(/\r\n?|\u2028|\u2029/g, "\n").split("\n")) {
       let line = "";
       for (const token of paragraph.split(/(\s+)/)) {
         if (line && this.doc.widthOfString(line + token) > width * this.sx) { lines.push(line.trimEnd()); line = ""; }
@@ -125,7 +126,7 @@ export class MinimalPdfPages {
     return this.filteredImages.get(key)!;
   }
   private async image(url: string | null | undefined, x: number, y: number, width: number, height: number, fit: "cover" | "contain" = "cover", positionY = 0.5, radius: Radius = 0, contrast?: number) {
-    if (!url) return;
+    if (!url || this.layoutOnly) return;
     if (!this.images.has(url)) this.images.set(url, this.imageLoader(url));
     let bytes = await this.images.get(url); if (!bytes) return;
     if (contrast) bytes = await this.grayscale(bytes, `${contrast}:${url}`, contrast);
@@ -136,7 +137,7 @@ export class MinimalPdfPages {
     this.doc.image(bytes, (x + (fit === "cover" ? (width - w) / 2 : 0)) * this.sx, (y + (fit === "cover" ? (height - h) * positionY : 0)) * this.sy, { width: w * this.sx, height: h * this.sy }); this.doc.restore();
   }
   private brandImage(kind: "mark" | "logo", x: number, y: number, w: number, h: number) {
-    if (this.project.includeBranding) this.doc.image(this[kind], x * this.sx, y * this.sy, { width: w * this.sx, height: h * this.sy });
+    if (!this.layoutOnly && this.project.includeBranding) this.doc.image(this[kind], x * this.sx, y * this.sy, { width: w * this.sx, height: h * this.sy });
   }
   private page(title?: string, footer = true, footerLeft = 68) {
     this.addPage(); this.rect(0, 0, 794, 1123, this.cards ? "#eef0f4" : "#ffffff");
@@ -147,7 +148,7 @@ export class MinimalPdfPages {
         this.text(this.project.includeBranding ? "ARTBOARD PORTFOLIO" : "PORTFOLIO", this.project.includeBranding ? 89.1 : 68, 37.8, 310, 10, true, ink, 1.45, "left", undefined, false, .14);
         this.text(`${clean(this.project.artistName)} · ${this.dateLine().split(", ").at(-1)}`.toUpperCase(), 390, 37.8, 336, 10, false, ink, 1.45, "right", undefined, false, .14);
         this.rule(68, 57.25, 658); this.rule(68, 61.35, 658);
-        const number = String(this.doc.bufferedPageRange().count).padStart(2, "0");
+        const number = String(this.pageOffset + this.doc.bufferedPageRange().count).padStart(2, "0");
         let size = 40; const numberWidth = this.width(number, 40);
         while (size > 16 && this.width(title.toUpperCase(), size, true) > 658 - numberWidth - 15.1) size -= .5;
         this.text(number, 68, 83.1, numberWidth + 2, 40, false, muted, 1.1);
@@ -161,7 +162,7 @@ export class MinimalPdfPages {
     if (footer) this.footer(footerLeft);
   }
   private footer(left = 68) {
-    const number = this.doc.bufferedPageRange().count;
+    const number = this.pageOffset + this.doc.bufferedPageRange().count;
     if (this.cards) {
       const width = this.width("PORTFOLIO", 11.33, true) + 8 * 11.33 * .03, pillWidth = width + 53.2;
       this.rect(726 - pillWidth, 1052.97, pillWidth, 28.43, "#ffffff", 14.215);
@@ -199,8 +200,9 @@ export class MinimalPdfPages {
   private name(x: number, y: number, width: number, fontSize: number, align: "left" | "center" = "left", color = ink) {
     const [first = "", ...rest] = clean(this.project.artistName).toUpperCase().split(/\s+/); const last = rest.join(" ");
     let size = fontSize;
-    while (size > 6 && Math.max(this.width(first, size, this.boldName), this.width(last, size, true)) > width) size -= 0.5;
-    this.text(first, x, y, width, size, this.boldName, color, 0.96, align, undefined, false, -0.005);
+    const bold = getMinimalDesign(this.project).nameStyle === 'BOLD' || (getMinimalDesign(this.project).nameStyle !== 'MIXED' && this.boldName);
+    while (size > 6 && Math.max(this.width(first, size, bold), this.width(last, size, true)) > width) size -= 0.5;
+    this.text(first, x, y, width, size, bold, color, 0.96, align, undefined, false, -0.005);
     if (last) this.text(last, x, y + size * 0.96, width, size, true, color, 0.96, align, undefined, false, -0.005);
     return y + size * 0.96 * (last ? 2 : 1);
   }
@@ -217,8 +219,9 @@ export class MinimalPdfPages {
     }
     return this.flow(head + tail, 68, y, 658, this.label("Umjetnički radovi", "Artworks"), size, muted, 1.25);
   }
-  private target() { return link(this.project.artboardProfileUrl) ?? link(this.project.websiteUrl) ?? link(this.project.behanceUrl) ?? link(this.project.instagramUrl); }
+  private target() { const override = getMinimalDesign(this.project).qrUrl; return override !== undefined ? link(override) : link(this.project.artboardProfileUrl) ?? link(this.project.websiteUrl) ?? link(this.project.behanceUrl) ?? link(this.project.instagramUrl); }
   private async qr(x: number, y: number, rotate = 0, border = false) {
+    if (this.layoutOnly) return;
     const target = this.target(); if (!target) return;
     const matrix = QRCode.create(target, { errorCorrectionLevel: "M" }).modules;
     this.doc.save(); if (rotate) this.doc.rotate(rotate, { origin: [(x + 71.8) * this.sx, (y + 83) * this.sy] });
@@ -239,8 +242,10 @@ export class MinimalPdfPages {
     this.doc.restore();
   }
   async render(page: DocumentPage, plan: Plan) {
-    ({ mark: this.mark, logo: this.logo } = await branding());
-    if (this.editorial) this.monochromeLogo ??= await this.grayscale(this.logo, "logo", 1.05);
+    if (!this.layoutOnly) {
+      ({ mark: this.mark, logo: this.logo } = await branding());
+      if (this.editorial) this.monochromeLogo ??= await this.grayscale(this.logo, "logo", 1.05);
+    }
     if (this.cards && !["cover", "featured"].includes(page.kind)) return new CardsPdfPages({
       project: this.project, page: title => this.page(title), text: (...args) => this.text(...args), lines: (...args) => this.lines(...args), width: (...args) => this.width(...args),
       rect: (...args) => this.rect(...args), image: (...args) => this.image(...args), qr: (x, y) => this.qr(x, y, 4), links: () => this.links(), link, rule: (...args) => this.rule(...args),
@@ -649,9 +654,10 @@ export class MinimalPdfPages {
       for (const block of blocks) { y = this.cvHeading(block.title, y); for (const item of block.items) y = this.cvFlow(item, 68, y, 658, 12.27) + 18.9; y += 26.5; } return;
     }
     this.serial = 0;
+    let y = this.contentTop;
     const first = [...data.education, ...data.experience].some(row => Object.values(row.values).some(Boolean));
     if (first) {
-      this.cvPage(); let y = this.contentTop;
+      this.cvPage();
       for (const section of ["education", "experience"] as const) {
         if (!data[section].some(row => Object.values(row.values).some(Boolean))) continue;
         const title = section === "education" ? this.label("Obrazovanje", "Education") : this.label("Radno iskustvo", "Experience");
@@ -672,13 +678,33 @@ export class MinimalPdfPages {
     }
     const second = data.skills || data.programs || ["exhibitions", "awards", "certificates", "publications"].some(key => (data as any)[key].some((row: any) => Object.values(row.values).some(Boolean)));
     if (!second) return;
-    this.cvPage(); let y = this.contentTop;
+    if (!first) this.cvPage();
+    // Keep a short CV on one page. Only start a second page when the
+    // remaining blocks, measured with the actual PDF font, do not fit.
+    const headingHeight = 15.33 * 1.45 + (this.editorial ? 8.7 : 0) + 13.2;
+    const height = (value: string | undefined, width: number, size: number, bold = false) => this.lines(clean(value), width, size, bold).length * size * 1.45;
+    let needed = 0;
+    if (data.skills || data.programs) needed += Math.max(...(["skills", "programs"] as const).map(key => {
+      if (!data[key]) return 0; const items = data[key].split(/[,\r\n\u2028\u2029]/).map(clean).filter(Boolean); let h = headingHeight;
+      for (let i = 0; i < items.length; i += 2) h += Math.max(...items.slice(i,i+2).map(item => height(item,126,12.53))) + 6.8;
+      return h - 6.8;
+    })) + 22.7;
+    for (const section of ["exhibitions","awards"] as const) {
+      const rows = data[section].filter(row => Object.values(row.values).some(Boolean)); if(!rows.length) continue;
+      needed += headingHeight + 11.3;
+      for (const {values:v} of rows) needed += height(joined(v.title,section === "exhibitions" ? v.location : "").toUpperCase(),491.7,13.33,true) + height(section === "exhibitions" ? v.type : joined(v.category,v.location),491.7,12.27) + 9.8;
+    }
+    needed += Math.max(...(["certificates","publications"] as const).map(section => {
+      const rows=data[section].filter(row=>Object.values(row.values).some(Boolean)); if(!rows.length)return 0;
+      return headingHeight + rows.reduce((h,{values:v})=>h+height(clean(v.title).toUpperCase(),312,11.33,true)+[v.field,v.issuer,v.link].filter(Boolean).reduce((n,value)=>n+height(value,312,12.27),0)+10.6,0);
+    }));
+    if (first && y + needed > 1005) { this.cvPage(); y = this.contentTop; }
     if (data.skills || data.programs) {
       let end = y;
       for (const [index, key] of (["skills", "programs"] as const).entries()) {
         if (!data[key]) continue;
         const x = 68 + index * 346; let cursor = this.cvHeading(key === "skills" ? this.label("Vještine", "Skills") : this.label("Programi", "Software"), y, x, 312);
-        const items = data[key].split(/[,\n]/).map(clean).filter(Boolean);
+        const items = data[key].split(/[,\r\n\u2028\u2029]/).map(clean).filter(Boolean);
         for (let i = 0; i < items.length; i += 2) {
           const pair = items.slice(i, i + 2), height = Math.max(...pair.map(item => this.lines(item, 126, 12.53).length * 12.53 * 1.45));
           if (cursor + height > 1005) { this.cvPage(); cursor = this.cvHeading(key === "skills" ? this.label("Vještine", "Skills") : this.label("Programi", "Software"), this.contentTop, x, 312); }

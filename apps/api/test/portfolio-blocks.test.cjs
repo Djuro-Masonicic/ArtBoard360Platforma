@@ -1,3 +1,4 @@
+const { assertWatermark } = require('./portfolio-watermark.fixture.cjs');
 const assert = require('node:assert/strict'), path = require('node:path');
 const { test } = require('node:test');
 require('ts-node').register({ project: path.resolve(__dirname, '../tsconfig.json'), transpileOnly: true });
@@ -14,7 +15,7 @@ async function read(p, watermark = false) {
   const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs'), task = getDocument({ data: new Uint8Array(bytes), useSystemFonts: true });
   try {
     const pdf = await task.promise; assert.equal(pdf.numPages, count); const pages = [];
-    for (let n = 1; n <= pdf.numPages; n++) { const page = await pdf.getPage(n), c = await page.getTextContent(); pages.push({ text: c.items.map(i => i.str).join(' '), items: c.items, annotations: await page.getAnnotations(), width: page.view[2], height: page.view[3] }); }
+    for (let n = 1; n <= pdf.numPages; n++) { const page = await pdf.getPage(n), c = await page.getTextContent(); await assertWatermark(page, watermark); pages.push({ text: c.items.map(i => i.str).join(' '), items: c.items, annotations: await page.getAnnotations(), width: page.view[2], height: page.view[3] }); }
     return pages;
   } finally { await task.destroy(); }
 }
@@ -54,11 +55,11 @@ test('Blocks supports CV-only Letter, long content and watermarking on every con
   p.cvSections.experience = Array.from({ length: 10 }, (_, i) => ({ id: 'long-' + i, values: { organization: 'Organization ' + i, description: 'Details. '.repeat(100) + ' TAIL_' + i } }));
   const scoped = only(p, 'cv'); scoped.designConfig.documentSelection.scope = 'CV'; const pages = await read(scoped, true), text = pages.map(p => p.text).join(' ');
   for (let i = 0; i < 10; i++) assert(text.includes('TAIL_' + i)); assert(!text.includes('KONTAKT'));
-  for (const page of pages) { assert.equal(page.width, 612); assert.equal(page.height, 792); assert(page.text.includes('ARTBOARD PREVIEW')); }
+  for (const page of pages) { assert.equal(page.width, 612); assert.equal(page.height, 792); assert(!page.text.includes('ARTBOARD PREVIEW')); }
 });
 test('Blocks has no invented QR target and long names still fit their reference boxes', async () => {
   const p = only(await fixture(), 'cover'); p.designConfig.minimal.cover = 'F'; p.artboardProfileUrl = 'javascript:alert(1)'; p.behanceUrl = ''; p.instagramUrl = ''; p.websiteUrl = '';
   p.artistName = 'An extraordinarily long artist name with diacritics Ć Č Š Ž Đ'; const pages = await read(p, true);
-  assert.equal(pages[0].annotations.length, 0); assert(pages[0].text.includes('ARTBOARD PREVIEW'));
+  assert.equal(pages[0].annotations.length, 0); assert(!pages[0].text.includes('ARTBOARD PREVIEW'));
   for (const item of pages[0].items.filter(i => Math.abs(i.transform[1]) < .001)) assert(Number.isFinite(item.transform[4]) && item.transform[4] >= 0 && item.transform[4] < pages[0].width);
 });

@@ -1,4 +1,4 @@
-import { portfolioWatermarkedPreviewPdf } from "./portfolio-live-preview";
+import { portfolioScreenPreview, portfolioWatermarkedPreviewPdf } from "./portfolio-live-preview";
 import { BadRequestException, Injectable } from "@nestjs/common";
 import { plainToInstance } from "class-transformer";
 import { validate } from "class-validator";
@@ -7,24 +7,33 @@ import { buildPortfolioDocumentPlan, parseDocumentSelection, parsePortfolioCv, p
 import { UpdatePortfolioArtworkDto, UpdatePortfolioProjectDto } from "./portfolio-projects.dto";
 import { frozenPortfolio } from "./portfolio-commerce.service";
 import { generatePortfolioPdf } from "./portfolio-pdf.generator";
+import { portfolioPagedPreview } from "./portfolio-paged-preview";
+import {previewUploadImage} from "./portfolio-preview-uploads";
 
 @Injectable()
 export class PortfolioGuestService {
+  private readonly previewUploads=new WeakMap<object,Map<string,string>>();
   // Both transient preview and checkout use this same bounded, allowlisted
   // contract. URLs from the network are never accepted for anonymous rendering.
-  async snapshot(document: string, files: Express.Multer.File[]) {
+  async snapshot(document: string, files: Express.Multer.File[], live = false) {
     let input: any;
     try { input = JSON.parse(document); } catch { throw new BadRequestException("Neispravan sadržaj portfolija."); }
     if (!input || typeof input !== "object" || Array.isArray(input) || Object.keys(input).some(key => !["project", "artworks"].includes(key))) throw new BadRequestException("Nepoznata polja portfolija.");
     if (!input.project || typeof input.project !== "object" || Array.isArray(input.project)) throw new BadRequestException("Podaci portfolija nijesu ispravni.");
-    const dto = plainToInstance(UpdatePortfolioProjectDto, input.project);
+    // A live preview can show an unfinished email while the user types. The
+    // purchase/explicit preview contract still requires a valid name and email.
+    const email = input.project.email;
+    if (live && email != null && (typeof email !== "string" || email.length > 254 || /[\x00-\x1f\x7f]/.test(email))) throw new BadRequestException("Email je predugačak ili neispravan.");
+    const dto = plainToInstance(UpdatePortfolioProjectDto, live ? { ...input.project, email: undefined } : input.project);
     if (!dto || (await validate(dto, { whitelist: true, forbidNonWhitelisted: true })).length) throw new BadRequestException("Podaci portfolija nijesu ispravni.");
-    if (!dto.artistName?.trim() || !dto.email) throw new BadRequestException("Ime i email su obavezni.");
+    if (live) dto.email = email;
+    if (!live && (!dto.artistName?.trim() || !dto.email)) throw new BadRequestException("Ime i email su obavezni.");
     if (JSON.stringify(input.project).length > 100_000 || !Array.isArray(input.artworks) || input.artworks.length > 30 || files.length > 33) throw new BadRequestException("Portfolio prelazi dozvoljenu veličinu.");
     if (dto.designConfig && dto.designConfig.mode !== "PRESET") throw new BadRequestException("Guest koristi jedan postojeći PDF stil.");
     const images = await this.normalizeImages(files);
     const image = (value?: string) => {
       if (!value) return null;
+      if(live&&value.startsWith("preview-upload:"))return previewUploadImage(value,"guest");
       const result = images.get(value); if (!result) throw new BadRequestException("Slika mora biti priložena uz ovaj zahtjev."); return result;
     };
     const now = new Date(), id = "guest-document";
@@ -50,7 +59,7 @@ export class PortfolioGuestService {
       if (!project.artworks[index].imageUrl) throw new BadRequestException("Rad mora imati sliku.");
     }
     if (!buildPortfolioDocumentPlan(project).pages.length) throw new BadRequestException("Izaberi sadržaj PDF-a.");
-    return frozenPortfolio(project);
+    const snapshot=frozenPortfolio(project);if(live)this.previewUploads.set(snapshot,images);return snapshot;
   }
   async normalizeImages(files: Express.Multer.File[], maxCount = 33, maxBytes = 10 * 1024 * 1024) {
     if (files.length > maxCount) throw new BadRequestException("Previše slika.");
@@ -67,4 +76,5 @@ export class PortfolioGuestService {
     return images;
   }
   async preview(snapshot: any) { let count = 0; const buffer = await portfolioWatermarkedPreviewPdf(await generatePortfolioPdf(snapshot, { watermark: true, onPageCount: value => { count = value; } })); return { buffer, count }; }
+  async livePreview(snapshot: any, detailed = false, paged = false) { if (paged) return portfolioPagedPreview(snapshot,"guest",detailed,this.previewUploads.get(snapshot)); let kinds: string[] = []; return portfolioScreenPreview(await generatePortfolioPdf(snapshot, { watermark: true, watermarkPattern: detailed, onPageKinds: value => { kinds = value; } }), true, detailed ? kinds : undefined); }
 }

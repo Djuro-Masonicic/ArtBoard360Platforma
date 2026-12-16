@@ -1,10 +1,11 @@
+const { assertWatermark } = require('./portfolio-watermark.fixture.cjs');
 const assert=require('node:assert/strict'),path=require('node:path');
 const {test}=require('node:test');
 require('ts-node').register({project:path.resolve(__dirname,'../tsconfig.json'),transpileOnly:true});
 const {generatePortfolioPdf}=require('../src/modules/portfolio-projects/portfolio-pdf.generator');
 const {minimalFixture}=require('./portfolio-minimal.fixture.cjs');
 const {getMinimalDesign,parseMinimalDesign,defaultDocumentSelection,buildPortfolioDocumentPlan}=require('@artboard/portfolio-document-plan');
-async function read(project,watermark=false){let count;const bytes=await generatePortfolioPdf(project,{watermark,onPageCount:c=>count=c});const {getDocument}=await import('pdfjs-dist/legacy/build/pdf.mjs');const task=getDocument({data:new Uint8Array(bytes),useSystemFonts:true}),pdf=await task.promise;assert.equal(count,pdf.numPages);const pages=[];for(let n=1;n<=pdf.numPages;n++){const p=await pdf.getPage(n),content=await p.getTextContent();pages.push({text:content.items.map(v=>v.str).join(' '),items:content.items,annotations:await p.getAnnotations(),width:p.view[2],height:p.view[3]});}await task.destroy();return{bytes,pages};}
+async function read(project,watermark=false){let count;const bytes=await generatePortfolioPdf(project,{watermark,onPageCount:c=>count=c});const {getDocument}=await import('pdfjs-dist/legacy/build/pdf.mjs');const task=getDocument({data:new Uint8Array(bytes),useSystemFonts:true}),pdf=await task.promise;assert.equal(count,pdf.numPages);const pages=[];for(let n=1;n<=pdf.numPages;n++){const p=await pdf.getPage(n),content=await p.getTextContent();await assertWatermark(p, watermark); pages.push({text:content.items.map(v=>v.str).join(' '),items:content.items,annotations:await p.getAnnotations(),width:p.view[2],height:p.view[3]});}await task.destroy();return{bytes,pages};}
 function only(p,section){const selection=defaultDocumentSelection(section==='cv');for(const key of Object.keys(selection.sections))selection.sections[key]=key===section;return{...p,includeCv:section==='cv',designConfig:{...p.designConfig,documentSelection:selection}};}
 test('Minimal cover contract rejects unknown fields/versions and defaults legacy projects to A',()=>{for(const cover of 'ABCDEFG')assert.equal(parseMinimalDesign({version:1,cover}).cover,cover);for(const v of [null,[],{version:2,cover:'A'},{version:1,cover:'Z'},{version:1,cover:'A',ownerId:'spoof'}])assert.throws(()=>parseMinimalDesign(v));assert.deepEqual(getMinimalDesign({designConfig:null}),{version:1,cover:'A'});});
 test('all seven covers embed Alcyone/diacritics and place the name at reference coordinates',async()=>{
@@ -18,12 +19,12 @@ test('real F/contact QR is linked to the supplied target; missing or unsafe link
 });
 test('grouped document preserves selection/order, uses actual collection work positions and two structured CV pages',async()=>{
  const p=await minimalFixture();p.artworks.forEach((w,i)=>w.title='WORK_MARKER_'+i);const original=structuredClone(p);const r=await read(p,true),text=r.pages.map(p=>p.text).join(' ');
- for(let n=0;n<9;n++)assert(text.includes('WORK_MARKER_'+n));assert(text.includes('RAD 01 / 03'));assert(text.includes('RAD 03 / 03'));assert.equal(r.pages.filter(p=>p.text.includes('CV –')).length,2);assert(r.pages.at(-1).text.includes('KONTAKT'));assert(r.pages.every(p=>p.text.includes('ARTBOARD PREVIEW')));assert.deepEqual(p,original);
+ for(let n=0;n<9;n++)assert(text.includes('WORK_MARKER_'+n));assert(text.includes('RAD 01 / 03'));assert(text.includes('RAD 03 / 03'));assert.equal(r.pages.filter(p=>p.text.includes('CV –')).length,2);assert(r.pages.at(-1).text.includes('KONTAKT'));assert(r.pages.every(p=>!p.text.includes('ARTBOARD PREVIEW')));assert.deepEqual(p,original);
  assert.equal(r.pages.length,buildPortfolioDocumentPlan(p).pageCount+1);
 });
 test('long profile, work description and CV keep final markers above the footer on overflow pages',async()=>{
  const p=await minimalFixture();p.biography=('Long biography sentence. '.repeat(400))+' PROFILE_FINAL';p.artworks[0].description=('Artwork context. '.repeat(600))+' WORK_FINAL';p.cvSections.experience=Array.from({length:12},(_,i)=>({id:'long-'+i,values:{organization:'ORGANIZATION_'+i,description:'Full details. '.repeat(60)+' FINAL_'+i}}));
- const {pages}=await read(p,true),all=pages.map(p=>p.text).join(' ');assert(all.includes('PROFILE_FINAL'));assert(all.includes('WORK_FINAL'));for(let n=0;n<12;n++)assert(all.includes('FINAL_'+n));assert(pages.every(p=>p.text.includes('ARTBOARD PREVIEW')));
+ const {pages}=await read(p,true),all=pages.map(p=>p.text).join(' ');assert(all.includes('PROFILE_FINAL'));assert(all.includes('WORK_FINAL'));for(let n=0;n<12;n++)assert(all.includes('FINAL_'+n));assert(pages.every(p=>!p.text.includes('ARTBOARD PREVIEW')));
  for(const page of pages)for(const item of page.items)if(/PROFILE_FINAL|WORK_FINAL|FINAL_\d+/.test(item.str))assert(item.transform[5]>65,'tail must stay above footer');
 });
 test('CV-only Letter, blank CV rows and branding flags remain functional',async()=>{
