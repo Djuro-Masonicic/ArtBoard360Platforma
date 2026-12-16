@@ -12,6 +12,10 @@ Na zahtjev korisnika adresa, grad, poštanski broj i država obavezni su za svak
 
 Premium pretplata čuva odobrene podatke imena/adrese u nullable `ArtistSubscription.billingCustomer` JSONB koloni, kako bi obnova nosila iste podatke i kada korisnik kasnije izmijeni javno ime profila. Email se pri svakoj novoj naplati ponovo čita iz naloga. Ova kolona ne sadrži broj kartice, CVV, Payment.js token ili podatke o isteku kartice.
 
+Telefon je opciono polje u checkoutu i šalje se kao `customer.billingPhone` kada je dostupan. Prednost ima broj koji kupac unese za ovu uplatu, zatim prethodno sačuvan Premium billing broj ili važeći broj iz odobrene prijave vezane za njegov stvarni artist nalog. Za gosta se koristi isključivo broj unesen u checkoutu; broj autora iz portfolio snapshot-a ili prijave pronađene samo po emailu ne koristi se kao kontakt kupca. Na zaštićenom checkout kontekstu prijavljenog korisnika poznati broj može se unaprijed popuniti.
+
+Razmaci, crtice, zagrade i slični separatori uklanjaju se, a međunarodni prefiks `00` pretvara se u `+`. Ne dodaje se pretpostavljeni pozivni broj države. Neispravan uneseni broj zaustavlja plaćanje prije tokenizacije i rezervacije pokušaja; neispravan istorijski broj se izostavlja. Prazan unos ne čini telefon obaveznim: koristi se poznati broj naloga ako postoji, a u suprotnom se polje ne šalje. Premium čuva odabrani broj u postojećem billing JSON-u i koristi ga pri obnovama. Nije potrebna nova migracija.
+
 Stare pretplate sa NULL kolonom koriste stvarno ime naloga podijeljeno na ime i prezime i postojeći email. Postojeće registracije bez adrese mogu nastaviti obnovu sa dostupnim podacima; adrese se ne izmišljaju niti naknadno upisuju. Nove uplate uvijek zahtijevaju kompletnu adresu, koja se zatim koristi i za njihove obnove. Ako prezime nedostaje ili postojeći podaci nijesu validni, obnova se ne rezerviše niti šalje dok se podaci ne isprave. Jednokratna guest kupovina ne pretpostavlja da je kupac autor portfolija.
 
 ## Objava

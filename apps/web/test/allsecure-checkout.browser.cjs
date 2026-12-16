@@ -21,7 +21,7 @@ let retryState = {status:'PENDING',allsecureStarted:false}, generatorRetryState 
 let retries = 0, generatorRetries = 0;
 let premiumState = { status: 'PENDING', allsecureStarted: false }, premiumCalls = 0, premiumIntents = 0, premiumAmount = 890;
 let generatorState = { status: 'PENDING', allsecureStarted: false }, generatorCalls = 0, generatorIntents = 0;
-let browser, next, api, page, state, calls = 0, tokenizations = 0, statusReads = 0, statusFailure = false, redirectDebit = false, pdfDownloads = 0;
+let browser, next, api, page, state, calls = 0, tokenizations = 0, statusReads = 0, statusFailure = false, redirectDebit = false, pdfDownloads = 0, lastDebitCustomer;
 const write = (file, value) => { const p = path.join(dir, file); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, value); };
 const check = name => checks.push(name);
 async function fillBillingAddress(){
@@ -145,7 +145,9 @@ const context = {
       const data = JSON.parse(body);
       assert.equal(data.transactionToken, 'synthetic-payment-js-token');
       assert.equal(data.customer.firstName,'Test');assert.equal(data.customer.lastName,'Guest');assert.equal(data.customer.email,undefined);
-      if(data.customer.billingCity)assert.deepEqual(data.customer,{firstName:'Test',lastName:'Guest',billingAddress1:'Ulica 1',billingCity:'Podgorica',billingPostcode:'81000',billingCountry:'ME'});
+      const {billingPhone,...identity}=data.customer;lastDebitCustomer=data.customer;
+      if(identity.billingCity)assert.deepEqual(identity,{firstName:'Test',lastName:'Guest',billingAddress1:'Ulica 1',billingCity:'Podgorica',billingPostcode:'81000',billingCountry:'ME'});
+      if(billingPhone)assert.match(billingPhone,/^\+?\d{6,15}$/);
       assert.equal(data.returnOrigin, base);
       calls++; state.allsecureStarted = true;
       await new Promise(resolve => setTimeout(resolve, 600));
@@ -238,7 +240,7 @@ const context = {
   await pay.click();await expect(page.locator('section[aria-label="AllSecure sandbox plaćanje"] [role="alert"]')).toContainText('ime i prezime kupca');
   assert.equal(tokenizations,0);assert.equal(calls,0);
   await page.getByLabel('Ime kupca',{exact:true}).fill('Test');await page.getByLabel('Prezime kupca',{exact:true}).fill('Guest');
-  await expect(page.getByLabel('Adresa',{exact:true})).toBeVisible();await expect(page.getByText(/opciono/)).toHaveCount(0);
+  await expect(page.getByLabel('Adresa',{exact:true})).toBeVisible();await expect(page.getByText('Dodaj adresu za plaćanje · opciono',{exact:true})).toHaveCount(0);
   for(const label of ['Adresa','Grad','Poštanski broj','Država'])assert.equal(await page.getByLabel(label,{exact:true}).getAttribute('required'),'');
   await pay.click();await expect(page.locator('section[aria-label="AllSecure sandbox plaćanje"] [role="alert"]')).toContainText('Unesi adresu');
   assert.equal(tokenizations,0);assert.equal(calls,0);
@@ -246,6 +248,9 @@ const context = {
   await page.getByLabel('Država',{exact:true}).selectOption('');await pay.click();
   await expect(page.locator('section[aria-label="AllSecure sandbox plaćanje"] [role="alert"]')).toContainText('Unesi adresu');assert.equal(tokenizations,0);
   await page.getByLabel('Država',{exact:true}).selectOption('ME');check('Address fields stay visible and every new checkout requires a complete address before tokenization');
+  const phoneField=page.getByLabel('Telefon (opciono)',{exact:true});assert.equal(await phoneField.getAttribute('required'),null);
+  await phoneField.fill('not a phone');await pay.click();await expect(page.locator('section[aria-label="AllSecure sandbox plaćanje"] [role="alert"]')).toContainText('Provjeri broj telefona');
+  assert.equal(tokenizations,0);assert.equal(calls,0);await phoneField.fill('00 382 (67) 123-456');
   await page.setViewportSize({ width: 390, height: 844 });
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
   await page.screenshot({ path: path.join(out, 'sandbox-mobile.png'), fullPage: true });
@@ -259,6 +264,7 @@ const context = {
   await expect(page.getByRole('button', { name: 'Provjeri status', exact: true })).toBeVisible();
   await expect.poll(() => calls, { timeout: 15000 }).toBe(1);
   assert.equal(tokenizations, 1);
+  assert.equal(lastDebitCustomer.billingPhone,'+38267123456');check('Optional phone validates before tokenization and is normalized through the real BFF');
   await expect(page.getByRole('link', { name: 'Preuzmi PDF', exact: true })).toHaveCount(0);
   assert(!(await page.evaluate(() => document.cookie)).includes(secret));
   check('Payment.js token crosses the real Next proxy; HttpOnly secret is never exposed; pending does not unlock PDF');

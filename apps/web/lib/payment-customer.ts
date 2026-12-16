@@ -5,4 +5,5 @@ export type PaymentCustomer = {
   billingCity: string;
   billingPostcode: string;
   billingCountry: string;
+  billingPhone?: string;
 };

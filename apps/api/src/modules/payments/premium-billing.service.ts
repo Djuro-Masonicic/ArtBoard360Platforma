@@ -15,7 +15,7 @@ import { buildPaymentReceipt, readPaymentReceipt, storePaymentReceipt } from "./
 import { canReviewSandboxRenewal, firstSandboxRenewalDelayMs, sandboxFirstRenewalsEnabled } from "./premium-sandbox-review";
 import { PREMIUM_CARD_CONSENT_VERSION } from "./premium-card-consent";
 import { cardRenewalBlocked, pendingCardRemoval } from "./premium-card-registration";
-import { buildAllSecureCustomer, type AllSecureCustomer, type AllSecureCustomerDto } from "./allsecure-customer";
+import { accountBillingPhone, buildAllSecureCustomer, type AllSecureCustomer, type AllSecureCustomerDto } from "./allsecure-customer";
 
 const uncertain = ["SUBMITTED", "PENDING", "UNKNOWN"];
 const active = ["CREATED", ...uncertain];
@@ -95,7 +95,7 @@ export class PremiumBillingService {
     const a = await this.prisma.subscriptionPaymentAttempt.findUniqueOrThrow({ where: { id }, include: { invoice: { include: { subscription: { include: { artistAccount: true } } } } } });
     const account = a.invoice.subscription.artistAccount;
     return { product: "premium", variant: "PREMIUM", amountCents: a.invoice.amountCents, checkoutAvailable: env.premiumRecurringEnabled,
-      status: purchase.status, purchase, account: { name: account.name, email: account.email }, quota: null, portfolio: null, paymentMethod: null,
+      status: purchase.status, purchase, account: { name: account.name, email: account.email, phone: await accountBillingPhone(this.prisma, owner, a.invoice.subscription.billingCustomer) }, quota: null, portfolio: null, paymentMethod: null,
       catalog: { currency: "EUR", premiumAmountsCents: premiumMonthlyAmounts, allsecureSandboxEnabled: env.allsecureSandboxEnabled,
         premiumRecurringEnabled: env.premiumRecurringEnabled, mockPaymentsEnabled: false } };
   }
@@ -124,7 +124,8 @@ export class PremiumBillingService {
         if (hasPremiumAccess(a.invoice.subscription, this.clock.now()) && a.invoice.subscription.status !== "PAST_DUE") throw new ConflictException("Premium je vec aktivan. Nova naplata nije poslata.");
         if (a.kind !== "INITIAL" || a.status !== "CREATED" || a.invoice.status === "PAID") throw new ConflictException("Naplata je već poslata. Provjeri status.");
         if (a.invoice.subscription.recurringConsentVersion !== RECURRING_CONSENT_VERSION) throw new BadRequestException("Nedostaje saglasnost.");
-        const customer = buildAllSecureCustomer(customerInput, a.invoice.subscription.artistAccount.email, { requireAddress: true });
+        const customer = buildAllSecureCustomer(customerInput, a.invoice.subscription.artistAccount.email, { requireAddress: true,
+          fallbackPhone: await accountBillingPhone(tx, owner, a.invoice.subscription.billingCustomer) });
         const { email: _email, ...billingCustomer } = customer;
         await tx.artistSubscription.update({ where: { id: a.invoice.subscriptionId }, data: { billingCustomer } });
         await tx.subscriptionPaymentAttempt.update({ where: { id }, data: { status: "SUBMITTED", submittedAt: this.clock.now(),
@@ -353,7 +354,7 @@ export class PremiumBillingService {
       // removal. Any prior RECURRING outcome consumes this one accelerated test.
       if (state.initial?.id !== initialId || !this.firstSandboxRenewalReady(state, now)) return null;
       const s = state.s!, today = localDate(now), amount = state.amountCents!;
-      const customer = buildAllSecureCustomer(s.billingCustomer, state.account.email, { legacyName: state.account.name });
+      const customer = buildAllSecureCustomer(s.billingCustomer, state.account.email, { legacyName: state.account.name, fallbackPhone: await accountBillingPhone(tx, owner, s.billingCustomer) });
       this.amount(amount);
       const invoice = await tx.subscriptionInvoice.create({ data: { subscriptionId: s.id, periodStart: now,
         periodEnd: atBillingTime(nextMonth(today, s.renewalAnchorDay!)), dueDate: dateLabel(today), amountCents: amount, automaticAttempts: 1 } });
@@ -424,7 +425,7 @@ export class PremiumBillingService {
       if (amountCents !== review.amountCents) throw new ConflictException("Iznos je promijenjen. Osvježi stranicu i ponovo potvrdi iznos.");
       this.amount(amountCents); this.gateway.assertConfigured(); this.urls(randomUUID());
       const now = this.clock.now(), today = localDate(now), s = review.s;
-      const customer = buildAllSecureCustomer(s.billingCustomer, review.account.email, { legacyName: review.account.name });
+      const customer = buildAllSecureCustomer(s.billingCustomer, review.account.email, { legacyName: review.account.name, fallbackPhone: await accountBillingPhone(tx, owner, s.billingCustomer) });
       if (now <= s.currentPeriodStart) throw new ConflictException("Početna uplata je upravo potvrđena. Pokušaj za nekoliko trenutaka.");
       // A new sandbox period starts now; historical invoices and original payment
       // timestamps stay intact. Only verified settlement updates the subscription.
@@ -444,7 +445,7 @@ export class PremiumBillingService {
       await this.lock(tx, owner); const a = await this.account(tx, owner), s = a.subscription;
       if (!s || !isManagedRecurring(s) || s.cancelAtPeriodEnd || s.suspendedAt || !s.nextBillingDate || s.nextBillingDate > dateLabel(today) || !s.currentPeriodEnd || !s.registeredTransactionId || !s.monthlyAmountCents || s.recurringConsentVersion !== RECURRING_CONSENT_VERSION) return null;
       if (await cardRenewalBlocked(tx, s)) return null;
-      const customer = buildAllSecureCustomer(s.billingCustomer, a.email, { legacyName: a.name });
+      const customer = buildAllSecureCustomer(s.billingCustomer, a.email, { legacyName: a.name, fallbackPhone: await accountBillingPhone(tx, owner, s.billingCustomer) });
       const sqlReset = await tx.allSecureLog.findFirst({ where: { artistAccountId: owner, sandbox: true,
         operation: "PREMIUM_SANDBOX_TEST", stage: "DUE_RESET",
         metadata: { path: ["preparedPeriodEnd"], equals: s.currentPeriodEnd.toISOString() } }, select: { id: true } });

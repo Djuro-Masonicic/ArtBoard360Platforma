@@ -13,7 +13,7 @@ import { PrismaService } from "../../prisma/prisma.service";
 import { PortfolioCommerceService, contentHash } from "../portfolio-projects/portfolio-commerce.service";
 import { AllSecureGatewayService } from "./allsecure-gateway.service";
 import { AllSecureAuditService } from "./allsecure-audit.service";
-import { buildAllSecureCustomer, type AllSecureCustomerDto } from "./allsecure-customer";
+import { accountBillingPhone, buildAllSecureCustomer, type AllSecureCustomerDto } from "./allsecure-customer";
 
 type CheckoutAccess = { deliverySecret: string } | { owner: string };
 
@@ -140,7 +140,8 @@ export class AllSecureCheckoutService {
       `;
 
       const row = await this.authorize(purchaseId, access, tx);
-      const customer = buildAllSecureCustomer(customerInput, row.buyerEmail, { requireAddress: true });
+      const customer = buildAllSecureCustomer(customerInput, row.buyerEmail, { requireAddress: true,
+        fallbackPhone: row.artistAccountId ? await accountBillingPhone(tx, row.artistAccountId) : undefined });
       const generator = "owner" in access;
 
       // A late success on an earlier order must block starting its successor.

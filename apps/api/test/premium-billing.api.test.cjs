@@ -957,9 +957,9 @@ test('Premium validates buyer identity before reserving or submitting a payment'
 });
 
 test('initial and recurring debits carry the buyer-entered name/address and server-owned email',async()=>{
-  const a=await artist(),i=await intent(a),customer={firstName:'  Ana Marija ',lastName:' Đurić ',billingAddress1:' Ulica 1 ',billingCity:' Podgorica ',billingPostcode:'81000',billingCountry:'me'};
+  const a=await artist(),i=await intent(a),customer={firstName:'  Ana Marija ',lastName:' Đurić ',billingAddress1:' Ulica 1 ',billingCity:' Podgorica ',billingPostcode:'81000',billingCountry:'me',billingPhone:'00 382 (67) 123-456'};
   assert.equal((await pay(a,i.id,customer)).status,200);assert.equal((await hook(i.id)).status,200);await clearDue(a);
-  const expected={firstName:'Ana Marija',lastName:'Đurić',billingAddress1:'Ulica 1',billingCity:'Podgorica',billingPostcode:'81000',billingCountry:'ME'};
+  const expected={firstName:'Ana Marija',lastName:'Đurić',billingAddress1:'Ulica 1',billingCity:'Podgorica',billingPostcode:'81000',billingCountry:'ME',billingPhone:'+38267123456'};
   assert.deepEqual(calls[0].customer,{...expected,email:a.email});assert.deepEqual((await sub(a)).billingCustomer,expected);
   const email=randomUUID()+'@example.invalid';await prisma.artistAccount.update({where:{id:a.id},data:{name:'Other Displayname',email}});
   calls=[];env.premiumSandboxFirstRenewalEnabled=true;clockDate='2026-12-01T12:08:00Z';
@@ -989,4 +989,25 @@ test('every address field is required for new Premium checkout before any bank r
   assert.equal((await sub(a)).billingCustomer,null);
   app.get(GuestProcessingGuard).buckets.clear();
   assert.equal((await pay(a,i.id)).status,200);assert.equal(calls.length,1);
+});
+
+test('Premium pre-fills an approved account phone and includes it in INITIAL and legacy RECURRING debits',async()=>{
+  const {Prisma}=require('@prisma/client'),a=await artist();
+  await prisma.artistSubmission.create({data:{approvedArtistId:a.artistId,fullName:a.name,email:a.email,biography:'Fixture biography',confirmedRules:true,status:'APPROVED',phone:'+382 (69) 111-222'}});
+  const i=await intent(a),context=await request(a,`/artist-subscriptions/billing/attempts/${i.id}/checkout-context`,null,'GET');
+  assert.equal(context.body.account.phone,'+38269111222');
+  assert.equal((await pay(a,i.id)).status,200);await hook(i.id);assert.equal(calls[0].customer.billingPhone,'+38269111222');
+  assert.equal((await sub(a)).billingCustomer.billingPhone,'+38269111222');
+  await clearDue(a);await prisma.artistSubscription.update({where:{artistAccountId:a.id},data:{billingCustomer:Prisma.DbNull}});
+  calls=[];clockDate='2027-01-01T17:31:00Z';assert.equal((await billing.runDue()).processed,1);assert.equal(calls[0].customer.billingPhone,'+38269111222');
+});
+test('Premium accepts no phone but rejects malformed supplied numbers before submitting a debit',async()=>{
+  const a=await artist(),i=await intent(a);
+  for(const phone of ['abc','+12','+1234567890123456',1234567,{},'+382<script>']){
+    app.get(GuestProcessingGuard).buckets.clear();
+    assert.equal((await pay(a,i.id,{firstName:'Real',lastName:'Buyer',...testBillingAddress,billingPhone:phone})).status,400);
+  }
+  assert.equal(calls.length,0);assert.equal((await prisma.subscriptionPaymentAttempt.findUniqueOrThrow({where:{id:i.id}})).status,'CREATED');
+  assert.equal((await pay(a,i.id,{firstName:'Real',lastName:'Buyer',...testBillingAddress,billingPhone:'   '})).status,200);
+  assert.equal(calls[0].customer.billingPhone,undefined);
 });

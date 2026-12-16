@@ -61,6 +61,11 @@ before(async () => {
     CREATE TABLE IF NOT EXISTS "ArtistAccount" (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), "artistId" uuid NOT NULL REFERENCES "Artist"(id), email text NOT NULL);
     ALTER TABLE "ArtistAccount" ADD COLUMN IF NOT EXISTS name text NOT NULL DEFAULT 'Fixture Artist';
     ALTER TABLE "ArtistAccount" ADD COLUMN IF NOT EXISTS "isActive" boolean NOT NULL DEFAULT true;
+    CREATE TABLE IF NOT EXISTS "ArtistSubmission" (
+      id uuid PRIMARY KEY DEFAULT gen_random_uuid(), "approvedArtistId" uuid UNIQUE REFERENCES "Artist"(id),
+      "fullName" text NOT NULL, email text NOT NULL, biography text NOT NULL, "confirmedRules" boolean NOT NULL,
+      phone text, status text NOT NULL DEFAULT 'PENDING'
+    );
     CREATE TABLE IF NOT EXISTS "PortfolioPurchase" (
       id uuid PRIMARY KEY DEFAULT gen_random_uuid(), "artistAccountId" uuid, "portfolioId" uuid,
       product text NOT NULL, status text NOT NULL DEFAULT 'PENDING', "amountCents" integer NOT NULL,
@@ -908,9 +913,9 @@ test('guest debit rejects missing or forged customer data without reserving the 
 
 test('guest buyer identity is explicit and independent of portfolio author; email stays bound to the order',async()=>{
   const o=await order({buyerEmail:'buyer@example.invalid',snapshot:{artistName:'Different Portfolio Author'}});
-  const customer={firstName:' Ana ',lastName:' Marija Đurić ',billingAddress1:' Ulica 1 ',billingCity:' Podgorica ',billingPostcode:'81000',billingCountry:'me'};
+  const customer={firstName:' Ana ',lastName:' Marija Đurić ',billingAddress1:' Ulica 1 ',billingCity:' Podgorica ',billingPostcode:'81000',billingCountry:'me',billingPhone:'00 382 (67) 123-456'};
   assert.equal((await debit(o,{transactionToken:'synthetic-test-token',customer})).status,200);
-  assert.deepEqual(calls[0].data.customer,{firstName:'Ana',lastName:'Marija Đurić',email:'buyer@example.invalid',billingAddress1:'Ulica 1',billingCity:'Podgorica',billingPostcode:'81000',billingCountry:'ME'});
+  assert.deepEqual(calls[0].data.customer,{firstName:'Ana',lastName:'Marija Đurić',email:'buyer@example.invalid',billingAddress1:'Ulica 1',billingCity:'Podgorica',billingPostcode:'81000',billingCountry:'ME',billingPhone:'+38267123456'});
 });
 
 test('Generator single payment includes the full address, names and immutable purchase email',async()=>{
@@ -929,4 +934,33 @@ test('guest and Generator checkouts reject every missing, null or whitespace add
   assert.equal(await prisma.portfolioPaymentEvent.count({where:{purchaseId:{in:[o.p.id,g.p.id]},provider:'allsecure'}}),0);
   assert.equal((await debit(o)).status,200);reply={...reply,uuid:randomUUID()};
   assert.equal((await generatorDebit(a,g)).status,200);assert.equal(calls.length,2);
+});
+
+async function phoneSubmission(a,phone,status='APPROVED'){
+  const email=a.email??'generator@example.invalid';
+  await prisma.$executeRaw`INSERT INTO "ArtistSubmission" (id,"approvedArtistId","fullName",email,biography,"confirmedRules",phone,status)
+    VALUES (${randomUUID()}::uuid,${a.artistId}::uuid,'Fixture Buyer',${email},'Fixture biography',true,${phone},${status})`;
+}
+test('Generator uses only its account approved phone; guest never borrows the portfolio author phone',async()=>{
+  const a=await generatorAccount();await phoneSubmission(a,'+382 (68) 111-222');const g=await generatorOrder(a);
+  assert.equal((await generatorDebit(a,g)).status,200);assert.equal(calls[0].data.customer.billingPhone,'+38268111222');
+  reply={...reply,uuid:randomUUID()};const guest=await order({buyerEmail:'generator@example.invalid',snapshot:{artistName:'Other Author',phone:'+38269999999'}});
+  assert.equal((await debit(guest)).status,200);assert.equal(calls[1].data.customer.billingPhone,undefined);
+});
+test('supplied phone takes precedence; absent or invalid stored phone stays optional',async()=>{
+  const a=await generatorAccount();await phoneSubmission(a,'not a phone');const g=await generatorOrder(a);
+  assert.equal((await generatorDebit(a,g)).status,200);assert.equal(calls[0].data.customer.billingPhone,undefined);
+  reply={...reply,uuid:randomUUID()};const b=await generatorAccount();await phoneSubmission(b,'+38268111222','PENDING');const second=await generatorOrder(b);
+  assert.equal((await generatorDebit(b,second)).status,200);assert.equal(calls[1].data.customer.billingPhone,undefined);
+  reply={...reply,uuid:randomUUID()};const c=await generatorAccount();await phoneSubmission(c,'+38268111222');const third=await generatorOrder(c);
+  assert.equal((await generatorDebit(c,third,{transactionToken:'synthetic-test-token',customer:{firstName:'Real',lastName:'Buyer',...testBillingAddress,billingPhone:'+44 (20) 1234-5678'}})).status,200);
+  assert.equal(calls[2].data.customer.billingPhone,'+442012345678');
+});
+test('malformed optional phone is rejected before a guest debit is reserved',async()=>{
+  const o=await order();
+  for(const phone of ['abc','+123','+1234567890123456',1234567,{},'+382<script>']){
+    app.get(GuestProcessingGuard).buckets.clear();
+    assert.equal((await debit(o,{transactionToken:'synthetic-test-token',customer:{firstName:'Real',lastName:'Buyer',...testBillingAddress,billingPhone:phone}})).status,400);
+  }
+  assert.equal(calls.length,0);assert.equal(await prisma.portfolioPaymentEvent.count({where:{purchaseId:o.p.id,provider:'allsecure'}}),0);
 });

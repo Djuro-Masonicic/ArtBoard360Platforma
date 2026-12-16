@@ -705,7 +705,7 @@ export function PaymentWorkspace({ context }: { context: PaymentContext }) {
                 <p className={styles.footnote}>Pripremi narudžbinu i provjeri njen broj prije unosa kartice. Ovim korakom se ništa ne naplaćuje.</p>
               </>}
               {sandboxAvailable && sandbox && !paid && !bankStarted && c.purchase?.status === "PENDING" && consent && (!isPremium || cardStorageConsent) && (
-                <AllSecureCardFields onToken={paySandbox} amountLabel={money(amount)} buyerName={c.account?.name}
+                <AllSecureCardFields onToken={paySandbox} amountLabel={money(amount)} buyerName={c.account?.name} buyerPhone={c.account?.phone}
                   onTokenizing={active => setBankPhase(current => active ? "tokenizing" : current === "tokenizing" ? "idle" : current)}
                   disabled={busy || !c.checkoutAvailable || !consent || isPremium && !cardStorageConsent || (!isPremium && !generator && !c.purchase && (!c.portfolio?.id || hasAllowance))} />
               )}

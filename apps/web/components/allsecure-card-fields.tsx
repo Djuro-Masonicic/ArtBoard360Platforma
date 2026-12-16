@@ -20,12 +20,13 @@ type PaymentJsInstance = {
   setCvvPlaceholder?: (text: string) => void;
 };
 
-export function AllSecureCardFields({ onToken, onTokenizing, disabled = false, amountLabel, buyerName = "" }: {
+export function AllSecureCardFields({ onToken, onTokenizing, disabled = false, amountLabel, buyerName = "", buyerPhone }: {
   onToken: (token: string, customer: PaymentCustomer) => Promise<void>;
   onTokenizing?: (active: boolean) => void;
   disabled?: boolean;
   amountLabel: string;
   buyerName?: string;
+  buyerPhone?: string | null;
 }) {
   const id = useId().replace(/[^a-z0-9_-]/gi, "");
   const numberId = `allsecure-number-${id}`, cvvId = `allsecure-cvv-${id}`;
@@ -36,7 +37,7 @@ export function AllSecureCardFields({ onToken, onTokenizing, disabled = false, a
   const [cardHolder, setCardHolder] = useState("");
   const [customer, setCustomer] = useState<PaymentCustomer>(() => {
     const [firstName = "", ...lastName] = buyerName.trim().split(/\s+/);
-    return { firstName, lastName: lastName.join(" "), billingAddress1: "", billingCity: "", billingPostcode: "", billingCountry: "" };
+    return { firstName, lastName: lastName.join(" "), billingAddress1: "", billingCity: "", billingPostcode: "", billingCountry: "", billingPhone: buyerPhone ?? "" };
   });
   const updateCustomer = (key: keyof PaymentCustomer, value: string) => setCustomer(old => ({ ...old, [key]: value }));
   const [month, setMonth] = useState(""), [year, setYear] = useState("");
@@ -92,7 +93,13 @@ export function AllSecureCardFields({ onToken, onTokenizing, disabled = false, a
       setError("Unesi adresu, grad, poštanski broj i državu prije plaćanja.");
       return;
     }
+    const phone = customer.billingPhone?.trim().replace(/[\s().\/-]/g, "").replace(/^00/, "+");
+    if (phone && !/^\+?\d{6,15}$/.test(phone)) {
+      setError("Provjeri broj telefona ili ostavi polje prazno.");
+      return;
+    }
     const buyer = Object.fromEntries(Object.entries(customer).map(([key, value]) => [key, value.trim()]).filter(([, value]) => value)) as PaymentCustomer;
+    if (phone) buyer.billingPhone = phone;
     pendingRef.current = true;
     setPending(true);
     onTokenizing?.(true);
@@ -141,6 +148,8 @@ export function AllSecureCardFields({ onToken, onTokenizing, disabled = false, a
           <label>Prezime kupca<input autoComplete="family-name" required maxLength={50} disabled={disabled || pending}
             value={customer.lastName} onChange={e => updateCustomer("lastName", e.target.value)} /></label>
         </div>
+        <label>Telefon (opciono)<input type="tel" autoComplete="tel" maxLength={32} placeholder="+382 67 123 456" disabled={disabled || pending}
+          value={customer.billingPhone ?? ""} onChange={e => updateCustomer("billingPhone", e.target.value)} /></label>
         <div className={styles.billingDetails}>
           <div className={styles.fields}>
             <label>Adresa<input autoComplete="billing address-line1" required maxLength={50} disabled={disabled || pending}

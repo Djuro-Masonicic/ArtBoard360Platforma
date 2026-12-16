@@ -8,6 +8,7 @@ import { mockPaymentsEnabled } from '../../config/mock-payments';
 import { env } from '../../config/env';
 import { oneTimePaymentsEnabled } from '../../config/payment-availability';
 import { readPaymentReceipt } from '../payments/payment-receipt';
+import { accountBillingPhone } from '../payments/allsecure-customer';
 
 export type CheckoutProduct = "premium" | "portfolio" | "generator";
 @Injectable()
@@ -40,7 +41,7 @@ export class PortfolioPaymentContextService {
     const account = await this.prisma.artistAccount.findUnique({ where: { id: owner }, select: { name: true, email: true, isActive: true } });
     if (!account?.isActive) throw new NotFoundException("Nalog nije pronađen.");
     const quota = await this.commerce.entitlement(owner), context = this.base(product);
-    context.account = { name: account.name, email: account.email }; context.quota = quota;
+    context.account = { name: account.name, email: account.email, phone: await accountBillingPhone(this.prisma, owner) }; context.quota = quota;
     if (product === "premium") {
       const sub = await this.prisma.artistSubscription.findUnique({ where: { artistAccountId: owner } });
       const recovering = sub?.provider === "allsecure" && sub.status === "PAST_DUE";
