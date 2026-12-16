@@ -54,7 +54,7 @@ export function ArtistDashboardPlan({ subscription: s, initialPayments }: { subs
         <p className={styles.eyebrow}>Tvoj plan</p><div className={styles.planTitle}><h2>{premium ? "Premium" : "Free"}</h2><span className={styles.badge}>{failed ? "Provjeri naplatu" : premium ? canceled ? "Obnova isključena" : "Aktivan" : "Besplatno"}</span></div>
         <p className={styles.note}>{premium ? `${canceled ? "Pristup do" : "Sljedeća obnova"} ${subscriptionDate(s.billing.accessUntil || s.billing.periodEnd)}` : "Osnovni alati za predstavljanje tvog rada."}</p>
       </div></div>
-      <div className={styles.billing}><p className={styles.price}>{premium ? `${s.billing.monthlyAmountCents === null ? "od " : ""}${subscriptionMoney(s.billing.monthlyAmountCents ?? s.prices.premiumMinimumCents)}` : "0 €"}<span>{premium ? "/ mjesečno" : "bez pretplate"}</span></p>
+      <div className={styles.billing}><p className={styles.price}>{premium ? `${s.billing.monthlyAmountCents === null ? "od " : ""}${subscriptionMoney(s.billing.monthlyAmountCents ?? s.prices.premiumMinimumCents)}` : subscriptionMoney(0)}<span>{premium ? "/ mjesečno" : "bez pretplate"}</span></p>
         {premium && card ? <p className={styles.method}><CreditCard size={16} aria-hidden="true" />{card.brand?.toUpperCase() ?? "Kartica"} ···· {card.last4 ?? "••••"}</p> : null}
       </div>
     </div><div className={styles.summaryFooter}><p>{premium ? canceled ? "Buduće automatske naplate su isključene. Plaćeni period ostaje dostupan." : "Upravljaj iznosom, karticom i automatskom obnovom na jednom mjestu." : "Aktiviraj Premium za veće mjesečne kvote i neograničeno uređivanje profila."}</p>

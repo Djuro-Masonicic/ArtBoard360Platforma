@@ -30,4 +30,4 @@ export const subscriptionDate = (value: string | null, short = false) => {
   if (!value || !Number.isFinite(Date.parse(value))) return "Nije evidentirano";
   return new Intl.DateTimeFormat("sr-Latn-ME", { day: "numeric", month: "numeric", ...(short ? {} : { year: "numeric" as const }), timeZone: "Europe/Podgorica" }).format(new Date(value));
 };
-export const subscriptionMoney = (cents: number) => new Intl.NumberFormat("sr-Latn-ME", { style: "currency", currency: "EUR", minimumFractionDigits: cents % 100 ? 2 : 0, maximumFractionDigits: 2 }).format(cents / 100);
+export const subscriptionMoney = (cents: number) => new Intl.NumberFormat("sr-Latn-ME", { style: "currency", currency: "EUR", currencyDisplay: "code", minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(cents / 100);

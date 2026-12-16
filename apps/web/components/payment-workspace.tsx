@@ -15,6 +15,7 @@ import {
 import styles from "./payment-workspace.module.css";
 
 import { AllSecureCardFields } from "./allsecure-card-fields";
+import type { PaymentCustomer } from "@/lib/payment-customer";
 import { PaymentDisclosures } from "./payment-disclosures";
 import { PaymentBranding } from "./payment-branding";
 import { PaymentReceiptDetails } from "./payment-receipt-details";
@@ -279,7 +280,7 @@ export function PaymentWorkspace({ context }: { context: PaymentContext }) {
     finally { bankLock.current = false; setBusy(false); setBankPhase("idle"); }
   }
 
-  async function paySandbox(transactionToken: string) {
+  async function paySandbox(transactionToken: string, customer: PaymentCustomer) {
     if (!sandboxAvailable || bankLock.current || bankStarted || busy || paid) return;
     if (!consent) throw Error("Prihvati uslove kupovine prije plaćanja.");
     if (isPremium && !cardStorageConsent) throw Error("Potvrdi čuvanje kartice kod AllSecurea za automatsku obnovu Premium pretplate.");
@@ -297,7 +298,7 @@ export function PaymentWorkspace({ context }: { context: PaymentContext }) {
       const debitPath = isPremium ? `/api/artist/subscription/billing/attempts/${id}/allsecure-payment` : generator ? `/api/artist/promotions/purchases/${id}/allsecure-payment` : `/api/portfolio-commerce/purchases/${id}/allsecure-payment`;
       const response = await fetch(debitPath, {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ transactionToken, consent: true, termsVersion: paymentMerchant.paymentTermsVersion, ...(isPremium ? { cardStorageConsent } : {}) }), cache: "no-store", signal: AbortSignal.timeout(35_000),
+        body: JSON.stringify({ transactionToken, customer, consent: true, termsVersion: paymentMerchant.paymentTermsVersion, ...(isPremium ? { cardStorageConsent } : {}) }), cache: "no-store", signal: AbortSignal.timeout(35_000),
       });
       const result = await response.json();
       if (!response.ok) throw Error(Array.isArray(result.message) ? result.message.join(" ") : result.message || "Odgovor o naplati nije primljen.");
@@ -704,7 +705,7 @@ export function PaymentWorkspace({ context }: { context: PaymentContext }) {
                 <p className={styles.footnote}>Pripremi narudžbinu i provjeri njen broj prije unosa kartice. Ovim korakom se ništa ne naplaćuje.</p>
               </>}
               {sandboxAvailable && sandbox && !paid && !bankStarted && c.purchase?.status === "PENDING" && consent && (!isPremium || cardStorageConsent) && (
-                <AllSecureCardFields onToken={paySandbox} amountLabel={money(amount)}
+                <AllSecureCardFields onToken={paySandbox} amountLabel={money(amount)} buyerName={c.account?.name}
                   onTokenizing={active => setBankPhase(current => active ? "tokenizing" : current === "tokenizing" ? "idle" : current)}
                   disabled={busy || !c.checkoutAvailable || !consent || isPremium && !cardStorageConsent || (!isPremium && !generator && !c.purchase && (!c.portfolio?.id || hasAllowance))} />
               )}

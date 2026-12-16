@@ -1,5 +1,7 @@
 import { Body, Controller, Get, Header, HttpCode, Param, ParseUUIDPipe, Post, Req, UseGuards } from "@nestjs/common";
-import { Equals, IsInt, IsOptional, IsString, IsUUID, Matches, MaxLength } from "class-validator";
+import { Equals, IsDefined, IsInt, IsOptional, IsString, IsUUID, Matches, MaxLength, ValidateNested } from "class-validator";
+import { Type } from "class-transformer";
+import { AllSecureCustomerDto } from "./allsecure-customer";
 import { ArtistAuthGuard, type ArtistRequest } from "../auth/artist-auth.guard";
 import { GuestProcessingGuard } from "../portfolio-projects/portfolio-commerce.controller";
 import { PremiumBillingService } from "./premium-billing.service";
@@ -19,6 +21,7 @@ class SandboxRenewalDto {
   @IsOptional() @IsUUID() afterAttemptId?: string;
 }
 class PayDto {
+  @IsDefined() @ValidateNested() @Type(() => AllSecureCustomerDto) customer!: AllSecureCustomerDto;
   @Equals(true) consent!: boolean;
   @Equals(true) cardStorageConsent!: boolean;
   @Equals(merchant.paymentTermsVersion) termsVersion!: string;
@@ -53,5 +56,5 @@ export class PremiumBillingController {
   @Post("payments/allsecure/premium/attempts/:id/debit")
   @HttpCode(200)
   @UseGuards(GuestProcessingGuard)
-  pay(@Req() r: ArtistRequest, @Param("id", ParseUUIDPipe) id: string, @Body() dto: PayDto) { return this.billing.pay(r.artistUser!.id, id, dto.transactionToken, dto.returnOrigin, dto.cardStorageConsent); }
+  pay(@Req() r: ArtistRequest, @Param("id", ParseUUIDPipe) id: string, @Body() dto: PayDto) { return this.billing.pay(r.artistUser!.id, id, dto.transactionToken, dto.returnOrigin, dto.cardStorageConsent, dto.customer); }
 }

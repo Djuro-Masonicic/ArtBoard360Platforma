@@ -150,7 +150,8 @@ before(async () => {
   global.fetch = async (input, init) => {
     const target = new URL(String(input));
     if (target.origin === 'https://asxgw.paymentsandbox.cloud') {
-      calls.push({ url: target.toString(), ...init, data: JSON.parse(init.body) });
+      const data=JSON.parse(init.body);assert(data.customer?.firstName&&data.customer?.lastName&&data.customer?.email,'Every single debit needs buyer identity');
+      calls.push({ url: target.toString(), ...init, data });
       if (onGateway) await onGateway();
       if (reply instanceof Error) throw reply;
       return Response.json(reply);
@@ -180,9 +181,10 @@ async function order(overrides = {}) {
   const grant = await prisma.portfolioDeliveryGrant.create({ data: { purchaseId: p.id, tokenHash: contentHash(secret), expiresAt: new Date(Date.now() + 3600000) } });
   return { p, secret, grant };
 }
+const testBillingAddress={billingAddress1:'Ulica 1',billingCity:'Podgorica',billingPostcode:'81000',billingCountry:'ME'};
 async function debit(o, body = { transactionToken: 'synthetic-test-token' }, secret = o.secret) {
   const response = await fetch(`${base}/payments/allsecure/purchases/${o.p.id}/debit`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Portfolio-Delivery': secret }, body: JSON.stringify({consent:true,termsVersion:require('../src/config/payment-merchant.json').paymentTermsVersion,...body}),
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Portfolio-Delivery': secret }, body: JSON.stringify({consent:true,termsVersion:require('../src/config/payment-merchant.json').paymentTermsVersion,customer:{firstName:'Test',lastName:'Guest',...testBillingAddress},...body}),
   });
   return { status: response.status, body: await response.json() };
 }
@@ -687,7 +689,7 @@ async function generatorOrder(a,key=randomUUID()) {
   return {p:await prisma.portfolioPurchase.findUniqueOrThrow({where:{id:r.body.id}})};
 }
 async function generatorDebit(a,o,body={transactionToken:'synthetic-test-token'}) {
-  return generatorRequest(a,'POST','/payments/allsecure/generator/purchases/'+o.p.id+'/debit',{consent:true,termsVersion:require('../src/config/payment-merchant.json').paymentTermsVersion,...body});
+  return generatorRequest(a,'POST','/payments/allsecure/generator/purchases/'+o.p.id+'/debit',{consent:true,termsVersion:require('../src/config/payment-merchant.json').paymentTermsVersion,customer:{firstName:'Test',lastName:'Artist',...testBillingAddress},...body});
 }
 async function generatorLedger(o){return prisma.promotionCreditLedger.findMany({where:{purchaseId:o.p.id}});}
 
@@ -892,4 +894,39 @@ test('Generator paid credits are visible to existing Free/Premium quota calculat
   const now=new Date(),subscription={plan:'PLATINUM',status:'ACTIVE',currentPeriodStart:new Date(now.getTime()-60000),currentPeriodEnd:new Date(now.getTime()+86400000)};
   usage=await promotionUsage(prisma,a.id,subscription,now);assert.equal(usage.plan,'PREMIUM');assert.equal(usage.limit,10);assert.equal(usage.purchased,9);assert.equal(usage.remaining,19);
   usage=await promotionUsage(prisma,a.id,{...subscription,currentPeriodEnd:new Date(0)},now);assert.equal(usage.plan,'FREE');assert.equal(usage.purchased,9);assert.equal(usage.remaining,9);
+});
+
+test('guest debit rejects missing or forged customer data without reserving the bank attempt',async()=>{
+  const o=await order();
+  for(const customer of [undefined,null,{},[],{firstName:'',lastName:'Test'},{firstName:'Test',lastName:'Guest',email:'forged@example.invalid'},
+    {firstName:'Test',lastName:'Guest',billingCountry:'ZZ'},{firstName:'Test',lastName:'Guest',billingCity:'x'.repeat(51)}]){
+    assert.equal((await debit(o,{transactionToken:'synthetic-test-token',customer})).status,400);assert.equal(calls.length,0);
+  }
+  assert.equal(await prisma.portfolioPaymentEvent.count({where:{purchaseId:o.p.id,provider:'allsecure'}}),0);
+  assert.equal((await prisma.portfolioPurchase.findUniqueOrThrow({where:{id:o.p.id}})).providerPaymentRef,null);
+});
+
+test('guest buyer identity is explicit and independent of portfolio author; email stays bound to the order',async()=>{
+  const o=await order({buyerEmail:'buyer@example.invalid',snapshot:{artistName:'Different Portfolio Author'}});
+  const customer={firstName:' Ana ',lastName:' Marija Đurić ',billingAddress1:' Ulica 1 ',billingCity:' Podgorica ',billingPostcode:'81000',billingCountry:'me'};
+  assert.equal((await debit(o,{transactionToken:'synthetic-test-token',customer})).status,200);
+  assert.deepEqual(calls[0].data.customer,{firstName:'Ana',lastName:'Marija Đurić',email:'buyer@example.invalid',billingAddress1:'Ulica 1',billingCity:'Podgorica',billingPostcode:'81000',billingCountry:'ME'});
+});
+
+test('Generator single payment includes the full address, names and immutable purchase email',async()=>{
+  const a=await generatorAccount(),o=await generatorOrder(a);
+  assert.equal((await generatorDebit(a,o,{transactionToken:'synthetic-test-token',customer:{firstName:'Real',lastName:'Buyer',...testBillingAddress}})).status,200);
+  assert.deepEqual(calls[0].data.customer,{firstName:'Real',lastName:'Buyer',email:o.p.buyerEmail,...testBillingAddress});
+});
+
+test('guest and Generator checkouts reject every missing, null or whitespace address field before bank submission',async()=>{
+  const o=await order(),a=await generatorAccount(),g=await generatorOrder(a);
+  for(const key of Object.keys(testBillingAddress))for(const value of [undefined,null,'','   ']){
+    app.get(GuestProcessingGuard).buckets.clear();
+    const body={transactionToken:'synthetic-test-token',customer:{firstName:'Real',lastName:'Buyer',...testBillingAddress,[key]:value}};
+    assert.equal((await debit(o,body)).status,400,key);assert.equal((await generatorDebit(a,g,body)).status,400,key);assert.equal(calls.length,0);
+  }
+  assert.equal(await prisma.portfolioPaymentEvent.count({where:{purchaseId:{in:[o.p.id,g.p.id]},provider:'allsecure'}}),0);
+  assert.equal((await debit(o)).status,200);reply={...reply,uuid:randomUUID()};
+  assert.equal((await generatorDebit(a,g)).status,200);assert.equal(calls.length,2);
 });

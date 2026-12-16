@@ -11,7 +11,9 @@ import {
   Req,
   UseGuards,
 } from "@nestjs/common";
-import { Equals, IsOptional, IsString, Matches, MaxLength } from "class-validator";
+import { Equals, IsDefined, IsOptional, IsString, Matches, MaxLength, ValidateNested } from "class-validator";
+import { Type } from "class-transformer";
+import { AllSecureCustomerDto } from "./allsecure-customer";
 import merchant from "../../config/payment-merchant.json";
 
 import { GuestProcessingGuard } from "../portfolio-projects/portfolio-commerce.controller";
@@ -19,6 +21,8 @@ import { AllSecureCheckoutService } from "./allsecure-checkout.service";
 import { ArtistAuthGuard, type ArtistRequest } from "../auth/artist-auth.guard";
 
 class AllSecureCheckoutDto {
+  @IsDefined() @ValidateNested() @Type(() => AllSecureCustomerDto)
+  customer!: AllSecureCustomerDto;
   @Equals(true)
   consent!: boolean;
 
@@ -62,6 +66,7 @@ export class AllSecureCheckoutController {
       typeof deliverySecret === "string" ? deliverySecret : "",
       dto.transactionToken,
       dto.returnOrigin,
+      dto.customer,
     );
   }
 
@@ -74,7 +79,7 @@ export class AllSecureCheckoutController {
     @Req() request: ArtistRequest,
     @Body() dto: AllSecureCheckoutDto,
   ) {
-    return this.checkout.startGenerator(purchaseId, request.artistUser!.id, dto.transactionToken, dto.returnOrigin);
+    return this.checkout.startGenerator(purchaseId, request.artistUser!.id, dto.transactionToken, dto.returnOrigin, dto.customer);
   }
 
   @Post("purchases/:id/retry")

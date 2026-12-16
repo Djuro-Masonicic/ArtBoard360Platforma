@@ -13,6 +13,7 @@ import { PrismaService } from "../../prisma/prisma.service";
 import { PortfolioCommerceService, contentHash } from "../portfolio-projects/portfolio-commerce.service";
 import { AllSecureGatewayService } from "./allsecure-gateway.service";
 import { AllSecureAuditService } from "./allsecure-audit.service";
+import { buildAllSecureCustomer, type AllSecureCustomerDto } from "./allsecure-customer";
 
 type CheckoutAccess = { deliverySecret: string } | { owner: string };
 
@@ -30,16 +31,17 @@ export class AllSecureCheckoutService {
     deliverySecret: string,
     transactionToken: string,
     returnOrigin?: string,
+    customer?: AllSecureCustomerDto,
   ) {
     return this.audit.run(async () => {
-      try { return await this.startAuthorized(purchaseId, { deliverySecret }, transactionToken, returnOrigin); }
+      try { return await this.startAuthorized(purchaseId, { deliverySecret }, transactionToken, returnOrigin, customer); }
       catch (error) { await this.audit.failure("CHECKOUT", error); throw error; }
     });
   }
 
-  async startGenerator(purchaseId: string, owner: string, transactionToken: string, returnOrigin?: string) {
+  async startGenerator(purchaseId: string, owner: string, transactionToken: string, returnOrigin?: string, customer?: AllSecureCustomerDto) {
     return this.audit.run(async () => {
-      try { return await this.startAuthorized(purchaseId, { owner }, transactionToken, returnOrigin); }
+      try { return await this.startAuthorized(purchaseId, { owner }, transactionToken, returnOrigin, customer); }
       catch (error) { await this.audit.failure("CHECKOUT", error); throw error; }
     });
   }
@@ -116,7 +118,7 @@ export class AllSecureCheckoutService {
     return purchase;
   }
 
-  private async startAuthorized(purchaseId: string, access: CheckoutAccess, transactionToken: string, returnOrigin?: string) {
+  private async startAuthorized(purchaseId: string, access: CheckoutAccess, transactionToken: string, returnOrigin?: string, customerInput?: AllSecureCustomerDto) {
     this.gateway.assertConfigured();
 
     const callbackUrl = this.getCallbackUrl();
@@ -138,6 +140,7 @@ export class AllSecureCheckoutService {
       `;
 
       const row = await this.authorize(purchaseId, access, tx);
+      const customer = buildAllSecureCustomer(customerInput, row.buyerEmail, { requireAddress: true });
       const generator = "owner" in access;
 
       // A late success on an earlier order must block starting its successor.
@@ -209,7 +212,7 @@ export class AllSecureCheckoutService {
         },
       });
 
-      return row;
+      return { ...row, customer };
     });
 
     await this.audit.bindPurchase(purchase.id);
@@ -234,9 +237,7 @@ export class AllSecureCheckoutService {
           : purchase.product === "CV"
           ? "ArtBoard CV"
           : "ArtBoard portfolio",
-      ...(purchase.buyerEmail
-        ? { customer: { email: purchase.buyerEmail } }
-        : {}),
+      customer: purchase.customer,
     });
 
     // The webhook can arrive before the synchronous response. Bind the UUID

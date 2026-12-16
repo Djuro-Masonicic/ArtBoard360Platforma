@@ -15,6 +15,7 @@ import { buildPaymentReceipt, readPaymentReceipt, storePaymentReceipt } from "./
 import { canReviewSandboxRenewal, firstSandboxRenewalDelayMs, sandboxFirstRenewalsEnabled } from "./premium-sandbox-review";
 import { PREMIUM_CARD_CONSENT_VERSION } from "./premium-card-consent";
 import { cardRenewalBlocked, pendingCardRemoval } from "./premium-card-registration";
+import { buildAllSecureCustomer, type AllSecureCustomer, type AllSecureCustomerDto } from "./allsecure-customer";
 
 const uncertain = ["SUBMITTED", "PENDING", "UNKNOWN"];
 const active = ["CREATED", ...uncertain];
@@ -111,7 +112,7 @@ export class PremiumBillingService {
     } catch { throw new ServiceUnavailableException("Callback ili povratna adresa plaćanja nije ispravna."); }
   }
 
-  async pay(owner: string, id: string, token: string, returnOrigin?: string, cardStorageConsent = false) {
+  async pay(owner: string, id: string, token: string, returnOrigin?: string, cardStorageConsent = false, customerInput?: AllSecureCustomerDto) {
     if (cardStorageConsent !== true) throw new BadRequestException("Potrebna je posebna saglasnost za čuvanje Premium kartice kod AllSecurea.");
     this.enabled(); this.gateway.assertConfigured(); const urls = this.urls(id, returnOrigin);
     return this.audit.run(async () => {
@@ -123,13 +124,16 @@ export class PremiumBillingService {
         if (hasPremiumAccess(a.invoice.subscription, this.clock.now()) && a.invoice.subscription.status !== "PAST_DUE") throw new ConflictException("Premium je vec aktivan. Nova naplata nije poslata.");
         if (a.kind !== "INITIAL" || a.status !== "CREATED" || a.invoice.status === "PAID") throw new ConflictException("Naplata je već poslata. Provjeri status.");
         if (a.invoice.subscription.recurringConsentVersion !== RECURRING_CONSENT_VERSION) throw new BadRequestException("Nedostaje saglasnost.");
+        const customer = buildAllSecureCustomer(customerInput, a.invoice.subscription.artistAccount.email, { requireAddress: true });
+        const { email: _email, ...billingCustomer } = customer;
+        await tx.artistSubscription.update({ where: { id: a.invoice.subscriptionId }, data: { billingCustomer } });
         await tx.subscriptionPaymentAttempt.update({ where: { id }, data: { status: "SUBMITTED", submittedAt: this.clock.now(),
-          cardStorageConsentAt: this.clock.now(), cardStorageConsentVersion: PREMIUM_CARD_CONSENT_VERSION } }); return a;
+          cardStorageConsentAt: this.clock.now(), cardStorageConsentVersion: PREMIUM_CARD_CONSENT_VERSION } }); return { ...a, customer };
       });
       await this.audit.bindSubscriptionAttempt(id);
       try {
         const result = await this.gateway.debit({ merchantTransactionId: id, transactionToken: token, amount: (a.invoice.amountCents / 100).toFixed(2), currency: "EUR",
-          transactionIndicator: "INITIAL", withRegister: true, description: "ArtBoard Premium - mjesečno članstvo", customer: { email: a.invoice.subscription.artistAccount.email }, ...urls });
+          transactionIndicator: "INITIAL", withRegister: true, description: "ArtBoard Premium - mjesečno članstvo", customer: a.customer, ...urls });
         await this.bindResponse(id, result.uuid);
         let redirectUrl: string | undefined;
         if (result.success && result.returnType === "REDIRECT") {
@@ -349,6 +353,7 @@ export class PremiumBillingService {
       // removal. Any prior RECURRING outcome consumes this one accelerated test.
       if (state.initial?.id !== initialId || !this.firstSandboxRenewalReady(state, now)) return null;
       const s = state.s!, today = localDate(now), amount = state.amountCents!;
+      const customer = buildAllSecureCustomer(s.billingCustomer, state.account.email, { legacyName: state.account.name });
       this.amount(amount);
       const invoice = await tx.subscriptionInvoice.create({ data: { subscriptionId: s.id, periodStart: now,
         periodEnd: atBillingTime(nextMonth(today, s.renewalAnchorDay!)), dueDate: dateLabel(today), amountCents: amount, automaticAttempts: 1 } });
@@ -358,17 +363,17 @@ export class PremiumBillingService {
         direction: "INTERNAL", operation: "PREMIUM_SANDBOX_FIRST_RENEWAL", stage: "RESERVED", artistAccountId: owner,
         product: "PREMIUM", amountCents: amount, currency: "EUR", metadata: { initialAttemptId: initialId, attemptId: attempt.id,
           delayMinutes: firstSandboxRenewalDelayMs() / 60000 } } });
-      return { id: attempt.id, amount, reference: s.registeredTransactionId! };
+      return { id: attempt.id, amount, reference: s.registeredTransactionId!, customer };
     });
   }
 
-  private async submitRenewal(attempt: { id: string; amount: number; reference: string }, sandboxReview = false) {
+  private async submitRenewal(attempt: { id: string; amount: number; reference: string; customer: AllSecureCustomer }, sandboxReview = false) {
     await this.audit.run(async () => {
       await this.audit.bindSubscriptionAttempt(attempt.id);
       if (sandboxReview) await this.audit.record({ direction: "INTERNAL", operation: "PREMIUM_SANDBOX_RENEWAL", stage: "CONFIRMED" });
       try {
         const r = await this.gateway.debit({ merchantTransactionId: attempt.id, referenceUuid: attempt.reference, amount: (attempt.amount / 100).toFixed(2), currency: "EUR",
-          transactionIndicator: "RECURRING", withRegister: false, description: "ArtBoard Premium - obnova", ...this.urls(attempt.id) });
+          transactionIndicator: "RECURRING", withRegister: false, description: "ArtBoard Premium - obnova", customer: attempt.customer, ...this.urls(attempt.id) });
         await this.bindResponse(attempt.id, r.uuid);
         await this.reconcile(attempt.id);
       } catch { await this.markUnknown(attempt.id); }
@@ -385,7 +390,7 @@ export class PremiumBillingService {
     const amountCents = s?.pendingAmountCents ?? s?.monthlyAmountCents ?? null;
     const cardBlocked = s ? await cardRenewalBlocked(tx, s) : true;
     const canRun = Boolean(!cardBlocked && initial && (!previous || previous.status === "SUCCEEDED") && !outstanding && s && isManagedRecurring(s) && hasPremiumAccess(s, this.clock.now()) && s.status === "ACTIVE" && !s.cancelAtPeriodEnd && amountCents && s.renewalAnchorDay);
-    return { s, initial, previous, amountCents, canRun };
+    return { s, initial, previous, amountCents, canRun, account: a };
   }
 
   async sandboxRenewalInfo(owner: string) {
@@ -419,12 +424,13 @@ export class PremiumBillingService {
       if (amountCents !== review.amountCents) throw new ConflictException("Iznos je promijenjen. Osvježi stranicu i ponovo potvrdi iznos.");
       this.amount(amountCents); this.gateway.assertConfigured(); this.urls(randomUUID());
       const now = this.clock.now(), today = localDate(now), s = review.s;
+      const customer = buildAllSecureCustomer(s.billingCustomer, review.account.email, { legacyName: review.account.name });
       if (now <= s.currentPeriodStart) throw new ConflictException("Početna uplata je upravo potvrđena. Pokušaj za nekoliko trenutaka.");
       // A new sandbox period starts now; historical invoices and original payment
       // timestamps stay intact. Only verified settlement updates the subscription.
       const invoice = await tx.subscriptionInvoice.create({ data: { subscriptionId: s.id, periodStart: now, periodEnd: atBillingTime(nextMonth(today, s.renewalAnchorDay!)), dueDate: dateLabel(today), amountCents, automaticAttempts: 1 } });
       const attempt = await tx.subscriptionPaymentAttempt.create({ data: { invoiceId: invoice.id, operationKey, kind: "RECURRING", status: "SUBMITTED", attemptDate: dateLabel(today), submittedAt: now } });
-      return { attempt: { id: attempt.id, amount: amountCents, reference: s.registeredTransactionId! } };
+      return { attempt: { id: attempt.id, amount: amountCents, reference: s.registeredTransactionId!, customer } };
     });
     if (state.attempt) await this.submitRenewal(state.attempt, true);
     return this.getAttempt(owner, state.attempt?.id ?? state.existing!, false);
@@ -438,6 +444,7 @@ export class PremiumBillingService {
       await this.lock(tx, owner); const a = await this.account(tx, owner), s = a.subscription;
       if (!s || !isManagedRecurring(s) || s.cancelAtPeriodEnd || s.suspendedAt || !s.nextBillingDate || s.nextBillingDate > dateLabel(today) || !s.currentPeriodEnd || !s.registeredTransactionId || !s.monthlyAmountCents || s.recurringConsentVersion !== RECURRING_CONSENT_VERSION) return null;
       if (await cardRenewalBlocked(tx, s)) return null;
+      const customer = buildAllSecureCustomer(s.billingCustomer, a.email, { legacyName: a.name });
       const sqlReset = await tx.allSecureLog.findFirst({ where: { artistAccountId: owner, sandbox: true,
         operation: "PREMIUM_SANDBOX_TEST", stage: "DUE_RESET",
         metadata: { path: ["preparedPeriodEnd"], equals: s.currentPeriodEnd.toISOString() } }, select: { id: true } });
@@ -457,7 +464,7 @@ export class PremiumBillingService {
       if (await tx.subscriptionPaymentAttempt.count({ where: { invoiceId: invoice.id, kind: "RECURRING", attemptDate: dateLabel(today) } })) return null;
       const attempt = await tx.subscriptionPaymentAttempt.create({ data: { invoiceId: invoice.id, operationKey: randomUUID(), kind: "RECURRING", status: "SUBMITTED", attemptDate: dateLabel(today), submittedAt: now } });
       await tx.subscriptionInvoice.update({ where: { id: invoice.id }, data: { automaticAttempts: { increment: 1 }, nextAttemptDate: null } });
-      return { id: attempt.id, amount: invoice.amountCents, reference: s.registeredTransactionId };
+      return { id: attempt.id, amount: invoice.amountCents, reference: s.registeredTransactionId, customer };
     });
   }
 

@@ -43,7 +43,12 @@ const write=(file,value)=>{const p=path.join(dir,file);fs.mkdirSync(path.dirname
  for(let i=0;i<120;i++){try{if((await fetch(base)).ok)break;}catch{}if(i===119)throw Error('Harness did not start');await new Promise(r=>setTimeout(r,500));}
  browser=await chromium.launch({channel:'chrome',headless:true});const context=await browser.newContext({viewport:{width:1440,height:1000}});await context.addCookies([{name:'artboard_artist_session',value:'synthetic-artist-session',url:base,httpOnly:true,sameSite:'Lax'}]);page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));await page.goto(base);
  await expect(page.getByRole('heading',{name:'Istorija Premium naplate'})).toBeVisible();checks.push('Owned billing history and real monthly amount render');
- await page.getByRole('button',{name:'Promijeni iznos',exact:true}).click();await page.getByRole('combobox').selectOption('1600');await page.getByRole('button',{name:/Sa.uvaj iznos/}).click();await expect.poll(()=>amountChanges).toBe(1);await expect(page.getByRole('status')).toContainText(/Novi mjese.ni iznos/);assert.equal(current.billing.monthlyAmountCents,890);checks.push('Amount change uses session BFF, next-period price only');
+ await page.getByRole('button',{name:'Promijeni iznos',exact:true}).click();
+ await expect(page.getByRole('combobox').getByRole('option',{name:'25,00 EUR'})).toHaveCount(1);
+ for(const label of await page.getByRole('combobox').getByRole('option').allTextContents())assert.match(label,/\d+,\d{2}\s+EUR$/);
+ await expect(page.getByText(/Iznos članstva biraš od/)).toContainText(/30,00\s+EUR/);
+ await page.getByRole('combobox').selectOption('1600');await page.getByRole('button',{name:/Sa.uvaj iznos/}).click();await expect.poll(()=>amountChanges).toBe(1);await expect(page.getByRole('status')).toContainText(/Novi mjese.ni iznos/);assert.equal(current.billing.monthlyAmountCents,890);
+ await expect(page.getByText(/Od .*16,00\s+EUR mjesečno/)).toBeVisible();checks.push('All amount choices and next-period summary use two decimal places and EUR');
  current.billing.paymentMethod={brand:'visa',first6:'411111',last4:'1111'};await page.reload();
  await page.getByRole('button',{name:/Otka.i .lanstvo/}).click();
  await expect(page.getByText(/Sačuvanu platnu karticu automatski ćemo ukloniti nakon isteka/)).toBeVisible();

@@ -4,6 +4,8 @@ import { UiLoader } from "./ui-loader";
 import Script from "next/script";
 import { useEffect, useId, useRef, useState } from "react";
 import styles from "./payment-workspace.module.css";
+import type { PaymentCustomer } from "@/lib/payment-customer";
+import { OPPORTUNITY_COUNTRIES } from "@/lib/opportunity-countries";
 
 type PaymentJsInstance = {
   init: (key: string, numberId: string, cvvId: string, ready: () => void) => void;
@@ -18,11 +20,12 @@ type PaymentJsInstance = {
   setCvvPlaceholder?: (text: string) => void;
 };
 
-export function AllSecureCardFields({ onToken, onTokenizing, disabled = false, amountLabel }: {
-  onToken: (token: string) => Promise<void>;
+export function AllSecureCardFields({ onToken, onTokenizing, disabled = false, amountLabel, buyerName = "" }: {
+  onToken: (token: string, customer: PaymentCustomer) => Promise<void>;
   onTokenizing?: (active: boolean) => void;
   disabled?: boolean;
   amountLabel: string;
+  buyerName?: string;
 }) {
   const id = useId().replace(/[^a-z0-9_-]/gi, "");
   const numberId = `allsecure-number-${id}`, cvvId = `allsecure-cvv-${id}`;
@@ -31,6 +34,11 @@ export function AllSecureCardFields({ onToken, onTokenizing, disabled = false, a
   const [ready, setReady] = useState(false), [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [cardHolder, setCardHolder] = useState("");
+  const [customer, setCustomer] = useState<PaymentCustomer>(() => {
+    const [firstName = "", ...lastName] = buyerName.trim().split(/\s+/);
+    return { firstName, lastName: lastName.join(" "), billingAddress1: "", billingCity: "", billingPostcode: "", billingCountry: "" };
+  });
+  const updateCustomer = (key: keyof PaymentCustomer, value: string) => setCustomer(old => ({ ...old, [key]: value }));
   const [month, setMonth] = useState(""), [year, setYear] = useState("");
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
 
@@ -76,6 +84,15 @@ export function AllSecureCardFields({ onToken, onTokenizing, disabled = false, a
       setError("Unesi ime na kartici i ispravan mjesec i godinu isteka.");
       return;
     }
+    if (!customer.firstName.trim() || !customer.lastName.trim() || customer.firstName.trim().length > 50 || customer.lastName.trim().length > 50) {
+      setError("Unesi ime i prezime kupca prije plaćanja.");
+      return;
+    }
+    if (!customer.billingAddress1?.trim() || !customer.billingCity?.trim() || !customer.billingPostcode?.trim() || !customer.billingCountry) {
+      setError("Unesi adresu, grad, poštanski broj i državu prije plaćanja.");
+      return;
+    }
+    const buyer = Object.fromEntries(Object.entries(customer).map(([key, value]) => [key, value.trim()]).filter(([, value]) => value)) as PaymentCustomer;
     pendingRef.current = true;
     setPending(true);
     onTokenizing?.(true);
@@ -97,7 +114,7 @@ export function AllSecureCardFields({ onToken, onTokenizing, disabled = false, a
             () => complete(Error("Provjeri kartične podatke u AllSecure poljima.")));
         } catch { complete(Error("Dobijanje tokena nije uspjelo.")); }
       });
-      if (mounted.current) await onToken(token);
+      if (mounted.current) await onToken(token, buyer);
     } catch (e) {
       if (mounted.current) setError(e instanceof Error ? e.message : "Plaćanje nije pokrenuto.");
     } finally {
@@ -110,13 +127,39 @@ export function AllSecureCardFields({ onToken, onTokenizing, disabled = false, a
   return (
     <section className={styles.cardFields} aria-label="AllSecure sandbox plaćanje"
       onKeyDown={event => {
-        if (event.key === "Enter") { event.preventDefault(); event.stopPropagation(); void submit(); }
+        if (event.key === "Enter" && event.target instanceof HTMLInputElement) { event.preventDefault(); event.stopPropagation(); void submit(); }
       }}>
       <Script id="allsecure-payment-js"
         src="https://asxgw.paymentsandbox.cloud/js/integrated/payment.1.3.min.js"
         data-main="payment-js" strategy="afterInteractive" onReady={initialize}
         onError={() => setError("AllSecure biblioteka nije mogla da se učita.")} />
-      <h3 data-ab-type="eyebrow">Testna kartica · AllSecure sandbox</h3>
+      <h3 data-ab-type="eyebrow">Podaci kupca</h3>
+      <div className={styles.fields}>
+        <div className={styles.fieldPair}>
+          <label>Ime kupca<input autoComplete="given-name" required maxLength={50} disabled={disabled || pending}
+            value={customer.firstName} onChange={e => updateCustomer("firstName", e.target.value)} /></label>
+          <label>Prezime kupca<input autoComplete="family-name" required maxLength={50} disabled={disabled || pending}
+            value={customer.lastName} onChange={e => updateCustomer("lastName", e.target.value)} /></label>
+        </div>
+        <div className={styles.billingDetails}>
+          <div className={styles.fields}>
+            <label>Adresa<input autoComplete="billing address-line1" required maxLength={50} disabled={disabled || pending}
+              value={customer.billingAddress1 ?? ""} onChange={e => updateCustomer("billingAddress1", e.target.value)} /></label>
+            <div className={styles.fieldPair}>
+              <label>Grad<input autoComplete="billing address-level2" required maxLength={50} disabled={disabled || pending}
+                value={customer.billingCity ?? ""} onChange={e => updateCustomer("billingCity", e.target.value)} /></label>
+              <label>Poštanski broj<input autoComplete="billing postal-code" required maxLength={16} disabled={disabled || pending}
+                value={customer.billingPostcode ?? ""} onChange={e => updateCustomer("billingPostcode", e.target.value)} /></label>
+            </div>
+            <label>Država<select aria-label="Država" autoComplete="billing country" required disabled={disabled || pending}
+              value={customer.billingCountry ?? ""} onChange={e => updateCustomer("billingCountry", e.target.value)}>
+              <option value="">Odaberi državu</option>
+              {OPPORTUNITY_COUNTRIES.filter(c => /^[A-Z]{2}$/.test(c.code) && c.code !== "XK").map(c => <option key={c.code} value={c.code}>{c.name}</option>)}
+            </select></label>
+          </div>
+        </div>
+      </div>
+      <h3 className={styles.cardFieldsHeading} data-ab-type="eyebrow">Testna kartica · AllSecure sandbox</h3>
       <div className={styles.fields}>
         <label>Ime i prezime na kartici
           <input autoComplete="cc-name" placeholder="Ime i prezime" maxLength={100}

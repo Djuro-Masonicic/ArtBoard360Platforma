@@ -372,6 +372,7 @@ model ArtistSubscription {
   renewalAnchorDay Int?
   nextBillingDate DateTime? @db.Date
   registeredTransactionId String?
+  billingCustomer Json?
   recurringConsentAt DateTime? @db.Timestamptz(3)
   recurringConsentVersion String?
   graceUntil DateTime? @db.Timestamptz(3)

@@ -12,7 +12,7 @@ export type PaymentContext = {
   paymentMethod: { brand: string; last4: string } | null;
   buyerEmail?: string; amountLocked?: boolean; billingRecovery?: boolean;
 };
-export const formatPaymentAmount = (cents: number) => new Intl.NumberFormat("sr-Latn-ME", { minimumFractionDigits: cents % 100 ? 2 : 0, maximumFractionDigits: 2 }).format(cents / 100) + " €";
+export const formatPaymentAmount = (cents: number) => new Intl.NumberFormat("sr-Latn-ME", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(cents / 100) + " EUR";
 export function amountToPercent(amount: number) { return amount === 8.9 ? 0 : 20 + (amount - 10) * 4; }
 export function percentToAmount(percent: number) {
   const p = Math.max(0, Math.min(100, percent));

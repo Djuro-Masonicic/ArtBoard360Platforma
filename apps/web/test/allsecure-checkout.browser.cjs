@@ -24,6 +24,10 @@ let generatorState = { status: 'PENDING', allsecureStarted: false }, generatorCa
 let browser, next, api, page, state, calls = 0, tokenizations = 0, statusReads = 0, statusFailure = false, redirectDebit = false, pdfDownloads = 0;
 const write = (file, value) => { const p = path.join(dir, file); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, value); };
 const check = name => checks.push(name);
+async function fillBillingAddress(){
+  await page.getByLabel('Adresa',{exact:true}).fill('Ulica 1');await page.getByLabel('Grad',{exact:true}).fill('Podgorica');
+  await page.getByLabel('Poštanski broj',{exact:true}).fill('81000');await page.getByLabel('Država',{exact:true}).selectOption('ME');
+}
 const declineReceipt = (orderId, product, responseCode, responseDescription = null) => ({
   orderId, product, status:'FAILED', amountCents:product==='PREMIUM'?890:490, currency:'EUR',
   receivedAt:'2026-12-15T09:00:00.000Z', sandbox:true, cardBrand:'visa', first6:'411111', last4:'1111',
@@ -140,6 +144,8 @@ const context = {
       let body = ''; for await (const chunk of req) body += chunk;
       const data = JSON.parse(body);
       assert.equal(data.transactionToken, 'synthetic-payment-js-token');
+      assert.equal(data.customer.firstName,'Test');assert.equal(data.customer.lastName,'Guest');assert.equal(data.customer.email,undefined);
+      if(data.customer.billingCity)assert.deepEqual(data.customer,{firstName:'Test',lastName:'Guest',billingAddress1:'Ulica 1',billingCity:'Podgorica',billingPostcode:'81000',billingCountry:'ME'});
       assert.equal(data.returnOrigin, base);
       calls++; state.allsecureStarted = true;
       await new Promise(resolve => setTimeout(resolve, 600));
@@ -211,7 +217,7 @@ const context = {
   check('Card entry displays only Visa, Maestro and Mastercard');
   await expect(page.getByRole('button', { name: /Simuliraj|Mock/ })).toHaveCount(0);
   await expect(page.getByRole('button', { name: /Simuliraj uspješnu/ })).toHaveCount(0);
-  const pay = page.getByRole('button', { name: 'Plati testnom karticom · 4,90 €' });
+  const pay = page.getByRole('button', { name: 'Plati testnom karticom · 4,90 EUR' });
   await expect(pay).toHaveCount(0);
   check('Legacy mock flag cannot show simulation controls; direct AllSecure checkout requires consent');
   for (const operation of ['mock/premium', 'mock/generator', `purchases/${id}/mock-payment`]) {
@@ -229,6 +235,17 @@ const context = {
   await page.getByPlaceholder('Ime i prezime', { exact: true }).fill('Test Guest');
   await page.getByPlaceholder('MM', { exact: true }).fill('12');
   await page.getByPlaceholder('GGGG', { exact: true }).fill(String(new Date().getFullYear() + 2));
+  await pay.click();await expect(page.locator('section[aria-label="AllSecure sandbox plaćanje"] [role="alert"]')).toContainText('ime i prezime kupca');
+  assert.equal(tokenizations,0);assert.equal(calls,0);
+  await page.getByLabel('Ime kupca',{exact:true}).fill('Test');await page.getByLabel('Prezime kupca',{exact:true}).fill('Guest');
+  await expect(page.getByLabel('Adresa',{exact:true})).toBeVisible();await expect(page.getByText(/opciono/)).toHaveCount(0);
+  for(const label of ['Adresa','Grad','Poštanski broj','Država'])assert.equal(await page.getByLabel(label,{exact:true}).getAttribute('required'),'');
+  await pay.click();await expect(page.locator('section[aria-label="AllSecure sandbox plaćanje"] [role="alert"]')).toContainText('Unesi adresu');
+  assert.equal(tokenizations,0);assert.equal(calls,0);
+  await fillBillingAddress();
+  await page.getByLabel('Država',{exact:true}).selectOption('');await pay.click();
+  await expect(page.locator('section[aria-label="AllSecure sandbox plaćanje"] [role="alert"]')).toContainText('Unesi adresu');assert.equal(tokenizations,0);
+  await page.getByLabel('Država',{exact:true}).selectOption('ME');check('Address fields stay visible and every new checkout requires a complete address before tokenization');
   await page.setViewportSize({ width: 390, height: 844 });
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
   await page.screenshot({ path: path.join(out, 'sandbox-mobile.png'), fullPage: true });
@@ -249,7 +266,7 @@ const context = {
   await page.reload();
   // A return/refresh loads this flag from the server context in the real application.
   await page.goto(base + '/?started=1');
-  await expect(page.getByRole('button', { name: 'Plati testnom karticom · 4,90 €' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Plati testnom karticom · 4,90 EUR' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: /Simuliraj uspješnu/ })).toHaveCount(0);
   assert.equal(calls, 1);
   check('An already submitted order cannot be resubmitted or switched to mock after reload');
@@ -306,7 +323,7 @@ const context = {
   await page.clock.resume();
   await browserContext.addCookies([{name:'artboard_artist_session',value:'synthetic-artist-session',domain:'localhost',path:'/',httpOnly:true,sameSite:'Lax'}]);
   await page.goto(base+'/?product=generator');
-  const generatorPay=page.getByRole('button',{name:'Plati testnom karticom '+String.fromCharCode(183)+' 4,90 '+String.fromCharCode(8364)});
+  const generatorPay=page.getByRole('button',{name:'Plati testnom karticom '+String.fromCharCode(183)+' 4,90 EUR'});
   await expect(generatorPay).toHaveCount(0);
   const prepareGenerator = page.getByRole('button', { name: 'Nastavi na unos kartice', exact: true });
   await expect(prepareGenerator).toBeDisabled();
@@ -330,6 +347,8 @@ const context = {
   await page.getByRole('checkbox').check();
   check('Refreshing a prepared order preserves its reference, requests fresh consent and creates no additional order');
   await page.getByPlaceholder('Ime i prezime',{exact:true}).fill('Test Artist');
+  await page.getByLabel('Ime kupca',{exact:true}).fill('Test');await page.getByLabel('Prezime kupca',{exact:true}).fill('Artist');
+  await fillBillingAddress();
   await page.getByPlaceholder('MM',{exact:true}).fill('12');
   await page.getByPlaceholder('GGGG',{exact:true}).fill(String(new Date().getFullYear()+2));
   await expect(generatorPay).toBeEnabled();
@@ -396,7 +415,8 @@ const context = {
   await expect(page.getByRole('slider')).toHaveAttribute('aria-valuenow', frozenAmount);
   assert.equal(premiumIntents, 1); assert.equal(premiumCalls, 0);
   check('Premium order reference and frozen amount are visible before any card input or debit');
-  await page.getByPlaceholder('Ime i prezime',{exact:true}).fill('Test Subscriber');await page.getByPlaceholder('MM',{exact:true}).fill('12');await page.getByPlaceholder('GGGG',{exact:true}).fill(String(new Date().getFullYear()+2));
+  await page.getByPlaceholder('Ime i prezime',{exact:true}).fill('Test Subscriber');await page.getByLabel('Ime kupca',{exact:true}).fill('Test');await page.getByLabel('Prezime kupca',{exact:true}).fill('Subscriber');await page.getByPlaceholder('MM',{exact:true}).fill('12');await page.getByPlaceholder('GGGG',{exact:true}).fill(String(new Date().getFullYear()+2));
+  await fillBillingAddress();
   await expect(premiumPay).toBeEnabled();await premiumPay.dblclick();
   await expect.poll(()=>premiumCalls).toBe(1);assert.equal(premiumIntents,1);
   await expect(page.getByRole('button',{name:'Provjeri status',exact:true})).toBeVisible();
@@ -433,7 +453,8 @@ const context = {
   state={status:'PENDING',allsecureStarted:false};redirectDebit=true;
   await page.route('https://bank-confirmation.example.invalid/**',route=>route.fulfill({contentType:'text/html',body:'<h1>Test bank confirmation</h1>'}));
   await page.goto(base);await page.getByRole('checkbox').check();
-  await page.getByPlaceholder('Ime i prezime',{exact:true}).fill('Test Guest');await page.getByPlaceholder('MM',{exact:true}).fill('12');await page.getByPlaceholder('GGGG',{exact:true}).fill(String(new Date().getFullYear()+2));
+  await page.getByPlaceholder('Ime i prezime',{exact:true}).fill('Test Guest');await page.getByLabel('Ime kupca',{exact:true}).fill('Test');await page.getByLabel('Prezime kupca',{exact:true}).fill('Guest');await page.getByPlaceholder('MM',{exact:true}).fill('12');await page.getByPlaceholder('GGGG',{exact:true}).fill(String(new Date().getFullYear()+2));
+  await fillBillingAddress();
   const beforeRedirect=calls;
   await page.getByRole('button',{name:/Plati testnom karticom/}).click();
   await expect(page).toHaveURL('https://bank-confirmation.example.invalid/3ds');
@@ -509,7 +530,8 @@ const context = {
   assert.equal((await browserContext.request.post(retryPath,{headers:{Origin:base},data:{amountCents:1}})).status(),400);
   check('Portfolio failure offers retry; real proxy installs a private successor cookie without exposing its secret or submitting a debit');
   await page.getByRole('checkbox').check();
-  await page.getByPlaceholder('Ime i prezime',{exact:true}).fill('Retry Guest');await page.getByPlaceholder('MM',{exact:true}).fill('12');await page.getByPlaceholder('GGGG',{exact:true}).fill(String(new Date().getFullYear()+2));
+  await page.getByPlaceholder('Ime i prezime',{exact:true}).fill('Retry Guest');await page.getByLabel('Ime kupca',{exact:true}).fill('Retry');await page.getByLabel('Prezime kupca',{exact:true}).fill('Guest');await page.getByPlaceholder('MM',{exact:true}).fill('12');await page.getByPlaceholder('GGGG',{exact:true}).fill(String(new Date().getFullYear()+2));
+  await fillBillingAddress();
   await page.getByRole('button',{name:/Plati testnom karticom/}).click();
   await expect.poll(()=>calls).toBe(beforeRetry+1);
   await expect(page.getByRole('button',{name:'Provjeri status',exact:true})).toBeVisible();

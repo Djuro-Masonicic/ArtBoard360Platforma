@@ -97,7 +97,7 @@ export function ArtistSubscriptionPanel({ initialOverview }: { initialOverview: 
           <div className={styles.planIdentity}><span className={styles.eyebrow}>Trenutni plan</span><div className={styles.planName}>
             <h2>{premium ? "Premium" : "Free"}</h2><span className={styles.badge + (premium && !failed ? " " + styles.gradientFrame : "")}><span className={failed ? styles.dangerBadge : ""}>{premium && !failed ? <Check /> : null}{status}</span></span>
           </div></div>
-          <div className={styles.price}><strong className={premium && b.monthlyAmountCents === null ? styles.unknownPrice : ""}>{premium ? amount : "0 €"}</strong><span>{premium ? "mjesečno" : "bez pretplate"}</span></div>
+          <div className={styles.price}><strong className={premium && b.monthlyAmountCents === null ? styles.unknownPrice : ""}>{premium ? amount : money(0)}</strong><span>{premium ? "mjesečno" : "bez pretplate"}</span></div>
         </div>
         <dl className={styles.details}>{details.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
         <div className={styles.usage}>
@@ -116,7 +116,7 @@ export function ArtistSubscriptionPanel({ initialOverview }: { initialOverview: 
         <h2>{failed ? "Naplata nije uspjela." : canceled ? "Premium je aktivan do " + date(b.accessUntil) : premium ? (caps.providerConnected ? "Sljedeće obnavljanje: " + date(b.periodEnd) : "Tekući Premium period: do " + date(b.accessUntil)) : expired ? "Premium je istekao " + date(b.lastPremiumEnd) : "Koristiš Free plan."}</h2>
         <p>{failed ? (b.failedAmountCents !== null ? "Nismo uspjeli naplatiti " + money(b.failedAmountCents) + " za sljedeći period. " : "Naplata za sljedeći period nije potvrđena. ") + (b.nextRetryAt ? "Sljedeći pokušaj je " + date(b.nextRetryAt) + ". " : "Novi pokušaj naplate nije najavljen. ") + (b.accessUntil ? "Premium pristup važi do " + date(b.accessUntil) + "." : "Za nastavak Premium pristupa potrebna je potvrđena uplata.")
           : canceled ? "Nakon toga nalog prelazi na Free. Preuzete objave, PDF-ovi i QR vizit karte ostaju dostupni. " + (b.cardRemoval && b.cardRemoval.status !== "FAILED" ? "Automatske obnove sa ove kartice su isključene." : caps.providerConnected && b.paymentMethod ? "Sačuvanu platnu karticu uklanjamo nakon isteka plaćenog perioda, osim ako prije toga nastaviš pretplatu." : "Ako se predomisliš, članstvo nastavljaš bez nove prijave.")
-          : premium ? "Iznos članstva biraš od 8,90 do 30 € mjesečno, a Premium pristup je isti za svaki iznos. Novi iznos važi od sljedećeg obračunskog perioda."
+          : premium ? `Iznos članstva biraš od ${money(890)} do ${money(3000)} mjesečno, a Premium pristup je isti za svaki iznos. Novi iznos važi od sljedećeg obračunskog perioda.`
           : expired ? "Nalog sada koristi Free plan, a preuzete verzije ostaju dostupne. Premium od " + money(prices.premiumMinimumCents) + " mjesečno uključuje 10 Instagram objava, 5 Portfolio Builder exporta i QR vizit kartu."
           : "Premium od " + money(prices.premiumMinimumCents) + " mjesečno uključuje 10 Instagram objava i 5 Portfolio Builder exporta mjesečno, QR vizit kartu i neograničeno uređivanje profila."}</p>
         <div className={styles.actionStack}>
@@ -145,7 +145,7 @@ export function ArtistSubscriptionPanel({ initialOverview }: { initialOverview: 
     {b.invoices?.length ? <section className={styles.card + " " + styles.history} aria-label="Istorija Premium naplate"><h2>Istorija Premium naplate</h2><div className={styles.historyList}>{b.invoices.map(i => <div className={styles.historyRow} key={i.id}><span>{date(i.periodStart)} - {date(i.periodEnd)}</span><strong>{money(i.amountCents)}</strong><span>{({ PAID: "Plaćeno", OPEN: "Čeka naplatu", ACTION_REQUIRED: "Potrebna nova uplata", EXHAUSTED: "Tri neuspjela pokušaja", CANCELED: "Otkazano" } as Record<string,string>)[i.status] ?? i.status}</span></div>)}</div></section> : null}
     <section className={styles.plans} aria-label="Planovi"><span className={styles.eyebrow}>Planovi</span><div className={styles.planGrid}>
       {[false, true].map(isPremium => <div key={String(isPremium)} className={isPremium ? styles.premiumFrame : styles.freeFrame}>
-        <article className={styles.comparison}><div className={styles.comparisonHeading}><h2>{isPremium ? "Premium" : "Free"}</h2><strong>{isPremium ? "od " + money(prices.premiumMinimumCents) + " mjesečno" : "0 €"}</strong></div>
+        <article className={styles.comparison}><div className={styles.comparisonHeading}><h2>{isPremium ? "Premium" : "Free"}</h2><strong>{isPremium ? "od " + money(prices.premiumMinimumCents) + " mjesečno" : money(0)}</strong></div>
           {isPremium ? <p>{artBoardPremiumDescription}</p> : null}
           <ul>{(isPremium ? premiumFeatures : freeFeatures).map(({ label, comingSoon }) => <li key={label}><Check /><span>{label}{comingSoon ? <small>Uskoro</small> : null}</span></li>)}</ul>
           {isPremium === premium ? <span className={styles.current}>Trenutni plan</span> : null}

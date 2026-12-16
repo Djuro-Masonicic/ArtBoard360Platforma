@@ -69,6 +69,7 @@ before(async () => {
         if(cardMode==='malformed')return new Response('<html>invalid upstream reply</html>',{status:200});
         return Response.json({success:cardMode!=='failure',uuid,returnType:cardMode==='failure'?'ERROR':cardMode==='success'?'FINISHED':'PENDING',...(cardMode==='failure'?{errors:[{errorCode:2003}]}:{})});
       }
+      assert(data.customer?.firstName && data.customer?.lastName && data.customer?.email,'Every debit must carry the buyer identity and email');
       calls.push(data);
       transactions.set(data.merchantTransactionId,{success:true,uuid,merchantTransactionId:data.merchantTransactionId,transactionType:'DEBIT',amount:data.amount,currency:'EUR',transactionStatus:failureCode?'ERROR':'SUCCESS',
         returnData:{type:'visa',firstSixDigits:'411111',lastFourDigits:'1111'},...(failureCode?{errors:[{code:failureCode}]}:{})});
@@ -87,7 +88,8 @@ async function request(a,path,body,method='POST'){
   const r=await fetch(base+path,{method,headers:{...(a?{Authorization:'Bearer '+a.token}:{}),'Content-Type':'application/json'},...(method==='GET'?{}:{body:JSON.stringify(body??{})})});return {status:r.status,body:await r.json()};
 }
 async function intent(a,amountCents=890,key=randomUUID()){const r=await request(a,'/artist-subscriptions/billing/intents',{amountCents,operationKey:key,consent:true,cardStorageConsent:true});assert.equal(r.status,201,JSON.stringify(r));return r.body;}
-async function pay(a,id){return request(a,`/payments/allsecure/premium/attempts/${id}/debit`,{consent:true,cardStorageConsent:true,termsVersion:require('../src/config/payment-merchant.json').paymentTermsVersion,transactionToken:'synthetic-payment-js-token'});}
+const testBillingAddress={billingAddress1:'Ulica 1',billingCity:'Podgorica',billingPostcode:'81000',billingCountry:'ME'};
+async function pay(a,id,customer={firstName:'Billing',lastName:'Test',...testBillingAddress}){return request(a,`/payments/allsecure/premium/attempts/${id}/debit`,{consent:true,cardStorageConsent:true,termsVersion:require('../src/config/payment-merchant.json').paymentTermsVersion,transactionToken:'synthetic-payment-js-token',customer});}
 async function hook(id,result='OK',extra={},tamper=false){const stored=transactions.get(id);const data={...stored,result,...extra};delete data.success;delete data.transactionStatus;
   const body=JSON.stringify(data),date=new Date().toUTCString(),contentType='application/json';const signature=createAllSecureSignature({method:'POST',requestUri:'/payments/allsecure/webhook',body,date,contentType,sharedSecret:env.allsecureSharedSecret});
   const r=await fetch(base+'/payments/allsecure/webhook',{method:'POST',headers:{'Content-Type':contentType,Date:date,'X-Signature':tamper?'invalid':signature},body});return {status:r.status,body:await r.text()};}
@@ -941,4 +943,50 @@ test('expiry sweep pages over one hundred cancelled registrations and ignores de
   assert.equal((await cards.expiredCancellationReadiness()).due,101);assert.equal(cardCalls.length,0);
   assert.equal((await cards.cleanupExpiredCancellations()).confirmed,101);assert.equal(cardCalls.length,101);
   assert.equal((await cards.expiredCancellationReadiness()).due,0);await cards.cleanupExpiredCancellations();assert.equal(cardCalls.length,101);
+});
+
+test('Premium validates buyer identity before reserving or submitting a payment',async()=>{
+  const a=await artist(),i=await intent(a),s=await sub(a);
+  for(const customer of [null,{},[],{firstName:' ',lastName:'Buyer'},{firstName:'Buyer',lastName:'x'.repeat(51)},
+    {firstName:'Buyer',lastName:'Test',email:'forged@example.invalid'},{firstName:'Buyer',lastName:'Test',billingCountry:'ZZ'},
+    {firstName:'Buyer',lastName:'Test',billingAddress1:{value:'Bad'}},{firstName:'Buyer',lastName:'<script>'}]){
+    assert.equal((await pay(a,i.id,customer)).status,400);assert.equal(calls.length,0);
+  }
+  assert.equal((await prisma.subscriptionPaymentAttempt.findUniqueOrThrow({where:{id:i.id}})).status,'CREATED');
+  assert.equal((await sub(a)).billingCustomer,s.billingCustomer);
+});
+
+test('initial and recurring debits carry the buyer-entered name/address and server-owned email',async()=>{
+  const a=await artist(),i=await intent(a),customer={firstName:'  Ana Marija ',lastName:' Đurić ',billingAddress1:' Ulica 1 ',billingCity:' Podgorica ',billingPostcode:'81000',billingCountry:'me'};
+  assert.equal((await pay(a,i.id,customer)).status,200);assert.equal((await hook(i.id)).status,200);await clearDue(a);
+  const expected={firstName:'Ana Marija',lastName:'Đurić',billingAddress1:'Ulica 1',billingCity:'Podgorica',billingPostcode:'81000',billingCountry:'ME'};
+  assert.deepEqual(calls[0].customer,{...expected,email:a.email});assert.deepEqual((await sub(a)).billingCustomer,expected);
+  const email=randomUUID()+'@example.invalid';await prisma.artistAccount.update({where:{id:a.id},data:{name:'Other Displayname',email}});
+  calls=[];env.premiumSandboxFirstRenewalEnabled=true;clockDate='2026-12-01T12:08:00Z';
+  assert.equal((await billing.runDue()).firstRenewalsProcessed,1);assert.deepEqual(calls[0].customer,{...expected,email});
+  calls=[];clockDate='2027-01-01T17:31:00Z';assert.equal((await billing.runDue()).processed,1);
+  assert.deepEqual(calls[0].customer,{...expected,email});assert.equal(calls[0].transactionIndicator,'RECURRING');
+});
+
+test('legacy renewals use the real stored full name; missing surname never creates a new bank attempt',async()=>{
+  const {Prisma}=require('@prisma/client'),a=await activated();await clearDue(a);
+  await prisma.artistSubscription.update({where:{artistAccountId:a.id},data:{billingCustomer:Prisma.DbNull}});
+  await prisma.artistAccount.update({where:{id:a.id},data:{name:'Legacy'}});
+  calls=[];clockDate='2027-01-01T17:31:00Z';const before=await prisma.subscriptionPaymentAttempt.count();
+  assert.equal((await billing.runDue()).processed,0);assert.equal(calls.length,0);assert.equal(await prisma.subscriptionPaymentAttempt.count(),before);
+  await prisma.artistAccount.update({where:{id:a.id},data:{name:'Legacy Real Surname'}});
+  assert.equal((await billing.runDue()).processed,1);assert.deepEqual(calls[0].customer,{firstName:'Legacy',lastName:'Real Surname',email:a.email});
+});
+
+test('every address field is required for new Premium checkout before any bank reservation',async()=>{
+  const a=await artist(),i=await intent(a);
+  for(const key of Object.keys(testBillingAddress))for(const value of [undefined,null,'','   ']){
+    app.get(GuestProcessingGuard).buckets.clear();
+    const customer={firstName:'Real',lastName:'Buyer',...testBillingAddress,[key]:value};
+    assert.equal((await pay(a,i.id,customer)).status,400,key+' '+String(value));assert.equal(calls.length,0);
+  }
+  assert.equal((await prisma.subscriptionPaymentAttempt.findUniqueOrThrow({where:{id:i.id}})).status,'CREATED');
+  assert.equal((await sub(a)).billingCustomer,null);
+  app.get(GuestProcessingGuard).buckets.clear();
+  assert.equal((await pay(a,i.id)).status,200);assert.equal(calls.length,1);
 });
