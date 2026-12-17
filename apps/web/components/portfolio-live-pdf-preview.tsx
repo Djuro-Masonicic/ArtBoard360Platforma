@@ -42,7 +42,7 @@ export function PortfolioLivePdfPreview({ project, draft, valid, onPageCount, re
       setPages(value.pages); setWatermarked(value.watermarked); setRenderedLabels(value.labels); setRenderedCvOnly(value.cvOnly); onPageCount(value.pages); setBusy(false); setError("");
     }
     const shared=cachedPreview(`live:${signature}`);
-    const existing = shared ? {blob:new Blob([JSON.stringify(shared)],{type:"application/json"}),pages:shared.pageCount,watermarked:true,labels:shared.pageKinds?.map(k=>({cover:"Naslovna strana",profile:"Profil",featured:"Izdvojeni radovi",collection:"Kolekcija",artwork:"Rad",cv:"CV",contact:"Kontakt"})[k]??"Strana")??[],cvOnly:plan.documentSelection.scope==="CV"} : undefined;
+    const existing = shared ? {blob:new Blob([JSON.stringify(shared)],{type:"application/json"}),pages:shared.pageCount,watermarked:shared.watermarked,labels:shared.pageKinds?.map(k=>({cover:"Naslovna strana",profile:"Profil",featured:"Izdvojeni radovi",collection:"Kolekcija",artwork:"Rad",cv:"CV",contact:"Kontakt"})[k]??"Strana")??[],cvOnly:plan.documentSelection.scope==="CV"} : undefined;
     if (existing) { setExpiresAt(shared?.expiresAt);show(existing);return; }
     setBusy(true); setError("");
     const timer = window.setTimeout(() => {
@@ -57,7 +57,7 @@ export function PortfolioLivePdfPreview({ project, draft, valid, onPageCount, re
         const document=parsePreviewDocument(await response.json());if(!active||!alive.current)return;
         const blob=new Blob([JSON.stringify(document)],{type:"application/json"}),count=document.pageCount;
         const labels=document.pageKinds?.map(k=>({cover:"Naslovna strana",profile:"Profil",featured:"Izdvojeni radovi",collection:"Kolekcija",artwork:"Rad",cv:"CV",contact:"Kontakt"})[k]??"Strana")??(count===plan.pages.length?plan.pages.map(page=>({cover:"Naslovna strana",profile:"Profil",featured:"Izdvojeni radovi",collection:"Kolekcija",artwork:"Rad",cv:"CV",contact:"Kontakt"})[page.kind]):[]);
-        const value={blob,pages:count,watermarked:true,labels,cvOnly:plan.documentSelection.scope==="CV"};cachePreview(`live:${signature}`,document);setExpiresAt(document.expiresAt);
+        const value={blob,pages:count,watermarked:document.watermarked,labels,cvOnly:plan.documentSelection.scope==="CV"};cachePreview(`live:${signature}`,document);setExpiresAt(document.expiresAt);
         show(value);
         } catch (failure) { if (active && alive.current && !(failure instanceof Error && failure.name === "AbortError")) { setError(failure instanceof Error ? failure.message : "Pregled nije dostupan."); setBusy(false); } }
         finally { if (inFlight.current === controller) inFlight.current = null; }

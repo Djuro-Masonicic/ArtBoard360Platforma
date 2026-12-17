@@ -254,7 +254,7 @@ export class MinimalPdfPages {
     }).render(page, plan);
     if (page.kind === "cover") return this.cover(plan);
     if (page.kind === "profile") return this.profile();
-    if (page.kind === "featured") return this.featured(plan.selectedArtworks);
+    if (page.kind === "featured") return this.featured(plan.featuredArtworks);
     if (page.kind === "collection") { const group = plan.groups.find(g => (g.collection?.id ?? null) === page.collectionId); if (group) return this.collection(group.collection, group.artworks); }
     if (page.kind === "artwork") { const group = plan.groups.find(g => g.artworks.some((w: any) => w.id === page.artworkId)); const artwork = group?.artworks.find((w: any) => w.id === page.artworkId); if (artwork) return this.artwork(artwork, group?.collection ?? (group?.legacyIntro ? { title: this.project.collectionName, year: this.project.collectionYear } : null), group!.artworks.indexOf(artwork) + 1, group!.artworks.length); }
     if (page.kind === "cv") return this.cv();
@@ -327,7 +327,7 @@ export class MinimalPdfPages {
       : clean(this.project.biography) ? this.label("BIOGRAFIJA", "BIOGRAPHY")
       : clean(this.project.motto) ? this.label("MOTO", "MOTTO")
       : clean(this.project.artistStatement) ? this.label("O RADU UMJETNIKA", "ARTIST STATEMENT") : "";
-    return [sections.profile ? profileLabel : "", sections.featured ? `${plan.selectedArtworks.length} ${this.label("IZDVOJENIH RADOVA", "SELECTED WORKS")}` : "", sections.collections && plan.collectionCount ? (plan.collectionCount === 1 ? this.label("KOLEKCIJA", "COLLECTION") : this.label("KOLEKCIJE", "COLLECTIONS")) : "", [sections.cv && portfolioCvBlocks(this.project.cvSections).length ? "CV" : "", sections.contact ? this.label("KONTAKT", "CONTACT") : ""].filter(Boolean).join(" · ")].filter(Boolean);
+    return [sections.profile ? profileLabel : "", sections.featured && plan.featuredArtworks.length ? `${plan.featuredArtworks.length} ${this.label("IZDVOJENIH RADOVA", "SELECTED WORKS")}` : "", sections.collections && plan.collectionCount ? (plan.collectionCount === 1 ? this.label("KOLEKCIJA", "COLLECTION") : this.label("KOLEKCIJE", "COLLECTIONS")) : "", [sections.cv && portfolioCvBlocks(this.project.cvSections).length ? "CV" : "", sections.contact ? this.label("KONTAKT", "CONTACT") : ""].filter(Boolean).join(" · ")].filter(Boolean);
   }
   private async blocksMagazine(plan: Plan, cover: string | null | undefined, profile: string | null | undefined) {
     this.brandImage("logo", 113.4, 37.8, 87.1, 18.9);

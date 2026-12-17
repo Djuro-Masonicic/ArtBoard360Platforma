@@ -27,18 +27,20 @@ function buildPortfolioDocumentPlan(project) {
     seen.add(key);
   }
   const documentSelection = selection.getDocumentSelection(project);
+  const featuredIds = new Set(documentSelection.featuredArtworkIds || []);
+  const featuredArtworks = selectedArtworks.filter(work => featuredIds.has(work.id));
   const enabled = key => documentSelection.scope === 'CV' ? key === 'cv' : documentSelection.sections[key];
   const pages = [];
   if (enabled('cover')) pages.push({ kind: 'cover' });
   if (enabled('profile')) pages.push({ kind: 'profile' });
-  if (enabled('featured') && selectedArtworks.length) pages.push({ kind: 'featured' });
+  if (enabled('featured') && featuredArtworks.length) pages.push({ kind: 'featured' });
   for (const group of groups) {
     if (enabled('collections') && (group.collection || group.legacyIntro)) pages.push({ kind: 'collection', collectionId: group.collection?.id || null });
     if (enabled('artworks')) for (const artwork of group.artworks) pages.push({ kind: 'artwork', artworkId: artwork.id });
   }
   if (enabled('cv') && cv.portfolioCvBlocks(project.cvSections).length) pages.push({ kind: 'cv' });
   if (enabled('contact')) pages.push({ kind: 'contact' });
-  return { format, groups, selectedArtworks, pages, pageCount: pages.length, documentSelection,
+  return { format, groups, selectedArtworks, featuredArtworks, pages, pageCount: pages.length, documentSelection,
     collectionCount: groups.filter(g => g.collection).length, artworkCount: selectedArtworks.length };
 }
 module.exports = { buildPortfolioDocumentPlan, ...cv, ...selection, ...require('./minimal.cjs'), ...require('./limits.cjs') };

@@ -53,7 +53,7 @@ export function PortfolioExportWorkspace({ previewPageCount, project, collection
   const composition = [...new Set(plan.pages.map(page => pageLabels[page.kind]))];
   const selection = plan.documentSelection, hasCv = portfolioCvBlocks(project.cvSections).length > 0;
   // Featured works are an optional addition, independent of including the CV.
-  const presets: DocumentSelection[] = [true, false].map(include => { const preset = defaultDocumentSelection(include); preset.sections.featured = selection.sections.featured; return preset; });
+  const presets: DocumentSelection[] = [true, false].map(include => { const preset = defaultDocumentSelection(include); preset.sections.featured = selection.sections.featured; preset.featuredArtworkIds = selection.featuredArtworkIds; return preset; });
   const selectedPreset = (index: number) => index === 2 ? selection.scope === "CV" : selection.scope === "PORTFOLIO" && DOCUMENT_SECTIONS.every(key => selection.sections[key] === presets[index]!.sections[key]);
 
   async function copyLink() {
@@ -123,6 +123,7 @@ export function PortfolioExportWorkspace({ previewPageCount, project, collection
             onClick={() => onDocumentSelectionChange?.({ ...selection, sections: { ...selection.sections, [key]: !selection.sections[key] } })}>
             {(selection.scope === "CV" ? key === "cv" : selection.sections[key]) ? <Check size={18} /> : <span className={styles.absent}>—</span>}{labels[key]}</button>)}</div>
           <p className={styles.help}>{actualPages ?? plan.pageCount} strana {actualPages === null ? "prema planu" : "u PDF-u"} · {composition.join(", ")}</p>
+          {selection.sections.featured && !plan.featuredArtworks.length && <p className={styles.note}>Za galeriju „Izdvojeni radovi” označi radove zvjezdicom u koraku Radovi ili Detaljnom pregledu.</p>}
           <p className={styles.note}>Izbor sekcija i preseta važi za ovaj portfolio; novi portfolio se čuva tek dugmetom Sačuvaj draft. „Samo CV” generiše zaseban CV dokument. Prazne sekcije se preskaču; izbor kolekcija i pojedinačnih radova ostaje sačuvan.</p>
         </section>
 

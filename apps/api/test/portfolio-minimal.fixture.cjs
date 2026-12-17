@@ -5,7 +5,7 @@ async function minimalFixture(images) {
     for(let i=0;i<10;i++) images.push('data:image/jpeg;base64,'+(await sharp({create:{width:240,height:300,channels:3,background:['#4679ed','#fa614a','#f2bc48','#965ad4'][i%4]}}).jpeg().toBuffer()).toString('base64'));
   }
   const row = (id, values) => ({id,values});
-  const selection=defaultDocumentSelection(true);selection.sections.featured=true;
+  const selection=defaultDocumentSelection(true);selection.sections.featured=true;selection.featuredArtworkIds=Array.from({length:9},(_,i)=>'work-'+i);
   return {
     id:'00000000-0000-4000-8000-000000000001',collectionSchemaVersion:2,revision:1,artistName:'Tijana Marković',title:'Minimal reference',
     discipline:'Ilustracija',location:'Crna Gora',email:'tijamarkovic03@gmail.com',phone:'+382 …',dateOfBirth:'2000-02-29',

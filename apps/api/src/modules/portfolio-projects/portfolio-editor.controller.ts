@@ -1,5 +1,4 @@
 import { Body, Controller, Get, Header, Param, Post, Query, Req, Res, UploadedFiles, UseGuards, UseInterceptors, BadRequestException, Injectable, CanActivate, ExecutionContext } from "@nestjs/common";
-import { portfolioPreviewPage } from "./portfolio-paged-preview";
 import { FilesInterceptor } from "@nestjs/platform-express";
 import { memoryStorage } from "multer";
 import { IsString, MaxLength } from "class-validator";
@@ -40,16 +39,17 @@ export class PortfolioEditorController {
   seed(@Req() req: ArtistRequest) { return this.editor.seed(req.artistUser!.id); }
   @Get("preview-pages/:token")
   async page(@Param("token") token: string, @Req() req: ArtistRequest, @Res() res: Response) {
-    const page = await portfolioPreviewPage(token, req.artistUser!.id);
-    res.set({"Content-Type":"image/jpeg","Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff","X-Portfolio-Watermarked":"true","Server-Timing":page.serverTiming});res.send(page.buffer);
+    const page = await this.editor.previewPage(req.artistUser!.id, token);
+    res.set({"Content-Type":"image/jpeg","Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff","X-Portfolio-Watermarked":String(page.watermarked),"Server-Timing":page.serverTiming});res.send(page.buffer);
   }
   @Post(":action") @UseGuards(PortfolioEditorProcessingGuard)
   @UseInterceptors(FilesInterceptor("images", 64, { storage: memoryStorage(), limits: { fileSize: 1024 * 1024, files: 64, fields: 1, fieldSize: 128_000, parts: 65 } }))
-  async action(@Param("action") action: string, @Req() req: ArtistRequest, @Body() dto: DocumentDto, @UploadedFiles() files: Express.Multer.File[], @Res() res: Response, @Query("paged") paged?: string) {
-    if (!["save", "preview", "live-preview", "detailed-preview", "test-export"].includes(action)) throw new BadRequestException("Nepoznata operacija.");
+  async action(@Param("action") action: string, @Req() req: ArtistRequest, @Body() dto: DocumentDto, @UploadedFiles() files: Express.Multer.File[], @Res() res: Response, @Query("paged") paged?: string, @Query("detail") detail?: string) {
+    if (!["save", "preview", "live-preview", "detailed-preview", "standalone-preview", "test-export"].includes(action)) throw new BadRequestException("Nepoznata operacija.");
     res.setHeader("Cache-Control", "no-store");
     if (action === "save") { res.status(201).json(await this.editor.save(req.artistUser!.id, dto.document, files ?? [])); return; }
-    const pdf = await this.editor.render(req.artistUser!.id, dto.document, files ?? [], action === "test-export", action === "live-preview", action === "detailed-preview", paged === "1");
+    const pdf = action === "standalone-preview" ? await this.editor.renderStandalone(req.artistUser!.id, dto.document, files ?? [], paged === "1", detail === "1")
+      : await this.editor.render(req.artistUser!.id, dto.document, files ?? [], action === "test-export", action === "live-preview", action === "detailed-preview", paged === "1");
     if ("serverTiming" in pdf) res.setHeader("Server-Timing", String(pdf.serverTiming));
     res.status(200).set({ "Content-Type": pdf.contentType, "X-Portfolio-Page-Count": String(pdf.count), "X-Portfolio-Watermarked": String(pdf.watermarked), "X-Content-Type-Options": "nosniff", "Content-Disposition": `${action === "test-export" ? "attachment" : "inline"}; filename="portfolio-${action}.${action === "live-preview" ? "json" : "pdf"}"` }); res.send(pdf.buffer);
   }

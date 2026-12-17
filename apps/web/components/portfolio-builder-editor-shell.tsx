@@ -17,6 +17,7 @@ import { PortfolioSourceChanges } from "./portfolio-source-changes";
 import { PortfolioBirthDateInput } from "./portfolio-birth-date-input";
 import { openPortfolioPreview, pendingPortfolioReturn, finishPortfolioReturn } from "@/lib/portfolio-preview-session";
 import { PortfolioLivePdfPreview } from "./portfolio-live-pdf-preview";
+import { toggleFeaturedArtwork } from "@/lib/portfolio-featured-artworks";
 import { PortfolioWorksWorkspace } from "./portfolio-works-workspace";
 import { PortfolioCvWorkspace, createPortfolioCvDraft, type PortfolioCvDraft } from "./portfolio-cv-workspace";
 import { PortfolioDesignWorkspace, MinimalCoverPreview, createPortfolioDesignPreview, type PortfolioDesignPreview } from "./portfolio-design-workspace";
@@ -670,6 +671,11 @@ export function PortfolioBuilderEditorShell({ project: suppliedProject, adapter 
     });
   }
 
+  function changeFeaturedArtwork(id: string) {
+    const selection = toggleFeaturedArtwork({ ...currentProject, includeCv }, id);
+    changeDocumentSelection({ documentSelection: selection });
+  }
+
   function openPreviewPage() {
     openPortfolioPreview({ ...currentProject, ...liveDraft, collectionName, collectionYear, collectionDescription, collectionCoverUrl, artworks: artworksWithDrafts } as PortfolioProject, adapter, activeStep, studioTheme, currentProject);
     router.push(`/portfolio-builder/${encodeURIComponent(currentProject.id)}/preview`);
@@ -768,7 +774,9 @@ export function PortfolioBuilderEditorShell({ project: suppliedProject, adapter 
               <PortfolioWorksWorkspace
                 collections={currentProject.collections}
                 totalSteps={getBuilderSteps(currentProject).length}
-                collectionsContent={collectionsMode ? <section id="portfolio-collection-picker" className={styles.collectionPicker} tabIndex={-1} aria-label="Kolekcije portfolija"><PortfolioCollectionsWorkspace embedded project={currentProject} onProject={adoptCollectionsProject} theme={studioTheme} /></section> : undefined}
+                collectionsContent={collectionsMode ? <section id="portfolio-collection-picker" className={styles.collectionPicker} tabIndex={-1} aria-label="Kolekcije portfolija"><PortfolioCollectionsWorkspace embedded project={currentProject} onProject={adoptCollectionsProject} theme={studioTheme} onToggleFeatured={changeFeaturedArtwork} isSaving={isSaving}/></section> : undefined}
+                featuredArtworkIds={documentPlan.documentSelection.featuredArtworkIds}
+                onToggleFeatured={changeFeaturedArtwork}
                 collectionsMode={collectionsMode}
                 isMemoryGuest={isMemoryGuest}
                 artworks={currentProject.collectionSchemaVersion === 2 ? [...(currentProject.collections ?? []).flatMap(c => artworksWithDrafts.filter(w => w.portfolioCollectionId === c.id).sort((a,b)=>(a.collectionOrderIndex??a.orderIndex)-(b.collectionOrderIndex??b.orderIndex))), ...artworksWithDrafts.filter(w=>!w.portfolioCollectionId).sort((a,b)=>a.orderIndex-b.orderIndex)] : [...artworksWithDrafts].sort((a,b)=>a.orderIndex-b.orderIndex)}
@@ -806,7 +814,7 @@ export function PortfolioBuilderEditorShell({ project: suppliedProject, adapter 
                 hasChanges={isMemoryProfile || selectedTemplate !== currentProject.template || comparableJson(designConfig) !== comparableJson(normalizeDesignConfig(currentProject, currentProject.template))}
                 onSave={() => void saveProject()}
                 isPremium={isPremiumProject(currentProject)} collectionsMode={collectionsMode} totalSteps={getBuilderSteps(currentProject).length}
-                data={{ artistName, discipline, coverImage, profileImage: profileImageUrl, artworkCount: selectedArtworks.length, qrTarget: currentProject.artboardProfileUrl || websiteUrl || behanceUrl || instagramUrl, location, year: new Date(currentProject.updatedAt).getFullYear(), includeBranding }}
+                data={{ artistName, discipline, coverImage, profileImage: profileImageUrl, artworkCount: documentPlan.featuredArtworks.length, qrTarget: currentProject.artboardProfileUrl || websiteUrl || behanceUrl || instagramUrl, location, year: new Date(currentProject.updatedAt).getFullYear(), includeBranding }}
                 onPrevious={() => setActiveStep(collectionsMode || isMemoryGuest ? "cv" : "works")} onNext={() => setActiveStep("export")}
               />
             ) : null}

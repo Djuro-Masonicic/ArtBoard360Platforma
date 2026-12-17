@@ -8,6 +8,13 @@ const{portfolioPagedPreview,portfolioPreviewPage}=require('../src/modules/portfo
 const manifest=async(p,scope='owner',detail=true)=>JSON.parse((await portfolioPagedPreview(p,scope,detail)).buffer);
 const token=p=>new URL(p.src,'http://local').searchParams.get('token')??p.src.split('/').at(-1);
 
+test('changing gallery stars preserves unchanged artwork/CV image URLs when pagination stays the same',async()=>{
+ const p=await minimalFixture();p.designConfig.documentSelection.featuredArtworkIds=['work-0','work-1','work-2'];
+ const before=await manifest(p,'featured-selection');const changed=structuredClone(p);changed.designConfig.documentSelection.featuredArtworkIds=['work-0','work-2'];
+ const after=await manifest(changed,'featured-selection');assert.equal(after.pageCount,before.pageCount);
+ for(let i=0;i<before.pages.length;i++){if(['cover','featured'].includes(before.pageKinds[i]))assert.notEqual(after.pages[i].src,before.pages[i].src);else assert.equal(after.pages[i].src,before.pages[i].src,'unchanged '+before.pageKinds[i]);}
+});
+
 test('PDF section changes retain unchanged page URLs and returning to an earlier selection reuses its manifest',async()=>{
  const p=await minimalFixture(),before=await manifest(p,'section-selection',false);
  const changed=structuredClone(p);changed.includeCv=false;
@@ -66,7 +73,7 @@ test('Letter/Serif, legacy and mixed designs keep physical page count and final 
   {...fixture,designConfig:{...fixture.designConfig,mode:'CUSTOM',pages:{cover:'ARTBOARD_EDITORIAL',profile:'INSTITUTIONAL_MINIMAL',collection:'SALES_PRO',artwork:'SALES_PRO',contact:'INSTITUTIONAL_MINIMAL'},footer:'SALES'}},
  ];
  for(const [i,p]of cases.entries()){
-  let kinds;const expected=JSON.parse((await portfolioScreenPreview(await generatePortfolioPdf(p,{watermark:true,onPageKinds:v=>kinds=v}),true,kinds)).buffer);
+  let kinds;const expected=JSON.parse((await portfolioScreenPreview(await generatePortfolioPdf(p,{watermark:true,watermarkPattern:true,onPageKinds:v=>kinds=v}),true,kinds)).buffer);
   const scope='fallback-'+i,actual=await manifest(p,scope,false);assert.equal(actual.pageCount,expected.pageCount);assert.deepEqual(actual.pageKinds,kinds);
   for(let index=0;index<actual.pages.length;index++){const image=await portfolioPreviewPage(token(actual.pages[index]),scope);assert(image.buffer.equals(Buffer.from(expected.pages[index].src.split(',')[1],'base64')),`case ${i}, page ${index+1}`);}
  }

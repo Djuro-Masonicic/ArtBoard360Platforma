@@ -29,6 +29,7 @@ test('six real styles: patterned watermark baked into every page, true CV page k
  const project=await minimalFixture();project.artistName='Marko Marković';project.email='marko@example.invalid';project.artboardProfileUrl='https://example.invalid/marko';
  const id=n=>`00000000-0000-4000-8000-${String(n).padStart(12,'0')}`;
  project.collections[0].id=id(20);project.artworks.forEach((w,i)=>{w.id=id(i+2);if(w.portfolioCollectionId)w.portfolioCollectionId=id(20)});
+ project.designConfig.documentSelection.featuredArtworkIds=project.artworks.map(w=>w.id);
  fs.writeFileSync(path.join(output,'project.json'),JSON.stringify(project));
  let first;
  for(const style of ['MINIMAL','ROUNDED','GRADIENT','EDITORIAL','CARDS','BLOCKS']){
@@ -48,7 +49,7 @@ test('six real styles: patterned watermark baked into every page, true CV page k
  for(let n=1;n<=doc.numPages;n++)assert.equal(await watermarkCount(await doc.getPage(n)),0,'clean exports retain no watermark');
  await task.destroy();
 });
-test('owner detailed-preview and guest detail=1 are readonly, authenticated/allowlisted, and always watermarked',async()=>{
+test('preview routes enforce owner scope, watermark Free/guest, and recheck clean Premium images after expiry',async()=>{
  const {NestFactory}=require('@nestjs/core'),{Module,ValidationPipe,UnauthorizedException,NotFoundException}=require('@nestjs/common');
  const {PortfolioEditorController,PortfolioEditorProcessingGuard}=require('../src/modules/portfolio-projects/portfolio-editor.controller');
  const {PortfolioEditorService}=require('../src/modules/portfolio-projects/portfolio-editor.service');
@@ -58,7 +59,9 @@ test('owner detailed-preview and guest detail=1 are readonly, authenticated/allo
  const {ArtistAuthGuard}=require('../src/modules/auth/artist-auth.guard'),{AuthService}=require('../src/modules/auth/auth.service');
  const base=JSON.parse(fs.readFileSync(path.join(output,'project.json'))),guest=new PortfolioGuestService();
  const forbidden=()=>{throw Error('Unexpected write, quota, export or payment operation')};
- const editor=new PortfolioEditorService({}, {owned:async(owner,id)=>{if(owner!=='owner'||id!==base.id)throw new NotFoundException();return structuredClone(base)}}, {renderLivePreview:forbidden},guest,{upload:forbidden});
+ const {PortfolioProjectsService}=require('../src/modules/portfolio-projects/portfolio-projects.service');
+ let subscription=null;const projects=new PortfolioProjectsService({artistSubscription:{findUnique:async()=>subscription}},{});
+ const editor=new PortfolioEditorService({}, {owned:async(owner,id)=>{if(owner!=='owner'||id!==base.id)throw new NotFoundException();return structuredClone(base)}}, projects,guest,{upload:forbidden});
  class Isolated{};Module({controllers:[PortfolioEditorController,PortfolioCommerceController],providers:[{provide:PortfolioEditorService,useValue:editor},{provide:PortfolioCommerceService,useValue:{createGuestPurchase:forbidden,createOwnerPurchase:forbidden}},{provide:PortfolioGuestService,useValue:guest},{provide:AuthService,useValue:{getAuthenticatedArtistUser:async token=>{if(!['owner','other'].includes(token))throw new UnauthorizedException();return{id:token}}}},ArtistAuthGuard,PortfolioEditorProcessingGuard,GuestProcessingGuard,PortfolioPreviewProcessingGuard]})(Isolated);
  const app=await NestFactory.create(Isolated,{logger:false});app.useGlobalPipes(new ValidationPipe({transform:true,whitelist:true,forbidNonWhitelisted:true}));await app.listen(0,'127.0.0.1');
  const url=await app.getUrl();
@@ -83,5 +86,14 @@ test('owner detailed-preview and guest detail=1 are readonly, authenticated/allo
   const reuse={...input,project:{...project,coverImageUrl:imageRef}};r=await post(reuse,'owner','/portfolio-projects/editor/detailed-preview?paged=1');assert.equal(r.status,200);assert.deepEqual((await r.json()).pages,uploaded.pages);
   assert.equal((await post(reuse,'owner','/portfolio-projects/editor/preview')).status,400,'cached upload references are preview-only');
   assert.equal((await post({project:{...project,coverImageUrl:imageRef},artworks:[]},'','/portfolio-commerce/guest/live-preview?paged=1')).status,410,'upload references cannot cross owner/guest scopes');
+  subscription={plan:'PLATINUM',status:'ACTIVE',currentPeriodStart:new Date(Date.now()-60_000),currentPeriodEnd:new Date(Date.now()+3_600_000)};
+  r=await post(input,'owner','/portfolio-projects/editor/live-preview?paged=1');assert.equal(r.status,200);assert.equal(r.headers.get('X-Portfolio-Watermarked'),'false');const clean=await r.json();assert.equal(clean.watermarked,false);
+  const cleanToken=new URL(clean.pages[0].src,'http://local').searchParams.get('token'),cleanUrl=url+'/portfolio-projects/editor/preview-pages/'+cleanToken;
+  r=await fetch(cleanUrl,{headers:{Authorization:'Bearer owner'}});assert.equal(r.status,200);assert.equal(r.headers.get('Content-Type'),'image/jpeg');assert.equal(r.headers.get('X-Portfolio-Watermarked'),'false');
+  const standalone={project:{artistName:'Standalone Premium',email:'viewer@example.invalid'},artworks:[]};
+  r=await post(standalone,'owner','/portfolio-projects/editor/standalone-preview?paged=1');assert.equal(r.status,200,await r.clone().text());const emptyOwner=await r.json();assert.equal(emptyOwner.watermarked,false);assert(emptyOwner.pages.every(p=>p.src.startsWith('/api/portfolio-editor/preview-page?')));
+  assert.equal((await post(standalone,'','/portfolio-projects/editor/standalone-preview?paged=1')).status,401);
+  subscription={...subscription,currentPeriodEnd:new Date(Date.now()-1000)};assert.equal((await fetch(cleanUrl,{headers:{Authorization:'Bearer owner'}})).status,403);
+  r=await post(standalone,'owner','/portfolio-projects/editor/standalone-preview?paged=1');assert.equal(r.status,200);assert.equal((await r.json()).watermarked,true);
  }finally{await app.close()}
 });

@@ -1,5 +1,5 @@
 import { createHash, createHmac, randomBytes } from "node:crypto";
-import { GoneException, NotFoundException, ServiceUnavailableException } from "@nestjs/common";
+import { ForbiddenException, GoneException, NotFoundException, ServiceUnavailableException } from "@nestjs/common";
 import { buildPortfolioDocumentPlan, getMinimalDesign } from "@artboard/portfolio-document-plan";
 import { generatePortfolioPdf } from "./portfolio-pdf.generator";
 import { portfolioScreenPreview } from "./portfolio-live-preview";
@@ -7,7 +7,7 @@ import {retainPreviewUploads} from "./portfolio-preview-uploads";
 
 type Project = Parameters<typeof generatePortfolioPdf>[0];
 type Plan = ReturnType<typeof buildPortfolioDocumentPlan<Project["artworks"][number], NonNullable<Project["collections"]>[number]>>;
-type Segment = { key: string; layoutKey: string; logical: number; offset: number; count: number; kind: string };
+type Segment = { key: string; layoutKey: string; logical: number; offset: number; count: number; kind: string; watermarked: boolean };
 type Document = { project: Project; scope: string; expires: number; size: number };
 type Capability = { document: string; scope: string; segment: Segment; within: number; expires: number };
 type Pixels = { pages: Array<{ buffer: Buffer; width: number; height: number }>; expires: number; size: number };
@@ -54,7 +54,7 @@ function dependency(project: Project, plan: Plan, logical: number, scope: string
   if (page.kind==="cv") return { common, kind:page.kind, cv:p.cvSections };
   if (page.kind==="contact") return { common, kind:page.kind,
     ...pick(p,["email","phone","websiteUrl","instagramUrl","behanceUrl","artboardProfileUrl","profileImageUrl","coverImageUrl"]), qr:minimal.qrUrl, first:plan.selectedArtworks[0]?.imageUrl };
-  if (page.kind==="featured") return { common, kind:page.kind, images:plan.selectedArtworks.map(w=>({id:w.id,imageUrl:(w as any).imageUrl})) };
+  if (page.kind==="featured") return { common, kind:page.kind, images:plan.featuredArtworks.map(w=>({id:w.id,imageUrl:(w as any).imageUrl})) };
   if (page.kind==="collection") return { common, kind:page.kind, legacy, collection:group?.collection, count:group?.artworks.length,
     images:group?.artworks.slice(0,3).map(w=>({id:w.id,imageUrl:(w as any).imageUrl})) };
   const work = group?.artworks.find(w=>w.id===(page as any).artworkId);
@@ -87,11 +87,13 @@ async function countSegment(project: Project, logical: number, offset: number, k
 }
 
 /** Returns positions and opaque IMAGE capabilities only. No PDF bytes or URLs. */
-export async function portfolioPagedPreview(project: Project, scope: string, detailed=false, uploads:ReadonlyMap<string,string>=new Map()) {
+export async function portfolioPagedPreview(project: Project, scope: string, detailed=false, uploads:ReadonlyMap<string,string>=new Map(), watermarked=true) {
   const started=performance.now();prune();
+  // The authenticated service supplies this policy; guest snapshots cannot opt out.
+  watermarked = scope === "guest" || watermarked;
   const plan=buildPortfolioDocumentPlan(project);if(!plan.pages.length)throw new ServiceUnavailableException("Izaberi sadržaj za pregled.");
   const year=new Date((project as any).updatedAt ?? (project as any).createdAt ?? Date.now()).getFullYear();
-  const documentKey=hash({scope,year,project}), size=Buffer.byteLength(stable(project));
+  const documentKey=hash({scope,year,project,watermarked}), size=Buffer.byteLength(stable(project));
   const expires=Date.now()+TTL;
   if(size>32*1024*1024)throw new ServiceUnavailableException("Dokument je prevelik za pregled.");
   if(!documents.has(documentKey)) {
@@ -104,7 +106,7 @@ export async function portfolioPagedPreview(project: Project, scope: string, det
   for(const logical of segmented?plan.pages.map((_,i)=>i):[-1]){
     const layoutKey=hash({version:1,dependency:dependency(project,plan,logical,scope,year),offset});
     const count=await countSegment(project,logical,offset,layoutKey);
-    segments.push({layoutKey,key:hash({layoutKey,watermark:detailed?"pattern":"mark"}),logical,offset,count,kind:plan.pages[logical]?.kind??"cover"});offset+=count;
+    segments.push({layoutKey,key:hash({layoutKey,watermark:watermarked?"pattern":"none"}),watermarked,logical,offset,count,kind:plan.pages[logical]?.kind??"cover"});offset+=count;
     if(offset>120)throw new ServiceUnavailableException("Dokument ima previše stranica za pregled.");
   }
   const width=640,height=Math.ceil(project.pageFormat==="US_LETTER"?640*792/612:640*841.89/595.28);
@@ -116,14 +118,15 @@ export async function portfolioPagedPreview(project: Project, scope: string, det
     const src=scope==="guest"?`/api/portfolio-commerce/guest/preview-pages/${token}`:`/api/portfolio-editor/preview-page?token=${token}`;
     pages.push({src,width,height});pageKinds.push(layouts.get(segment.layoutKey)?.kinds[within]??segment.kind);
   }
-  const value={version:2,kind:"portfolio-screen-preview",watermarked:true,pageCount:pages.length,pageKinds,pages,expiresAt:expires,uploads:retainPreviewUploads(uploads,scope)};
-  return {buffer:Buffer.from(JSON.stringify(value)),count:pages.length,pageCount:pages.length,contentType:"application/json",watermarked:true,
+  const value={version:2,kind:"portfolio-screen-preview",watermarked,pageCount:pages.length,pageKinds,pages,expiresAt:expires,uploads:retainPreviewUploads(uploads,scope)};
+  return {buffer:Buffer.from(JSON.stringify(value)),count:pages.length,pageCount:pages.length,contentType:"application/json",watermarked,
     serverTiming:`preview_layout;dur=${(performance.now()-started).toFixed(1)}`};
 }
 
-export async function portfolioPreviewPage(token: string, scope: string) {
+export async function portfolioPreviewPage(token: string, scope: string, allowUnwatermarked=false) {
   const started=performance.now();if(!/^[a-f0-9]{64}$/.test(token))throw new NotFoundException();prune();
   const cap=capabilities.get(token);if(!cap||cap.scope!==scope)throw new NotFoundException("Pregled nije dostupan ovom korisniku.");
+  if(!cap.segment.watermarked && (scope === "guest" || !allowUnwatermarked))throw new ForbiddenException("Premium pregled više nije dostupan. Osvježi pregled.");
   const pixelKey=`${cap.segment.key}:${cap.within}`;
   let result=pixels.get(pixelKey),cached=Boolean(result),renderMs=0,rasterMs=0;
   if(!result){
@@ -136,8 +139,8 @@ export async function portfolioPreviewPage(token: string, scope: string) {
           let generation=pendingPdfs.get(cap.segment.key);
           if(!generation){generation=permit(async()=>{
             let count=0;const at=performance.now();
-            const buffer=await generatePortfolioPdf(document.project,{logicalPage:cap.segment.logical<0?undefined:cap.segment.logical,pageOffset:cap.segment.offset,watermark:true,
-              watermarkPattern:cap.segment.key===hash({layoutKey:cap.segment.layoutKey,watermark:"pattern"}),onPageCount:n=>{count=n;}});
+            const buffer=await generatePortfolioPdf(document.project,{logicalPage:cap.segment.logical<0?undefined:cap.segment.logical,pageOffset:cap.segment.offset,watermark:cap.segment.watermarked,
+              watermarkPattern:cap.segment.watermarked,onPageCount:n=>{count=n;}});
             renderMs=performance.now()-at;
             if(count!==cap.segment.count){layouts.delete(cap.segment.layoutKey);throw new ServiceUnavailableException("Raspored je promijenjen. Osvježi pregled.");}
             while(pdfs.size&&(pdfs.size>=256||pdfBytes+buffer.length>16*1024*1024)){const key=pdfs.keys().next().value!;pdfBytes-=pdfs.get(key)!.buffer.length;pdfs.delete(key);}
@@ -147,7 +150,7 @@ export async function portfolioPreviewPage(token: string, scope: string) {
           pdf=await generation;
         }
         return permit(async()=>{
-        const rasterAt=performance.now(),screen=await portfolioScreenPreview(pdf!,true,undefined,[cap.within+1]);rasterMs=performance.now()-rasterAt;
+        const rasterAt=performance.now(),screen=await portfolioScreenPreview(pdf!,cap.segment.watermarked,undefined,[cap.within+1]);rasterMs=performance.now()-rasterAt;
         const data=JSON.parse(screen.buffer.toString());
         const pages=data.pages.map((p:any)=>({buffer:Buffer.from(p.src.split(",")[1],"base64"),width:p.width,height:p.height}));
         const entry:Pixels={pages,expires:Date.now()+TTL,size:pages.reduce((n:number,p:any)=>n+p.buffer.length,0)};
@@ -160,5 +163,6 @@ export async function portfolioPreviewPage(token: string, scope: string) {
     result=await pending;
   }
   const page=result.pages[0];if(!page)throw new NotFoundException();
-  return {...page,contentType:"image/jpeg",serverTiming:`preview_cache;desc="${cached?"hit":"miss"}", preview_pdf;dur=${renderMs.toFixed(1)}, preview_raster;dur=${rasterMs.toFixed(1)}, preview_total;dur=${(performance.now()-started).toFixed(1)}`};
+  const watermarked=cap.segment.watermarked;
+  return {...page,watermarked,contentType:"image/jpeg",serverTiming:`preview_cache;desc="${cached?"hit":"miss"}", preview_pdf;dur=${renderMs.toFixed(1)}, preview_raster;dur=${rasterMs.toFixed(1)}, preview_total;dur=${(performance.now()-started).toFixed(1)}`};
 }

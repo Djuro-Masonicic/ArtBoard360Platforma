@@ -128,6 +128,7 @@ test('document section choices preserve selected works and a CV-only PDF has no 
 });
 test('featured works and individually excluded sections follow the same actual document plan', async () => {
   const selection = defaultDocumentSelection(false); for (const key of Object.keys(selection.sections)) selection.sections[key] = key === 'featured';
+  selection.featuredArtworkIds = ['a','b'];
   const p = { ...project(cv()), documentSelection: selection, artworks: [{ id: 'a', isSelected: true, orderIndex: 0, title: 'Featured first', imageUrl: '' }, { id: 'b', isSelected: true, orderIndex: 1, title: 'Featured second', imageUrl: '' }] };
   const pages = await pdf(p); assert.equal(pages.length, 1); assert(pages[0].includes('IZDVOJENI RADOVI')); assert(!pages[0].includes('KONTAKT')); assert(!pages[0].includes('BIOGRAFIJA')); assert(p.artworks.every(work => work.isSelected)); // Minimal reference is an image-only grid.
 });

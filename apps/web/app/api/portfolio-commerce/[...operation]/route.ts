@@ -26,7 +26,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ ope
   let form: FormData;
   try { form = await new Request(request.url, { method: "POST", headers: { "Content-Type": request.headers.get("content-type") ?? "" }, body: bytes }).formData(); } catch { return new Response(null, { status: 400 }); }
   const query = new URLSearchParams();if(operation==="guest/live-preview") for(const key of ["detail","paged"])if(new URL(request.url).searchParams.get(key)==="1")query.set(key,"1");
-  const response = await fetch(`${serverEnv.apiBaseUrl}/portfolio-commerce/${operation}${query.size ? `?${query}` : ""}`, { method: "POST", body: form, cache: "no-store" });
+  const previewSession = operation === "guest/live-preview" ? await getArtistSessionToken() : null;
+  const target = previewSession ? "portfolio-projects/editor/standalone-preview" : `portfolio-commerce/${operation}`;
+  let response = await fetch(`${serverEnv.apiBaseUrl}/${target}${query.size ? `?${query}` : ""}`, { method: "POST", body: form, cache: "no-store",
+    ...(previewSession ? { headers: { Authorization: `Bearer ${previewSession}` } } : {}) });
+  // An expired login still permits the ordinary marked anonymous preview.
+  if (previewSession && response.status === 401) response = await fetch(`${serverEnv.apiBaseUrl}/portfolio-commerce/${operation}${query.size ? `?${query}` : ""}`, { method: "POST", body: form, cache: "no-store" });
   if (operation === "guest/purchase" && response.ok) {
     const purchase = await response.json(), secret = String(form.get("deliverySecret") ?? "");
     (await cookies()).set(`portfolio_delivery_${purchase.id}`, secret, { httpOnly: true, sameSite: "strict", secure: process.env.NODE_ENV === "production", path: `/api/portfolio-commerce/purchases/${purchase.id}`, maxAge: 7 * 86400 });

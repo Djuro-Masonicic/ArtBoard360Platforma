@@ -14,13 +14,15 @@ Uploadovane fotografije ne šalju se ponovo uz svaku promjenu teksta. Server vra
 
 ## Zaštita pregleda
 
-- Svi pregledi su označeni, uključujući Premium naloge sa raspoloživom kvotom. Pregled ne troši kvotu.
-- PDF bufferi, izvorni PDF objekti i čiste renderovane stranice ne napuštaju server kroz nove preview endpointe. Nema HTML/CSS replike iz koje bi se rekonstruisao čist dokument.
+- Premium vlasnik dobija čiste slike ekranskog pregleda, nezavisno od preostale kvote. Status i rok važenja se provjeravaju iz baze na serveru; ostali nalozi i gosti dobijaju ponavljajući žig iz Detaljnog pregleda. Pregled ne troši kvotu, a PDF datoteka i dalje nastaje samo kroz postojeći izvoz.
+- PDF bufferi i izvorni PDF objekti ne napuštaju server kroz preview endpointe. Premium dobija JPEG slike ograničene rezolucije bez žiga, a ne izvorni dokument.
 - Vodeni žig je ugrađen u piksele JPEG slike. Uklanjanje DOM elementa, CSS-a ili sloja u PDF čitaču ne uklanja ga.
-- Uobičajeni pregled zadržava ArtBoard znak; Detaljni pregled koristi ponovljene neutralne znakove.
+- Uobičajeni i Detaljni pregled koriste isti ponavljajući neutralni žig kada korisnik nema Premium pristup.
 - Owner slika traži prijavljenu sesiju i token vezan za isti nalog. Guest slika ima zasebnu nepredvidivu capability adresu; owner token ne radi na guest endpointu i obratno.
-- Preview odgovori imaju `Cache-Control: no-store` (slike dodatno `private`), `X-Content-Type-Options: nosniff` i `X-Portfolio-Watermarked: true`. Klijent prihvata samo dozvoljene preview adrese i JPEG odgovore sa oznakom žiga.
+- Preview odgovori imaju `Cache-Control: no-store` (slike dodatno `private`), `X-Content-Type-Options: nosniff` i tačan boolean `X-Portfolio-Watermarked`. Klijent prihvata samo dozvoljene preview adrese i JPEG odgovore sa ovom oznakom. Za goste je obavezno `true`.
+- Ključevi keša i tokeni slika razdvajaju čistu i označenu verziju. Ruta vlasničke slike ponovo provjerava Premium pristup, uključujući istek, suspenziju i otkazivanje na kraju važećeg perioda, prije posluživanja čistih piksela iz keša. Već dostavljene slike ekrana korisnik može sačuvati; ne šalju se izvorni PDF, tekstualni slojevi ili pune rezolucije radova.
 - Privremene upload reference prihvataju se isključivo u preview postupku; ne daju pristup tuđim slikama niti pravo na završni izvoz.
+- Prazni Builder (`/portfolio-builder/new`) takođe koristi server provjeru prijave: proxy šalje autentifikovani pregled na zasebnu zaštićenu `standalone-preview` operaciju. Slike i upload reference ostaju vezane za prijavljeni nalog. Bez prijave ili sa isteklom sesijom koristi se označeni gostujući pregled. Checkout i kupovina ostaju odvojeni.
 
 Prikazane označene slike mogu se sačuvati ili fotografisati, kao svaki sadržaj na ekranu. Ova zaštita sprečava preuzimanje čistog izvornog PDF-a kroz pregled; nije obećanje da je snimak ekrana nemoguć. Postojeći postupak završnog izvoza, provjera prava i potrošnja kvote ostaju odvojeni. Postojeći razvojni testni izvoz i dalje je ograničen na development okruženje.
 

@@ -28,6 +28,8 @@
 .descriptionToggle:focus-visible { outline:2px solid #1673f2; outline-offset:4px; }.descriptionToggle:hover .description { color:var(--collection-ink); }.cardHeader .description[data-expanded=true] { display:block; -webkit-line-clamp:unset; overflow:visible; }
 .badge { flex:0 0 auto; display:inline-flex; align-items:center; min-height:26px; padding:0 10px; border-radius:999px; box-shadow:0 0 0 1px var(--collection-line) inset; font-size:11.5px; font-weight: var(--ab-type-heading-weight, 700); }
 .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(104px,1fr)); gap:12px; }
+.tileWrap { position:relative; min-width:0; }
+.tileWrap .tile { width:100%; }
 .tile { border:0; cursor:pointer; padding:0; background:transparent; display:flex; flex-direction:column; gap:6px; text-align:left; transition:opacity .2s; color:inherit; min-width:0; }
 .unselected { opacity:.6; }
 .image { position:relative; display:block; width:100%; aspect-ratio:4/5; border-radius:10px; overflow:hidden; background:#eef0f4; }

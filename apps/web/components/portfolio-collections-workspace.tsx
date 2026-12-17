@@ -7,6 +7,7 @@ import { ApiError } from "@/services/api";
 import { commandPortfolioCollections, getPortfolioCatalog, getPortfolioPublishPlan, uploadPortfolioSnapshotCover, type PortfolioCatalog, type PublishPlan } from "@/services/portfolio-collections";
 import styles from "./portfolio-collections-workspace.module.css";
 import { PortfolioConfirmDialog } from "./portfolio-confirm-dialog";
+import { PortfolioFeaturedButton } from "./portfolio-featured-button";
 
 export function CollectionDialog({ title, theme, onClose, children }: { title: string; theme: string; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -18,7 +19,7 @@ export function CollectionDialog({ title, theme, onClose, children }: { title: s
 }
 
 type Dialog = { kind: "create" | "edit" | "picker" | "import" | "publish" | "delete"; id?: string };
-export function PortfolioCollectionsWorkspace({ project, onProject, theme, embedded = false }: { project: PortfolioProject; onProject: (p: PortfolioProject) => void; theme: string; embedded?: boolean }) {
+export function PortfolioCollectionsWorkspace({ project, onProject, theme, embedded = false, onToggleFeatured, isSaving = false }: { project: PortfolioProject; onProject: (p: PortfolioProject) => void; theme: string; embedded?: boolean; onToggleFeatured?: (id: string) => void; isSaving?: boolean }) {
   const [busy, setBusy] = useState(false), [error, setError] = useState("");
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const plan = buildPortfolioDocumentPlan(project);
@@ -62,12 +63,12 @@ export function PortfolioCollectionsWorkspace({ project, onProject, theme, embed
           <button disabled={busy} onClick={() => setDialog({kind:"delete", id:collection.id})}>Ukloni kolekciju iz portfolija</button>
         </div></details> : null}
       </div>
-      {included ? <div className={styles.grid}>{works.map(work => <button className={`${styles.tile} ${!work.isSelected ? styles.unselected : ""}`} type="button" aria-pressed={work.isSelected}
+      {included ? <div className={styles.grid}>{works.map(work => <div className={styles.tileWrap} key={work.id}><button className={`${styles.tile} ${!work.isSelected ? styles.unselected : ""}`} type="button" aria-pressed={work.isSelected}
         aria-label={`${work.isSelected ? "Isključi" : "Izaberi"} rad ${work.title || "Bez naziva"}`} key={work.id} disabled={busy}
         onClick={() => void command({ action: "select", artworkIds: [work.id], selected: !work.isSelected })}>
         <span className={styles.image}><img src={work.imageUrl} alt="" />{work.isSelected ? <span className={styles.selection}><Tick /></span> : null}</span>
         <span className={styles.workTitle}>{work.title || "Bez naziva"}</span>
-      </button>)}<button className={styles.add} type="button" aria-label="Dodaj radove" disabled={busy} onClick={() => setDialog({ kind: "picker", id: collection?.id })}><span aria-hidden="true">+</span>Dodaj radove</button></div> : null}
+      </button>{onToggleFeatured && <PortfolioFeaturedButton title={work.title || "Bez naziva"} active={plan.documentSelection.featuredArtworkIds?.includes(work.id) ?? false} disabled={busy || isSaving} onClick={() => onToggleFeatured(work.id)}/>}</div>)}<button className={styles.add} type="button" aria-label="Dodaj radove" disabled={busy} onClick={() => setDialog({ kind: "picker", id: collection?.id })}><span aria-hidden="true">+</span>Dodaj radove</button></div> : null}
     </section>;
   }
   return <div className={styles.workspace}>

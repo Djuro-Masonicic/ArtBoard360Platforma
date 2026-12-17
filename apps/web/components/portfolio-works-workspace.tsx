@@ -4,6 +4,7 @@ import { useRef, useState, type ReactNode } from "react";
 import type { PortfolioProject } from "@/types/api";
 import type { UpdatePortfolioArtworkPayload } from "@/services/portfolio-projects";
 import styles from "./portfolio-works-workspace.module.css";
+import { PortfolioFeaturedButton } from "./portfolio-featured-button";
 
 type Artwork = PortfolioProject["artworks"][number];
 type Props = {
@@ -19,6 +20,8 @@ type Props = {
   onChooseArtworks: () => void;
   onUploadArtworks: (files: FileList | null) => void;
   onToggleArtwork: (id: string, selected: boolean) => void;
+  featuredArtworkIds?: string[];
+  onToggleFeatured?: (id: string) => void;
   onUpdateArtwork: (id: string, payload: UpdatePortfolioArtworkPayload) => void;
   onReorderArtwork: (dragged: string, target: string) => void;
   onPrevious: () => void;
@@ -27,7 +30,7 @@ type Props = {
 };
 
 export function PortfolioWorksWorkspace({ artworks, selectedArtworks, collectionsMode, isMemoryGuest, isBusy, isUploadingArtwork, collectionsContent, collections = [], totalSteps = collectionsMode ? 5 : 4,
-  onChooseArtworks, onUploadArtworks, onToggleArtwork, onUpdateArtwork, onReorderArtwork, onPrevious, onNext, nextStepLabel = "Dizajn" }: Props) {
+  onChooseArtworks, onUploadArtworks, onToggleArtwork, featuredArtworkIds = [], onToggleFeatured, onUpdateArtwork, onReorderArtwork, onPrevious, onNext, nextStepLabel = "Dizajn" }: Props) {
   const input = useRef<HTMLInputElement>(null);
   const [dragged, setDragged] = useState<string | null>(null), [target, setTarget] = useState<string | null>(null);
   const [grouped, setGrouped] = useState(true);
@@ -37,7 +40,7 @@ export function PortfolioWorksWorkspace({ artworks, selectedArtworks, collection
     <header className={styles.header}><div className={styles.headerCopy}>
       <span className={styles.eyebrow}>Korak 2 od {totalSteps}</span>
       <h1 className={styles.heading}>{collectionsMode ? "Radovi i kolekcije" : "Radovi i detalji"}</h1>
-      <p className={styles.subtitle}>Izaberi radove i redoslijed, pa dopuni naziv, tehniku, dimenzije i opis.</p>
+      <p className={styles.subtitle}>Izaberi radove i redoslijed, pa dopuni naziv, tehniku, dimenzije i opis. Zvjezdicom označi radove za galeriju „Izdvojeni radovi”.</p>
     </div></header>
     <div className={styles.body}>
       {collectionsContent}
@@ -50,7 +53,7 @@ export function PortfolioWorksWorkspace({ artworks, selectedArtworks, collection
       </div>
       <section className={styles.card} aria-label="Radovi u portfoliju">
         <div className={styles.cardCopy}><span className={styles.cardTitle}>Radovi u portfoliju</span><span className={styles.cardHelp}>Klikni na rad da ga dodaš ili ukloniš. Redoslijed izbora je redoslijed u PDF-u.</span></div>
-        {artworks.length ? <div className={styles.grid}>{artworks.map(artwork => <button key={artwork.id} type="button" className={`${styles.tile} ${dragged === artwork.id ? styles.dragging : ""} ${target === artwork.id && dragged !== artwork.id ? styles.dragTarget : ""}`}
+        {artworks.length ? <div className={styles.grid}>{artworks.map(artwork => <div className={styles.tileWrap} key={artwork.id}><button type="button" className={`${styles.tile} ${dragged === artwork.id ? styles.dragging : ""} ${target === artwork.id && dragged !== artwork.id ? styles.dragTarget : ""}`}
           aria-label={`${artwork.isSelected ? "Isključi" : "Izaberi"} rad ${artwork.title || "Bez naziva"}`} aria-pressed={artwork.isSelected} disabled={isBusy}
           draggable={!isBusy} onDragStart={event => { event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData("text/plain", artwork.id); setDragged(artwork.id); }}
           onDragOver={event => { event.preventDefault(); setTarget(artwork.id); }} onDragEnd={() => { setDragged(null); setTarget(null); }}
@@ -58,7 +61,7 @@ export function PortfolioWorksWorkspace({ artworks, selectedArtworks, collection
           onClick={() => onToggleArtwork(artwork.id, !artwork.isSelected)}>
           <span className={`${styles.image} ${artwork.isSelected ? styles.selected : ""}`}><img src={artwork.imageUrl} alt="" draggable={false} />{positions.has(artwork.id) ? <span className={styles.number}>{positions.get(artwork.id)}</span> : null}</span>
           <span className={styles.tileCopy}><span className={styles.tileTitle}>{artwork.title || "Bez naziva"}</span><span className={styles.tileMeta}>{[artwork.technique, artwork.year].filter(Boolean).join(", ")}</span></span>
-        </button>)}</div> : <p className={styles.empty}>{isMemoryGuest ? "Još nema radova u ovoj privremenoj sesiji." : "Još nema radova u ovom draftu."}</p>}
+        </button>{onToggleFeatured && <PortfolioFeaturedButton title={artwork.title || "Bez naziva"} active={featuredArtworkIds.includes(artwork.id)} disabled={isBusy} onClick={() => onToggleFeatured(artwork.id)}/>}</div>)}</div> : <p className={styles.empty}>{isMemoryGuest ? "Još nema radova u ovoj privremenoj sesiji." : "Još nema radova u ovom draftu."}</p>}
       </section>
       <section className={styles.card} aria-label="Detalji radova">
         <div className={styles.detailsHeader}><span className={styles.cardTitle}>Detalji radova</span><span className={styles.detailsNote}>Izmjene važe za ovaj PDF, profil ostaje isti.</span></div>

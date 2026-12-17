@@ -3,7 +3,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { PortfolioCommerceService, contentHash, frozenPortfolio } from "./portfolio-commerce.service";
 import { hasPremiumAccess } from "../artist-subscriptions/subscription-access";
 import { portfolioScreenPreview, portfolioWatermarkedPreviewPdf } from "./portfolio-live-preview";
-import { portfolioPagedPreview } from "./portfolio-paged-preview";
+import { portfolioPagedPreview, portfolioPreviewPage } from "./portfolio-paged-preview";
 import {
   PortfolioPaymentStatus,
   PortfolioProjectStatus,
@@ -551,6 +551,7 @@ export class PortfolioProjectsService {
 
     const pdfBuffer = await portfolioWatermarkedPreviewPdf(await generatePortfolioPdf(portfolioProject, {
       watermark: true,
+      watermarkPattern: true,
     }));
     const safeArtistName = portfolioProject.artistName
       .toLowerCase()
@@ -570,12 +571,23 @@ export class PortfolioProjectsService {
     return this.renderLivePreview(project, accountId);
   }
 
-  async renderLivePreview(project: Parameters<typeof generatePortfolioPdf>[0], accountId: string, paged = false) {
-    // Even prepaid/Premium credits must be consumed through the export flow.
-    // A preview must never contain clean page pixels that bypass that flow.
-    if (paged) return portfolioPagedPreview(project, accountId);
-    const buffer = await generatePortfolioPdf(project, { watermark: true });
-    return portfolioScreenPreview(buffer, true);
+  async previewWatermarked(accountId: string) {
+    const subscription = await this.prisma.artistSubscription.findUnique({ where: { artistAccountId: accountId } });
+    return !hasPremiumAccess(subscription);
+  }
+
+  async previewPage(accountId: string, token: string) {
+    // Recheck even cached clean pixels after membership expires or is suspended.
+    return portfolioPreviewPage(token, accountId, !(await this.previewWatermarked(accountId)));
+  }
+
+  async renderLivePreview(project: Parameters<typeof generatePortfolioPdf>[0], accountId: string, paged = false, detailed = false, uploads: ReadonlyMap<string,string> = new Map()) {
+    const watermarked = await this.previewWatermarked(accountId);
+    // Only screen-sized JPEGs leave this flow; clean PDF export still spends quota.
+    if (paged) return portfolioPagedPreview(project, accountId, detailed, uploads, watermarked);
+    let kinds: string[] = [];
+    const buffer = await generatePortfolioPdf(project, { watermark: watermarked, watermarkPattern: watermarked, onPageKinds: value => { kinds = value; } });
+    return portfolioScreenPreview(buffer, watermarked, kinds);
   }
 
   async generateTransientPreview(id: string, accountId: string, dto: UpdatePortfolioProjectDto & { artworks?: Array<UpdatePortfolioArtworkDto & { id: string }> }, live = false, paged = false) {
@@ -596,7 +608,7 @@ export class PortfolioProjectsService {
     let pageCount = buildPortfolioDocumentPlan(project).pageCount;
     const preview = Object.fromEntries(Object.entries(data).filter(([, value]) => value !== undefined));
     if (live) return this.renderLivePreview({ ...project, ...preview, artworks } as PortfolioProjectWithRelations, accountId, paged);
-    const buffer = await portfolioWatermarkedPreviewPdf(await generatePortfolioPdf({ ...project, ...preview, artworks } as PortfolioProjectWithRelations, { watermark: true, onPageCount: count => { pageCount = count; } }));
+    const buffer = await portfolioWatermarkedPreviewPdf(await generatePortfolioPdf({ ...project, ...preview, artworks } as PortfolioProjectWithRelations, { watermark: true, watermarkPattern: true, onPageCount: count => { pageCount = count; } }));
     return { buffer, pageCount, contentType: "application/pdf", watermarked: true };
   }
 

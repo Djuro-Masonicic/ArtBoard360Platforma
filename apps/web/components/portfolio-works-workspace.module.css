@@ -4,6 +4,9 @@
 .previous { composes: ab-cta-secondary from global; }
 
 .mobileValidation { display:none; }
+.tileWrap { position:relative; min-width:0; }
+.tileWrap .tile { width:100%; }
+.tileWrap .number { left:auto; right:8px; }
 .workspace {
   --works-card:#fff; --works-ink:#111318; --works-secondary:#4a5061;
   --works-muted:#6b7184; --works-label:#3b4050; --works-line:#e3e6ee;

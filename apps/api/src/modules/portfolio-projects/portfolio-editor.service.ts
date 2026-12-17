@@ -1,5 +1,4 @@
-import { portfolioWatermarkedPreviewPdf, portfolioScreenPreview } from "./portfolio-live-preview";
-import { portfolioPagedPreview } from "./portfolio-paged-preview";
+import { portfolioWatermarkedPreviewPdf } from "./portfolio-live-preview";
 import {previewUploadImage} from "./portfolio-preview-uploads";
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
 import { randomUUID, createHash } from "node:crypto";
@@ -28,6 +27,13 @@ const order = (value: any, fallback: number) => { if (value === undefined) retur
 export class PortfolioEditorService {
   constructor(private readonly prisma: PrismaService, private readonly collections: PortfolioCollectionsService,
     private readonly projects: PortfolioProjectsService, private readonly guest: PortfolioGuestService, private readonly storage: R2StorageService) {}
+
+  previewPage(owner: string, token: string) { return this.projects.previewPage(owner, token); }
+
+  async renderStandalone(owner: string, document: string, files: Express.Multer.File[], paged: boolean, detailed: boolean) {
+    const snapshot = await this.guest.snapshot(document, files, true, owner);
+    return this.projects.renderLivePreview(snapshot, owner, paged, detailed, this.guest.previewImages(snapshot));
+  }
 
   async seed(owner: string) {
     const s = await this.collections.captureSource(owner);
@@ -121,10 +127,8 @@ export class PortfolioEditorService {
     if (clean && env.nodeEnv !== "development") throw new NotFoundException();
     const { project, uploads } = await this.prepare(owner, this.input(document), files, live||detailed);
     if (!buildPortfolioDocumentPlan(project).pages.length) throw new BadRequestException("Izaberi sadržaj PDF-a.");
-    if (paged && (live || detailed)) return portfolioPagedPreview(project, owner, detailed, uploads);
-    if (detailed) { let kinds: string[] = []; const pdf = await generatePortfolioPdf(project, { watermark: true, watermarkPattern: true, onPageKinds: value => { kinds = value; } }); return portfolioScreenPreview(pdf, true, kinds); }
-    if (live) return this.projects.renderLivePreview(project, owner);
-    let count = 0; const buffer = await generatePortfolioPdf(project, { watermark: !clean, onPageCount: n => { count = n; } }); return { buffer: clean ? buffer : await portfolioWatermarkedPreviewPdf(buffer), count, contentType: "application/pdf", watermarked: !clean };
+    if (live || detailed) return this.projects.renderLivePreview(project, owner, paged, detailed, uploads);
+    let count = 0; const buffer = await generatePortfolioPdf(project, { watermark: !clean, watermarkPattern: !clean, onPageCount: n => { count = n; } }); return { buffer: clean ? buffer : await portfolioWatermarkedPreviewPdf(buffer), count, contentType: "application/pdf", watermarked: !clean };
   }
   async save(owner: string, document: string, files: Express.Multer.File[]) {
     const raw = this.input(document), id = identity(raw.saveKey);

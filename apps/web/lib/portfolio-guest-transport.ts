@@ -2,6 +2,7 @@ import type { GuestPortfolioMemoryAdapter } from "./guest-portfolio-memory";
 import type { PortfolioProject } from "@/types/api";
 import type { UpdatePortfolioProjectPayload } from "@/services/portfolio-projects";
 import {appendPortfolioImage,clearPreviewUploads,rememberPreviewUploads} from "./portfolio-preview-uploads";
+import { getDocumentSelection } from "@artboard/portfolio-document-plan";
 const normalized = new WeakMap<File, Promise<Blob>>();
 export async function forTransport(file: File) {
   if (file.size <= 1024 * 1024) return file;
@@ -40,6 +41,8 @@ export async function guestDocumentForm(project: PortfolioProject, adapter: Gues
   for (const key of ["profileImageUrl", "coverImageUrl", "collectionCoverUrl"]) { const ref = await image(data[key] as string); if (ref) data[key] = ref; }
   const artworks = [];
   for (const row of project.artworks) artworks.push({ ...Object.fromEntries(artworkFields.filter(key => (row as any)[key] != null).map(key => [key, (row as any)[key]])), imageUrl: await image(row.imageUrl) });
+  const selection = getDocumentSelection(project);
+  if (selection.featuredArtworkIds) data.documentSelection = { ...selection, featuredArtworkIds: project.artworks.flatMap((work,index) => selection.featuredArtworkIds!.includes(work.id) ? [`guest-work-${index}`] : []) };
   form.append("document", JSON.stringify({ project: data, artworks })); form.append("operationKey", operationKey); form.append("deliverySecret", deliverySecret);
   return form;
 }

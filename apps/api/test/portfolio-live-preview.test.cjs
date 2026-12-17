@@ -13,7 +13,8 @@ function select(project, key){const selection=defaultDocumentSelection(false);fo
 async function text(bytes){const {getDocument}=await import('pdfjs-dist/legacy/build/pdf.mjs');const task=getDocument({data:new Uint8Array(bytes)});try{const doc=await task.promise;let value='';for(let n=1;n<=doc.numPages;n++)value+=(await(await doc.getPage(n)).getTextContent()).items.map(x=>x.str).join(' ');return value}finally{await task.destroy()}}
 test('live preview checks current verified entitlement, returns bounded pixels, never PDF bytes or storage links',async()=>{
  const fixture=select(await minimalFixture(),'cover');fixture.artistAccountId='owner-a';
- let quota={plan:'PREMIUM',remaining:1},calls=[];const service=new PortfolioProjectsService({}, {}, undefined,{entitlement:async owner=>{calls.push(owner);return quota}});
+ const active={plan:'PLATINUM',status:'ACTIVE',currentPeriodStart:new Date(Date.now()-60_000),currentPeriodEnd:new Date(Date.now()+3_600_000)};
+ let subscription=active,calls=[];const service=new PortfolioProjectsService({artistSubscription:{findUnique:async({where})=>{calls.push(where.artistAccountId);return subscription}}}, {});
  service.readProject=async()=>structuredClone(fixture);
  const original=structuredClone(fixture);const clean=await service.generateLivePreview(fixture.id,'owner-a');
  assert.equal(clean.contentType,'application/json');assert.equal(clean.watermarked,false);assert(!clean.buffer.subarray(0,4).equals(Buffer.from('%PDF')));
@@ -21,11 +22,12 @@ test('live preview checks current verified entitlement, returns bounded pixels, 
  const fs=require('node:fs'),out=path.resolve(__dirname,'../../../.tmp/portfolio-preview');fs.mkdirSync(out,{recursive:true});fs.writeFileSync(path.join(out,'premium.json'),clean.buffer);
  const image=Buffer.from(result.pages[0].src.split(',')[1],'base64'),meta=await sharp(image).metadata();assert(meta.width<=640&&meta.height<=920);assert.equal(meta.format,'jpeg');
  assert(!clean.buffer.includes(Buffer.from('storagePath')));assert(!clean.buffer.includes(Buffer.from('pdfUrl')));
- quota={plan:'PREMIUM',remaining:0};const exhausted=await service.generateLivePreview(fixture.id,'owner-a');assert.equal(exhausted.watermarked,true);assert.notDeepEqual(exhausted.buffer,clean.buffer);
+ subscription={...active,status:'EXPIRED',currentPeriodEnd:new Date(Date.now()-1000)};const exhausted=await service.generateLivePreview(fixture.id,'owner-a');assert.equal(exhausted.watermarked,true);assert.notDeepEqual(exhausted.buffer,clean.buffer);
  assert.notEqual(JSON.parse(exhausted.buffer).pages[0].src,result.pages[0].src,'watermark must be baked into image pixels, not just a JSON flag');
  fs.writeFileSync(path.join(out,'watermarked.json'),exhausted.buffer);
- quota={plan:'FREE',remaining:1};assert.equal((await service.generateLivePreview(fixture.id,'owner-a')).watermarked,true);
- quota={plan:'PREMIUM',remaining:4};assert.equal((await service.generateLivePreview(fixture.id,'owner-a')).watermarked,false);
+ subscription=null;assert.equal((await service.generateLivePreview(fixture.id,'owner-a')).watermarked,true);
+ subscription={...active,suspendedAt:new Date()};assert.equal((await service.generateLivePreview(fixture.id,'owner-a')).watermarked,true);
+ subscription=active;assert.equal((await service.generateLivePreview(fixture.id,'owner-a')).watermarked,false);
  assert.deepEqual(fixture,original);assert(calls.every(owner=>owner==='owner-a'));
 });
 test('foreign owner, anonymous, missing and orphan projects cannot get a clean preview',async()=>{
@@ -48,7 +50,7 @@ test('Guest and signed-in memory preview services expose flattened previews with
  const snapshot=await guest.snapshot(JSON.stringify({project:{artistName:'Guest fixture',email:'guest@example.invalid',biography:'Only real biography'},artworks:[]}),[]);
  const guestPreview=await guest.preview(snapshot);assert(guestPreview.count>0);assert.equal((await text(guestPreview.buffer)).trim(),'');
  const {PortfolioEditorService}=require('../src/modules/portfolio-projects/portfolio-editor.service');
- const fixture=select(await minimalFixture(),'cover'),projects=new PortfolioProjectsService({}, {},undefined,{entitlement:async owner=>{assert.equal(owner,'verified-owner');return{plan:'PREMIUM',remaining:1}}});
+ const fixture=select(await minimalFixture(),'cover'),projects=new PortfolioProjectsService({artistSubscription:{findUnique:async({where})=>{assert.equal(where.artistAccountId,'verified-owner');return{plan:'PLATINUM',status:'ACTIVE',currentPeriodStart:new Date(Date.now()-60_000),currentPeriodEnd:new Date(Date.now()+3_600_000)}}}}, {});
  const editor=new PortfolioEditorService({}, {},projects,guest,{});
  editor.prepare=async owner=>{assert.equal(owner,'verified-owner');return{project:fixture}};
  const input=JSON.stringify({project:{artistName:'Memory fixture'},artworks:[],collections:[]});

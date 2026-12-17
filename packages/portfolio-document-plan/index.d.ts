@@ -4,7 +4,7 @@ export interface PlanProject<A extends PlanArtwork, C extends PlanCollection> { 
 export type DocumentPage = { kind: "cover" | "profile" | "featured" | "contact" | "cv" } | { kind: "collection"; collectionId: string | null } | { kind: "artwork"; artworkId: string };
 export function buildPortfolioDocumentPlan<A extends PlanArtwork, C extends PlanCollection>(project: PlanProject<A, C>): {
   format: number; groups: Array<{ collection: C | null; artworks: A[]; legacyIntro: boolean }>; documentSelection: DocumentSelection;
-  selectedArtworks: A[]; pages: DocumentPage[]; pageCount: number; collectionCount: number; artworkCount: number;
+  selectedArtworks: A[]; featuredArtworks: A[]; pages: DocumentPage[]; pageCount: number; collectionCount: number; artworkCount: number;
 };
 export type PortfolioCvRowKey = "education" | "experience" | "exhibitions" | "awards" | "certificates" | "publications";
 export type PortfolioCvRow = { id: string; values: Record<string, string> };
@@ -14,7 +14,7 @@ export function parsePortfolioCv(value: unknown): PortfolioCvData;
 export function readPortfolioCv(value: unknown): PortfolioCvData | null;
 export function portfolioCvBlocks(value: unknown, language?: string): Array<{ title: string; items: string[] }>;
 export type DocumentSection = 'cover' | 'profile' | 'featured' | 'collections' | 'artworks' | 'cv' | 'contact';
-export type DocumentSelection = { version: 1; scope: 'PORTFOLIO' | 'CV'; sections: Record<DocumentSection, boolean> };
+export type DocumentSelection = { version: 1; scope: 'PORTFOLIO' | 'CV'; sections: Record<DocumentSection, boolean>; featuredArtworkIds?: string[] };
 export const DOCUMENT_SECTIONS: readonly DocumentSection[];
 export function defaultDocumentSelection(includeCv?: boolean): DocumentSelection;
 export function parseDocumentSelection(value: unknown): DocumentSelection;

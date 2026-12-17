@@ -92,7 +92,7 @@ test('first explicit save preserves edits, collections, ordering, CV and page se
   const s = await seed(), d = document(s), before = await counts(), original = await h.legacy.artwork.findMany({ where: { artistId: f.a.artist.id }, orderBy: { id: 'asc' } });
   d.project.artistName = 'Edited only inside portfolio'; d.project.motto = 'Memory becomes a draft';
   d.project.cvSections = { version: 1, education: [], experience: [], exhibitions: [], awards: [], certificates: [], publications: [], skills: 'Drawing from memory', programs: '' };
-  d.project.documentSelection = { version: 1, scope: 'PORTFOLIO', sections: { cover: true, profile: false, featured: true, collections: true, artworks: true, cv: false, contact: true } };
+  d.project.documentSelection = { version: 1, scope: 'PORTFOLIO', sections: { cover: true, profile: false, featured: true, collections: true, artworks: true, cv: false, contact: true }, featuredArtworkIds: d.artworks.slice(0,2).map(w=>w.id) };
   const c = { id: randomUUID(), title: 'Manual collection', description: 'Local changes', year: '2026', orderIndex: 0, isIncluded: false };
   d.collections.push(c); d.artworks[0].portfolioCollectionId = c.id; d.artworks[0].title = 'Manual title'; d.artworks[0].collectionOrderIndex = 4;
   d.artworks[1].isSelected = false;
@@ -100,6 +100,7 @@ test('first explicit save preserves edits, collections, ordering, CV and page se
   assert.equal(r.body.id, d.saveKey); assert.equal(r.body.artistAccountId, f.a.account.id); assert.equal(r.body.artistName, d.project.artistName);
   assert.equal(r.body.motto, d.project.motto); assert.equal(r.body.collections.length, 1); assert.equal(r.body.collections[0].isIncluded, false);
   assert.equal(r.body.cvSections.skills, 'Drawing from memory');
+  assert.deepEqual(r.body.documentSelection.featuredArtworkIds,d.project.documentSelection.featuredArtworkIds);
   const work = r.body.artworks.find(w => w.title === 'Manual title'); assert(work); assert.equal(work.portfolioCollectionId, r.body.collections[0].id); assert.equal(work.collectionOrderIndex, 4);
   assert.notEqual(work.imageUrl, d.artworks[0].imageUrl); assert.notEqual(work.storagePath, f.a.artworks[0].storagePath);
   assert.equal(r.body.artworks.find(w => w.sourceArtworkId === d.artworks[1].sourceArtworkId).isSelected, false);

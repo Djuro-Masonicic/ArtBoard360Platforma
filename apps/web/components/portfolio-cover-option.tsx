@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import type { MinimalDesign } from "@artboard/portfolio-document-plan";
+import { buildPortfolioDocumentPlan, type MinimalDesign } from "@artboard/portfolio-document-plan";
 import type { PortfolioProject } from "@/types/api";
 import { MinimalCoverPreview } from "./portfolio-design-workspace";
 import styles from "./portfolio-cover-option.module.css";
@@ -38,7 +38,7 @@ export function PortfolioCoverOption({ cover, name, selected, project, printStyl
     {position && createPortal(<div className={styles.preview} style={position} aria-hidden="true" data-cover-hover={cover}>
       <div className={styles.paper}><MinimalCoverPreview cover={cover} printStyle={printStyle} data={{
         artistName: project.artistName, discipline: project.discipline ?? "", coverImage: project.coverImageUrl || project.artworks.find(work => work.isSelected)?.imageUrl,
-        profileImage: project.profileImageUrl, artworkCount: project.artworks.filter(work => work.isSelected).length,
+        profileImage: project.profileImageUrl, artworkCount: buildPortfolioDocumentPlan(project).featuredArtworks.length,
         qrTarget: project.artboardProfileUrl || project.websiteUrl, location: project.location, includeBranding: project.includeBranding,
       }}/></div><span>{cover} · {name}</span>
     </div>, document.body)}

@@ -15,7 +15,7 @@ export class PortfolioGuestService {
   private readonly previewUploads=new WeakMap<object,Map<string,string>>();
   // Both transient preview and checkout use this same bounded, allowlisted
   // contract. URLs from the network are never accepted for anonymous rendering.
-  async snapshot(document: string, files: Express.Multer.File[], live = false) {
+  async snapshot(document: string, files: Express.Multer.File[], live = false, previewScope = "guest") {
     let input: any;
     try { input = JSON.parse(document); } catch { throw new BadRequestException("Neispravan sadržaj portfolija."); }
     if (!input || typeof input !== "object" || Array.isArray(input) || Object.keys(input).some(key => !["project", "artworks"].includes(key))) throw new BadRequestException("Nepoznata polja portfolija.");
@@ -33,7 +33,7 @@ export class PortfolioGuestService {
     const images = await this.normalizeImages(files);
     const image = (value?: string) => {
       if (!value) return null;
-      if(live&&value.startsWith("preview-upload:"))return previewUploadImage(value,"guest");
+      if(live&&value.startsWith("preview-upload:"))return previewUploadImage(value,previewScope);
       const result = images.get(value); if (!result) throw new BadRequestException("Slika mora biti priložena uz ovaj zahtjev."); return result;
     };
     const now = new Date(), id = "guest-document";
@@ -75,6 +75,7 @@ export class PortfolioGuestService {
     }
     return images;
   }
-  async preview(snapshot: any) { let count = 0; const buffer = await portfolioWatermarkedPreviewPdf(await generatePortfolioPdf(snapshot, { watermark: true, onPageCount: value => { count = value; } })); return { buffer, count }; }
-  async livePreview(snapshot: any, detailed = false, paged = false) { if (paged) return portfolioPagedPreview(snapshot,"guest",detailed,this.previewUploads.get(snapshot)); let kinds: string[] = []; return portfolioScreenPreview(await generatePortfolioPdf(snapshot, { watermark: true, watermarkPattern: detailed, onPageKinds: value => { kinds = value; } }), true, detailed ? kinds : undefined); }
+  previewImages(snapshot: object): ReadonlyMap<string,string> { return this.previewUploads.get(snapshot) ?? new Map(); }
+  async preview(snapshot: any) { let count = 0; const buffer = await portfolioWatermarkedPreviewPdf(await generatePortfolioPdf(snapshot, { watermark: true, watermarkPattern: true, onPageCount: value => { count = value; } })); return { buffer, count }; }
+  async livePreview(snapshot: any, detailed = false, paged = false) { if (paged) return portfolioPagedPreview(snapshot,"guest",detailed,this.previewUploads.get(snapshot)); let kinds: string[] = []; return portfolioScreenPreview(await generatePortfolioPdf(snapshot, { watermark: true, watermarkPattern: true, onPageKinds: value => { kinds = value; } }), true, kinds); }
 }

@@ -54,7 +54,7 @@ export function PortfolioExportPdfPages({ src, revision, onPageCount, labels = [
           const label = document.createElement("div"); label.className = styles.label!;
           const text = document.createElement("span"); text.textContent = `${String(index + 1).padStart(2, "0")} · ${cvOnly ? "CV" : names[index] || "Strana"}`; label.append(text);
           const image = document.createElement("img"); image.width = page.width; image.height = page.height;
-          image.alt = `PDF strana ${index + 1} sa vodenim žigom`; image.loading = "eager";
+          image.alt = `PDF strana ${index + 1} ${preview.watermarked ? "sa vodenim žigom" : "bez vodenog žiga"}`; image.loading = "eager";
           let imageUrl=page.src;
           if(preview.version===2)image.dataset.previewUrl=page.src;
           else {image.src=page.src;const bytes=Uint8Array.from(atob(page.src.split(",")[1]!),value=>value.charCodeAt(0));imageUrl=URL.createObjectURL(new Blob([bytes],{type:"image/jpeg"}));inlinePageUrls.current.set(group,imageUrl);}

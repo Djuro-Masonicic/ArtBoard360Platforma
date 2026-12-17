@@ -320,7 +320,7 @@ async function generatePortfolioDocumentMapWithTemplate(
     }
     if (page.kind === "cover") await context.coverPageForDesign(selectedArtworks[0]);
     else if (page.kind === "profile") await context.profilePageForDesign(selectedArtworks);
-    else if (page.kind === "featured") await context.featuredPages(selectedArtworks);
+    else if (page.kind === "featured") await context.featuredPages(plan.featuredArtworks);
     else if (page.kind === "collection") {
       const group = plan.groups.find(group => (group.collection?.id ?? null) === page.collectionId);
       if (group) await context.collectionPageForDesign(group.artworks, group.collection ?? undefined);
@@ -3066,7 +3066,7 @@ async function warmPortfolioImages(project: PortfolioProjectForPdf, page?: Retur
     ...project.artworks.filter(w => w.isSelected).map(w => w.imageUrl)];
   if (page && project.template === "INSTITUTIONAL_MINIMAL") {
     if (page.kind === "artwork") sources = [plan.selectedArtworks.find(w => w.id === page.artworkId)?.imageUrl];
-    else if (page.kind === "featured") sources = plan.selectedArtworks.map(w => w.imageUrl);
+    else if (page.kind === "featured") sources = plan.featuredArtworks.map(w => w.imageUrl);
     else if (page.kind === "collection") { const group = plan.groups.find(g => (g.collection?.id ?? null) === page.collectionId); sources = [group?.collection?.coverImageUrl, project.collectionCoverUrl, ...((group?.artworks.slice(0,3) ?? []).map(w => w.imageUrl))]; }
     else sources = [project.profileImageUrl, project.coverImageUrl || plan.selectedArtworks[0]?.imageUrl];
   }

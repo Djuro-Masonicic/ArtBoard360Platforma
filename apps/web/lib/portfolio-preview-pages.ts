@@ -1,13 +1,14 @@
 "use client";
 export type PreviewImage = {src:string;width:number;height:number};
-export type PreviewDocument = {version:1|2;kind:"portfolio-screen-preview";watermarked:true;pageCount:number;pages:PreviewImage[];pageKinds?:string[];expiresAt?:number};
+export type PreviewDocument = {version:1|2;kind:"portfolio-screen-preview";watermarked:boolean;pageCount:number;pages:PreviewImage[];pageKinds?:string[];expiresAt?:number};
 export function isProtectedPreviewUrl(src:string) {
   return /^\/api\/portfolio-editor\/preview-page\?token=[a-f0-9]{64}$/.test(src)||/^\/api\/portfolio-commerce\/guest\/preview-pages\/[a-f0-9]{64}$/.test(src);
 }
 export function parsePreviewDocument(value:any):PreviewDocument {
-  if(value?.kind!=="portfolio-screen-preview"||![1,2].includes(value.version)||value.watermarked!==true||!Number.isInteger(value.pageCount)||value.pageCount<1||value.pageCount>120||!Array.isArray(value.pages)||value.pages.length!==value.pageCount||
+  if(value?.kind!=="portfolio-screen-preview"||![1,2].includes(value.version)||typeof value.watermarked!=="boolean"||!Number.isInteger(value.pageCount)||value.pageCount<1||value.pageCount>120||!Array.isArray(value.pages)||value.pages.length!==value.pageCount||
     value.pages.some((p:any)=>typeof p.src!=="string"||!(p.width>0&&p.width<=640&&p.height>0&&p.height<=920)||!(value.version===2?isProtectedPreviewUrl(p.src):/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(p.src))))throw Error("Neispravan pregled portfolija.");
   if(value.version===2&&(!Number.isFinite(value.expiresAt)||value.expiresAt<=Date.now()))throw Error("Pregled je istekao.");
+  if(value.version===2&&!value.watermarked&&value.pages.some((p:PreviewImage)=>p.src.startsWith("/api/portfolio-commerce/guest/")))throw Error("Gost pregled mora imati vodeni žig.");
   if(value.pageKinds&&(!Array.isArray(value.pageKinds)||value.pageKinds.length!==value.pageCount||value.pageKinds.some((k:any)=>!["cover","profile","featured","collection","artwork","cv","contact"].includes(k))))throw Error("Neispravan raspored pregleda.");
   return value;
 }
@@ -27,8 +28,9 @@ export async function loadPreviewImage(src:string,signal:AbortSignal) {
     // Another observer may have loaded the same page while this request waited.
     const cached=images.get(src);if(cached&&cached.expires>Date.now())return cached.url;
     const response=await fetch(src,{cache:"no-store",signal:AbortSignal.any([signal,AbortSignal.timeout(45000)])});
-    if(!response.ok){const e=new Error("Stranica pregleda nije dostupna.") as Error&{expired?:boolean};e.expired=[404,410].includes(response.status);throw e;}
-    if(!response.headers.get("Content-Type")?.startsWith("image/jpeg")||response.headers.get("X-Portfolio-Watermarked")!=="true")throw Error("Pregled mora imati vodeni žig.");
+    if(!response.ok){const e=new Error("Stranica pregleda nije dostupna.") as Error&{expired?:boolean};e.expired=[401,403,404,410].includes(response.status);throw e;}
+    const marked=response.headers.get("X-Portfolio-Watermarked");
+    if(!response.headers.get("Content-Type")?.startsWith("image/jpeg")||!["true","false"].includes(marked??"")||(marked==="false"&&src.startsWith("/api/portfolio-commerce/guest/")))throw Error("Neispravna stranica pregleda.");
     const blob=await response.blob();if(blob.size>1024*1024)throw Error("Stranica pregleda je prevelika.");
     const concurrent=images.get(src);if(concurrent&&concurrent.expires>Date.now())return concurrent.url;
     const entry={url:URL.createObjectURL(blob),bytes:blob.size,expires:Date.now()+5*60_000};images.set(src,entry);imageBytes+=entry.bytes;
