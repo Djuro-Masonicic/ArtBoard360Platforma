@@ -10,6 +10,7 @@ import {
   UploadedFiles,
   UseGuards,
   UseInterceptors,
+  Header,
 } from "@nestjs/common";
 import { FileFieldsInterceptor } from "@nestjs/platform-express";
 import { memoryStorage } from "multer";
@@ -20,8 +21,13 @@ import {
   CreateArtistSubmissionDto,
   ListArtistSubmissionsQueryDto,
   UpdateArtistSubmissionDto,
+  RequestSubmissionRevisionDto,
+  SubmissionRevisionTokenDto,
+  ResubmitArtistSubmissionDto,
 } from "./artist-submissions.dto";
 import { ArtistSubmissionsService } from "./artist-submissions.service";
+import { SubmissionRevisionsService } from "./submission-revisions.service";
+import { SubmissionRevisionGuard } from "./submission-revision.guard";
 
 interface ArtistSubmissionFiles {
   portfolioPdf?: Express.Multer.File[];
@@ -32,7 +38,28 @@ interface ArtistSubmissionFiles {
 
 @Controller("artist-submissions")
 export class ArtistSubmissionsController {
-  constructor(private readonly artistSubmissionsService: ArtistSubmissionsService) {}
+  constructor(private readonly artistSubmissionsService: ArtistSubmissionsService, private readonly revisions: SubmissionRevisionsService) {}
+
+  @UseGuards(AdminAuthGuard)
+  @Post(":id/request-revision")
+  requestRevision(@Param("id", new ParseUUIDPipe({ version: "4" })) id: string, @Body() dto: RequestSubmissionRevisionDto) {
+    return this.revisions.request(id, dto);
+  }
+
+  @Post("revisions/context")
+  @UseGuards(SubmissionRevisionGuard)
+  @Header("Cache-Control", "no-store")
+  revisionContext(@Body() dto: SubmissionRevisionTokenDto) {
+    return this.revisions.context(dto.token);
+  }
+
+  @Post("revisions/resubmit")
+  @UseGuards(SubmissionRevisionGuard)
+  @Header("Cache-Control", "no-store")
+  @UseInterceptors(FileFieldsInterceptor([{ name: "featuredWorks", maxCount: 25 }], { storage: memoryStorage(), limits: { fileSize: env.maxUploadFileSizeBytes, files: 25 } }))
+  resubmitRevision(@Body() dto: ResubmitArtistSubmissionDto, @UploadedFiles() files: ArtistSubmissionFiles) {
+    return this.revisions.resubmit(dto, files.featuredWorks ?? []);
+  }
 
   @UseGuards(AdminAuthGuard)
   @Get()

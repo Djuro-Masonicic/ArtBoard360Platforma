@@ -1,639 +1,112 @@
 "use client";
-
-import { startTransition, useEffect, useState } from "react";
-
-import { useUiFeedback, useUiLoadingState } from "@/components/ui-feedback-provider";
+import { useEffect, useId, useRef, useState, type ReactNode, type KeyboardEventHandler } from "react";
+import { ArrowLeft, ArrowRight, Check, CheckCheck, ChevronLeft, ChevronRight, CircleAlert, ClipboardCheck, ExternalLink, FileText, Images, Link2, Mail, MessageSquare, Pencil, Plus, Save, ShieldCheck, Trash2, Undo2, UserRound, X } from "lucide-react";
+import { useUiFeedback } from "@/components/ui-feedback-provider";
+import { ArtBoardDisciplineIcon, artboardDisciplines } from "@/components/artboard-discipline-icons";
+import { ARTBOARD_DISCIPLINES } from "@/lib/artboard-disciplines";
 import type { ArtistSubmissionListItem, ArtistSubmissionStatus, Discipline } from "@/types/api";
-import { ApiError } from "@/services/api";
-import { updateArtistSubmission } from "@/services/artist-submissions";
+import { updateArtistSubmission, requestArtistSubmissionRevision } from "@/services/artist-submissions";
+import styles from "./admin-admission-editor.module.css";
 
-interface AdminAdmissionEditorProps {
-  disciplines: Discipline[];
-  submission: ArtistSubmissionListItem;
-}
+const tabs = [
+  {id:"overview",label:"Pregled prijave",icon:ClipboardCheck,description:"Najvažnije informacije na jednom mjestu."},
+  {id:"data",label:"Podaci i discipline",icon:UserRound,description:"Kontakt, predstavljanje i umjetničke discipline."},
+  {id:"texts",label:"Biografija i tekstovi",icon:FileText,description:"Pročitaj tekstove ili ih uredi prije objave."},
+  {id:"artworks",label:"Radovi i fotografije",icon:Images,description:"Pregledaj materijale i označi radove koje treba doraditi."},
+  {id:"links",label:"Linkovi i dokumenti",icon:Link2,description:"Portfolio, društvene mreže i priloženi PDF."},
+  {id:"decision",label:"Odluka i napomene",icon:ShieldCheck,description:"Sačuvaj napomene, zatraži doradu ili donesi konačnu odluku."},
+] as const;
+type Tab = typeof tabs[number]["id"];
+const date = (value:string) => new Intl.DateTimeFormat("sr-ME",{dateStyle:"medium",timeStyle:"short",timeZone:"Europe/Podgorica"}).format(new Date(value));
+const statusLabel = (s:ArtistSubmissionStatus) => s==="APPROVED"?"Odobrena":s==="REJECTED"?"Odbijena":"Čeka pregled";
+function values(s:ArtistSubmissionListItem) {return {fullName:s.fullName,email:s.email,phone:s.phone??"",city:s.city??"",biography:s.biography,artistStatement:s.artistStatement??"",motto:s.motto??"",mottoAuthor:s.mottoAuthor??"",showEmailPublic:s.showEmailPublic,presentationForms:s.presentationForms.slice(0,1),blogUrl:s.blogUrl??"",notes:s.notes??"",adminNotes:s.adminNotes??"",confirmedRules:s.confirmedRules,containsNsfw:s.containsNsfw,status:s.status,disciplines:s.disciplines.map(d=>d.slug),portfolioLinks:s.portfolioLinks.map(l=>l.url),socialLinks:s.socialLinks.map(l=>l.url)};}
+type Form = ReturnType<typeof values>;
+const snapshot = (form:Form,ids:string[])=>JSON.stringify([form,ids]);
+const textFields = [["biography","Biografija"],["artistStatement","Umjetnički iskaz"],["motto","Moto"],["mottoAuthor","Autor mota"],["notes","Napomene umjetnika"]] as const;
+const dataFields = [["fullName","Ime i prezime"],["email","E-mail"],["phone","Telefon"],["city","Grad"]] as const;
 
-interface FormState {
-  fullName: string;
-  email: string;
-  phone: string;
-  city: string;
-  biography: string;
-  artistStatement: string;
-  motto: string;
-  mottoAuthor: string;
-  showEmailPublic: boolean;
-  presentationForms: string[];
-  blogUrl: string;
-  notes: string;
-  adminNotes: string;
-  confirmedRules: boolean;
-  containsNsfw: boolean;
-  status: ArtistSubmissionStatus;
-  disciplineSlugs: string[];
-  portfolioLinks: string[];
-  socialLinks: string[];
-}
-
-type SaveState =
-  | { kind: "idle" }
-  | { kind: "saving"; label: string }
-  | { kind: "success"; message: string }
-  | { kind: "error"; message: string };
-
-export function AdminAdmissionEditor({ disciplines, submission }: AdminAdmissionEditorProps) {
-  const { showAlert } = useUiFeedback();
-  const [artworks, setArtworks] = useState(submission.artworks);
-  const [formState, setFormState] = useState<FormState>({
-    fullName: submission.fullName,
-    email: submission.email,
-    phone: submission.phone ?? "",
-    city: submission.city ?? "",
-    biography: submission.biography,
-    artistStatement: submission.artistStatement ?? "",
-    motto: submission.motto ?? "",
-    mottoAuthor: submission.mottoAuthor ?? "",
-    showEmailPublic: submission.showEmailPublic,
-    presentationForms: submission.presentationForms.slice(0, 1),
-    blogUrl: submission.blogUrl ?? "",
-    notes: submission.notes ?? "",
-    adminNotes: submission.adminNotes ?? "",
-    confirmedRules: submission.confirmedRules,
-    containsNsfw: submission.containsNsfw,
-    status: submission.status,
-    disciplineSlugs: submission.disciplines.map((discipline) => discipline.slug),
-    portfolioLinks: submission.portfolioLinks.map((link) => link.url),
-    socialLinks: submission.socialLinks.map((link) => link.url),
-  });
-  const [saveState, setSaveState] = useState<SaveState>({ kind: "idle" });
-
-  const fieldClassName =
-    "w-full rounded-[1.2rem] border border-[#dbe2ec] bg-white px-4 py-3 text-[16px] text-[#2f3138] outline-none transition focus:border-[#182fc7]";
-  const areaClassName = `${fieldClassName} min-h-36 resize-y`;
-
-  useUiLoadingState(saveState.kind === "saving");
-
-  useEffect(() => {
-    if (saveState.kind === "success") {
-      showAlert({
-        kind: "success",
-        title: "Prijava je ažurirana",
-        message: saveState.message,
-      });
-    }
-
-    if (saveState.kind === "error") {
-      showAlert({
-        kind: "error",
-        title: "Izmjene nijesu sačuvane",
-        message: saveState.message,
-      });
-    }
-  }, [saveState, showAlert]);
-
-  function setField<K extends keyof FormState>(key: K, value: FormState[K]) {
-    setFormState((current) => ({
-      ...current,
-      [key]: value,
-    }));
+export function AdminAdmissionEditor({submission}:{submission:ArtistSubmissionListItem;disciplines:Discipline[]}) {
+  const {showAlert}=useUiFeedback();
+  const [record,setRecord]=useState(submission),[form,setForm]=useState(()=>values(submission));
+  const [kept,setKept]=useState(()=>submission.artworks.map(w=>w.id));
+  const [saved,setSaved]=useState(()=>snapshot(values(submission),submission.artworks.map(w=>w.id)));
+  const [tab,setTab]=useState<Tab>("overview"),[editing,setEditing]=useState(false),[busy,setBusy]=useState("");
+  const [flagged,setFlagged]=useState<string[]>(()=>submission.revisionRequest&&!submission.revisionRequest.completedAt?submission.revisionRequest.artworkIds:[]);
+  const [message,setMessage]=useState(submission.revisionRequest?.message??""),[reason,setReason]=useState("");
+  const [dialog,setDialog]=useState<"approve"|"reject"|"revision"|"leave"|null>(null),[image,setImage]=useState<number|null>(null);
+  const heading=useRef<HTMLHeadingElement>(null),panel=useRef<HTMLDivElement>(null),saving=useRef(false);
+  const dirty=saved!==snapshot(form,kept),active=tabs.find(t=>t.id===tab)!;
+  const waiting=form.status==="PENDING"&&record.revisionRequest&&!record.revisionRequest.completedAt;
+  const photos=[...(record.profilePhotoUrl?[{url:record.profilePhotoUrl,label:"Profilna fotografija"}]:[]),...(record.coverPhotoUrl?[{url:record.coverPhotoUrl,label:"Naslovna fotografija"}]:[])];
+  const pictures=[...photos,...record.artworks.map((w,i)=>({url:w.imageUrl,label:`Rad ${i+1} · ${w.originalFileName}`}))];
+  const selectedFlags=flagged.filter(id=>kept.includes(id));
+  const missing=[!form.fullName.trim()&&"Nedostaje ime i prezime.",!form.city.trim()&&"Nedostaje grad.",!form.email.trim()&&"Nedostaje e-mail.",!form.confirmedRules&&"Uslovi nijesu prihvaćeni.",(kept.length<6||kept.length>25)&&"Potrebno je između 6 i 25 radova.",!form.disciplines.length&&"Nedostaje disciplina.",!form.socialLinks.some(l=>l.trim())&&"Nedostaje link društvene mreže."].filter(Boolean);
+  useEffect(()=>{if(!dirty)return;const warn=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue=""};window.addEventListener("beforeunload",warn);return()=>window.removeEventListener("beforeunload",warn)},[dirty]);
+  function changeTab(next:Tab) {setTab(next);setEditing(false);requestAnimationFrame(()=>{heading.current?.focus({preventScroll:true});panel.current?.scrollIntoView({block:"start",behavior:window.matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"})});}
+  function set<K extends keyof Form>(key:K,value:Form[K]) {setForm(current=>({...current,[key]:value}));}
+  function hydrate(s:ArtistSubmissionListItem) {const next=values(s);setRecord(s);setForm(next);setKept(s.artworks.map(w=>w.id));setSaved(snapshot(next,s.artworks.map(w=>w.id)));setEditing(false);}
+  async function persist(status=form.status) {
+    const s=await updateArtistSubmission(record.id,{...form,status,expectedUpdatedAt:record.updatedAt,keptArtworkIds:kept,blogUrl:form.blogUrl.trim()||undefined,
+      adminNotes:status==="REJECTED"&&reason.trim()?`${form.adminNotes}${form.adminNotes?"\n\n":""}Razlog odbijanja: ${reason.trim()}`:form.adminNotes,
+      portfolioLinks:form.portfolioLinks.map(l=>l.trim()).filter(Boolean),socialLinks:form.socialLinks.map(l=>l.trim()).filter(Boolean)});hydrate(s);return s;
   }
-
-  function setLink(kind: "portfolioLinks" | "socialLinks", index: number, value: string) {
-    setFormState((current) => ({
-      ...current,
-      [kind]: current[kind].map((item, currentIndex) => (currentIndex === index ? value : item)),
-    }));
-  }
-
-  function addLink(kind: "portfolioLinks" | "socialLinks") {
-    setFormState((current) => ({
-      ...current,
-      [kind]: [...current[kind], ""],
-    }));
-  }
-
-  function removeLink(kind: "portfolioLinks" | "socialLinks", index: number) {
-    setFormState((current) => ({
-      ...current,
-      [kind]: current[kind].filter((_, currentIndex) => currentIndex !== index),
-    }));
-  }
-
-  function toggleDiscipline(slug: string) {
-    setFormState((current) => {
-      if (current.disciplineSlugs.includes(slug)) {
-        return {
-          ...current,
-          disciplineSlugs: current.disciplineSlugs.filter((item) => item !== slug),
-        };
-      }
-
-      if (current.disciplineSlugs.length >= 3) {
-        return current;
-      }
-
-      return {
-        ...current,
-        disciplineSlugs: [...current.disciplineSlugs, slug],
-      };
-    });
-  }
-
-  function togglePresentationForm(option: string) {
-    setFormState((current) => ({
-      ...current,
-      presentationForms: current.presentationForms.includes(option) ? [] : [option],
-    }));
-  }
-
-  function removeArtwork(artworkId: string) {
-    setArtworks((current) => current.filter((artwork) => artwork.id !== artworkId));
-  }
-
-  async function submitUpdate(forcedStatus?: ArtistSubmissionStatus) {
-    const blogUrl = formState.blogUrl.trim();
-
-    setSaveState({
-      kind: "saving",
-      label:
-        forcedStatus === "APPROVED"
-          ? "Odobravanje prijave..."
-          : forcedStatus === "REJECTED"
-            ? "Odbijanje prijave..."
-            : "Cuvanje izmjena...",
-    });
-
+  async function perform(action:"save"|"approve"|"reject"|"revision") {
+    if(saving.current)return;saving.current=true;setBusy(action==="revision"?"Slanje zahtjeva…":"Čuvanje…");
     try {
-      const response = await updateArtistSubmission(submission.id, {
-        fullName: formState.fullName.trim(),
-        email: formState.email.trim(),
-        phone: formState.phone.trim(),
-        city: formState.city.trim(),
-        biography: formState.biography.trim(),
-        artistStatement: formState.artistStatement.trim(),
-        motto: formState.motto.trim(),
-        mottoAuthor: formState.mottoAuthor.trim(),
-        showEmailPublic: formState.showEmailPublic,
-        presentationForms: formState.presentationForms,
-        blogUrl: blogUrl || undefined,
-        notes: formState.notes.trim(),
-        adminNotes: formState.adminNotes.trim(),
-        confirmedRules: formState.confirmedRules,
-        containsNsfw: formState.containsNsfw,
-        status: forcedStatus ?? formState.status,
-        disciplines: formState.disciplineSlugs,
-        portfolioLinks: formState.portfolioLinks.map((item) => item.trim()).filter(Boolean),
-        socialLinks: formState.socialLinks.map((item) => item.trim()).filter(Boolean),
-        keptArtworkIds: artworks.map((artwork) => artwork.id),
-      });
-
-      startTransition(() => {
-        setFormState((current) => ({
-          ...current,
-          status: response.status,
-          fullName: response.fullName,
-          email: response.email,
-          phone: response.phone ?? "",
-          city: response.city ?? "",
-          biography: response.biography,
-          artistStatement: response.artistStatement ?? "",
-          motto: response.motto ?? "",
-          mottoAuthor: response.mottoAuthor ?? "",
-          showEmailPublic: response.showEmailPublic,
-          presentationForms: response.presentationForms.slice(0, 1),
-          blogUrl: response.blogUrl ?? "",
-          notes: response.notes ?? "",
-          adminNotes: response.adminNotes ?? "",
-          confirmedRules: response.confirmedRules,
-          containsNsfw: response.containsNsfw,
-          disciplineSlugs: response.disciplines.map((discipline) => discipline.slug),
-          portfolioLinks: response.portfolioLinks.map((link) => link.url),
-          socialLinks: response.socialLinks.map((link) => link.url),
-        }));
-        setArtworks(response.artworks);
-      });
-
-      setSaveState({
-        kind: "success",
-        message:
-          forcedStatus === "APPROVED"
-            ? "Prijava je odobrena."
-            : forcedStatus === "REJECTED"
-              ? "Prijava je odbijena."
-              : "Izmjene su sacuvane.",
-      });
-    } catch (error) {
-      const message =
-        error instanceof ApiError
-          ? error.message
-          : "Izmjene trenutno nije moguce sacuvati. Pokusaj ponovo.";
-
-      setSaveState({
-        kind: "error",
-        message,
-      });
-    }
+      if(action==="revision"){
+        if(dirty)await persist();
+        const r=await requestArtistSubmissionRevision(record.id,{message:message.trim(),artworkIds:selectedFlags});hydrate(r.submission);
+        showAlert({kind:r.emailSent?"success":"info",title:r.emailSent?"Zahtjev je poslat":"Mail nije poslat",message:r.message});
+      }else{await persist(action==="approve"?"APPROVED":action==="reject"?"REJECTED":form.status);showAlert({kind:"success",title:action==="approve"?"Prijava je odobrena":action==="reject"?"Prijava je odbijena":"Izmjene su sačuvane",message:""});}
+      setDialog(null);
+    }catch(e){showAlert({kind:"error",title:"Izmjene nijesu sačuvane",message:e instanceof Error?e.message:"Pokušaj ponovo."})}
+    finally{saving.current=false;setBusy("")}
   }
-
-  return (
-    <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_340px]">
-      <section className="space-y-6 rounded-[30px] border border-[#dde4ef] bg-white/95 p-6 shadow-[0_18px_48px_rgba(31,46,86,0.06)] sm:p-8">
-        <div className="grid gap-5 md:grid-cols-2">
-          <Field label="Ime i prezime">
-            <input
-              className={fieldClassName}
-              onChange={(event) => setField("fullName", event.target.value)}
-              type="text"
-              value={formState.fullName}
-            />
-          </Field>
-
-          <Field label="Status">
-            <select
-              className={fieldClassName}
-              onChange={(event) => setField("status", event.target.value as ArtistSubmissionStatus)}
-              value={formState.status}
-            >
-              <option value="PENDING">PENDING</option>
-              <option value="APPROVED">APPROVED</option>
-              <option value="REJECTED">REJECTED</option>
-            </select>
-          </Field>
-
-          <Field label="E-mail">
-            <input
-              className={fieldClassName}
-              onChange={(event) => setField("email", event.target.value)}
-              type="email"
-              value={formState.email}
-            />
-          </Field>
-
-          <Field label="Telefon">
-            <input
-              className={fieldClassName}
-              onChange={(event) => setField("phone", event.target.value)}
-              type="text"
-              value={formState.phone}
-            />
-          </Field>
-
-          <Field label="Grad">
-            <input
-              className={fieldClassName}
-              onChange={(event) => setField("city", event.target.value)}
-              type="text"
-              value={formState.city}
-            />
-          </Field>
-
-          <Field label="Moto">
-            <input
-              className={fieldClassName}
-              onChange={(event) => setField("motto", event.target.value)}
-              type="text"
-              value={formState.motto}
-            />
-          </Field>
-
-          <Field label="Autor mota">
-            <input
-              className={fieldClassName}
-              onChange={(event) => setField("mottoAuthor", event.target.value)}
-              type="text"
-              value={formState.mottoAuthor}
-            />
-          </Field>
-
-          <Field label="Blog URL">
-            <input
-              className={fieldClassName}
-              onChange={(event) => setField("blogUrl", event.target.value)}
-              type="url"
-              value={formState.blogUrl}
-            />
-          </Field>
-        </div>
-
-        <Field label="Biografija">
-          <textarea
-            className={areaClassName}
-            onChange={(event) => setField("biography", event.target.value)}
-            value={formState.biography}
-          />
-        </Field>
-
-        <Field label="Umjetnicki iskaz">
-          <textarea
-            className={areaClassName}
-            onChange={(event) => setField("artistStatement", event.target.value)}
-            value={formState.artistStatement}
-          />
-        </Field>
-
-        <section className="space-y-4 rounded-[24px] border border-[#e2e8f0] bg-[#f8fbff] p-5">
-          <h3 className="text-[18px] font-semibold text-[#2f3138]">
-            Predstavljanje u tekstovima
-          </h3>
-          <div className="flex flex-wrap gap-3">
-            {["Umjetnica", "Umjetnik", "Bez rodnog oblika"].map((option) => (
-              <label
-                className="flex items-center gap-2 rounded-full border border-[#dce3ed] bg-white px-4 py-3 text-[14px] text-[#4f5762]"
-                key={option}
-              >
-                <input
-                  checked={formState.presentationForms.includes(option)}
-                  onChange={() => togglePresentationForm(option)}
-                  type="checkbox"
-                />
-                <span>{option}</span>
-              </label>
-            ))}
-          </div>
-        </section>
-
-        <Field label="Napomene autora">
-          <textarea
-            className={areaClassName}
-            onChange={(event) => setField("notes", event.target.value)}
-            value={formState.notes}
-          />
-        </Field>
-
-        <Field label="Admin napomene">
-          <textarea
-            className={areaClassName}
-            onChange={(event) => setField("adminNotes", event.target.value)}
-            value={formState.adminNotes}
-          />
-        </Field>
-
-        <section className="space-y-4 rounded-[24px] border border-[#e2e8f0] bg-[#f8fbff] p-5">
-          <div className="flex items-center justify-between gap-3">
-            <h3 className="text-[18px] font-semibold text-[#2f3138]">Disciplina</h3>
-            <span className="rounded-full bg-white px-3 py-1 text-[14px] text-[#66707d]">
-              {formState.disciplineSlugs.length}/3
-            </span>
-          </div>
-
-          <div className="grid gap-3 md:grid-cols-2">
-            {disciplines.map((discipline) => {
-              const isChecked = formState.disciplineSlugs.includes(discipline.slug);
-              const disableUnchecked = !isChecked && formState.disciplineSlugs.length >= 3;
-
-              return (
-                <label
-                  className={`flex items-start gap-3 rounded-[18px] border p-4 text-[15px] transition ${
-                    isChecked
-                      ? "border-[#182fc7]/20 bg-[#eef2ff] text-[#2f3138]"
-                      : "border-[#dce3ed] bg-white text-[#54606d]"
-                  }`}
-                  key={discipline.id}
-                >
-                  <input
-                    checked={isChecked}
-                    disabled={disableUnchecked}
-                    onChange={() => toggleDiscipline(discipline.slug)}
-                    type="checkbox"
-                  />
-                  <span>{discipline.name}</span>
-                </label>
-              );
-            })}
-          </div>
-        </section>
-
-        <LinksEditor
-          addLink={() => addLink("portfolioLinks")}
-          label="Portfolio linkovi"
-          links={formState.portfolioLinks}
-          onChange={(index, value) => setLink("portfolioLinks", index, value)}
-          onRemove={(index) => removeLink("portfolioLinks", index)}
-        />
-
-        <LinksEditor
-          addLink={() => addLink("socialLinks")}
-          label="Drustvene mreze"
-          links={formState.socialLinks}
-          onChange={(index, value) => setLink("socialLinks", index, value)}
-          onRemove={(index) => removeLink("socialLinks", index)}
-        />
-
-        <label className="flex items-start gap-3 rounded-[20px] border border-[#e2e8f0] bg-[#f8fbff] p-4 text-[15px] text-[#4f5762]">
-          <input
-            checked={formState.confirmedRules}
-            onChange={(event) => setField("confirmedRules", event.target.checked)}
-            type="checkbox"
-          />
-          <span>Autor je potvrdio pravila prijave.</span>
-        </label>
-
-        <div className="grid gap-3 md:grid-cols-2">
-          <label className="flex items-start gap-3 rounded-[20px] border border-[#e2e8f0] bg-[#f8fbff] p-4 text-[15px] text-[#4f5762]">
-            <input
-              checked={formState.showEmailPublic}
-              onChange={(event) => setField("showEmailPublic", event.target.checked)}
-              type="checkbox"
-            />
-            <span>Prikaži e-mail na javnom profilu.</span>
-          </label>
-
-          <label className="flex items-start gap-3 rounded-[20px] border border-[#e2e8f0] bg-[#f8fbff] p-4 text-[15px] text-[#4f5762]">
-            <input
-              checked={formState.containsNsfw}
-              onChange={(event) => setField("containsNsfw", event.target.checked)}
-              type="checkbox"
-            />
-            <span>Profil sadrži radove sa sadržajem 18+.</span>
-          </label>
-        </div>
-
-        <div className="flex flex-wrap gap-3 border-t border-[#e7ecf3] pt-5">
-          <button
-            className="inline-flex items-center justify-center rounded-full border border-[#182fc7] px-5 py-3 text-[15px] font-medium text-[#182fc7] transition hover:bg-[#182fc7] hover:text-white"
-            onClick={() => submitUpdate()}
-            type="button"
-          >
-            Sacuvaj izmjene
-          </button>
-          <button
-            className="inline-flex items-center justify-center rounded-full border border-[#1f9d52] px-5 py-3 text-[15px] font-medium text-[#176f3b] transition hover:bg-[#1f9d52] hover:text-white"
-            onClick={() => submitUpdate("APPROVED")}
-            type="button"
-          >
-            Odobri prijavu
-          </button>
-          <button
-            className="inline-flex items-center justify-center rounded-full border border-[#dc1735] px-5 py-3 text-[15px] font-medium text-[#b4132c] transition hover:bg-[#dc1735] hover:text-white"
-            onClick={() => submitUpdate("REJECTED")}
-            type="button"
-          >
-            Odbij prijavu
-          </button>
-        </div>
-      </section>
-
-      <aside className="space-y-6">
-        <section className="rounded-[30px] border border-[#dde4ef] bg-white/95 p-5 shadow-[0_18px_48px_rgba(31,46,86,0.06)]">
-          <h3 className="text-[18px] font-semibold text-[#2f3138]">Profilna fotografija</h3>
-          {submission.profilePhotoUrl ? (
-            <img
-              alt={submission.fullName}
-              className="mt-4 w-full rounded-[24px] border border-[#e1e7ef] object-cover"
-              src={submission.profilePhotoUrl}
-            />
-          ) : (
-            <p className="mt-4 text-[15px] text-[#66707d]">Nema profilne fotografije.</p>
-          )}
-        </section>
-
-        <section className="rounded-[30px] border border-[#dde4ef] bg-white/95 p-5 shadow-[0_18px_48px_rgba(31,46,86,0.06)]">
-          <h3 className="text-[18px] font-semibold text-[#2f3138]">Materijali</h3>
-
-          {submission.coverPhotoUrl ? (
-            <div className="mt-4">
-              <p className="mb-2 text-[14px] font-medium text-[#66707d]">Naslovna slika</p>
-              <a href={submission.coverPhotoUrl} rel="noreferrer" target="_blank">
-                <img
-                  alt={`Naslovna slika - ${submission.fullName}`}
-                  className="aspect-[16/9] w-full rounded-[18px] border border-[#e1e7ef] object-cover"
-                  src={submission.coverPhotoUrl}
-                />
-              </a>
-            </div>
-          ) : null}
-
-          {submission.portfolioPdfUrl ? (
-            <a
-              className="mt-4 inline-flex items-center rounded-full border border-[#dc1735] px-4 py-2 text-[15px] font-medium text-[#dc1735] transition hover:bg-[#dc1735] hover:text-white"
-              href={submission.portfolioPdfUrl}
-              rel="noreferrer"
-              target="_blank"
-            >
-              Otvori PDF portfolio
-            </a>
-          ) : null}
-
-          <div className="mt-5 space-y-3">
-            {artworks.map((artwork) => (
-              <div
-                className="flex items-center gap-3 rounded-[18px] border border-[#e2e8f0] bg-[#f8fbff] p-3"
-                key={artwork.id}
-              >
-                <a
-                  className="flex min-w-0 flex-1 items-center gap-3 transition hover:opacity-80"
-                  href={artwork.imageUrl}
-                  rel="noreferrer"
-                  target="_blank"
-                >
-                  <img
-                    alt={artwork.originalFileName}
-                    className="h-14 w-14 rounded-[14px] object-cover"
-                    src={artwork.imageUrl}
-                  />
-                  <div className="min-w-0">
-                    <div className="truncate text-[14px] font-medium text-[#2f3138]">
-                      {artwork.originalFileName}
-                    </div>
-                    <div className="text-[13px] text-[#66707d]">
-                      {artwork.mimeType} • {formatFileSize(artwork.fileSizeBytes)}
-                    </div>
-                  </div>
-                </a>
-
-                <button
-                  className="shrink-0 rounded-full border border-[#dc1735]/20 bg-white px-3 py-2 text-[13px] font-medium text-[#b4132c] transition hover:border-[#dc1735] hover:bg-[#fff1f4]"
-                  onClick={() => removeArtwork(artwork.id)}
-                  type="button"
-                >
-                  Ukloni
-                </button>
-              </div>
-            ))}
-
-            {artworks.length === 0 ? (
-              <div className="rounded-[18px] border border-dashed border-[#d8e0eb] bg-white px-4 py-5 text-[14px] text-[#66707d]">
-                Nema vise zadrzanih radova. Sacuvaj izmjene ako zelis da uklanjanje bude trajno.
-              </div>
-            ) : null}
-          </div>
-        </section>
-      </aside>
+  function toggleWork(id:string) {setKept(current=>current.includes(id)?current.filter(x=>x!==id):record.artworks.filter(w=>current.includes(w.id)||w.id===id).map(w=>w.id));setFlagged(current=>current.filter(x=>x!==id));}
+  function field(key:typeof textFields[number][0]|typeof dataFields[number][0]|"blogUrl",label:string,large=false) {return editing?<label className={styles.field}><span>{label}</span>{large?<textarea aria-label={label} disabled={Boolean(busy)} rows={key==="biography"?12:5} value={form[key]} onChange={e=>set(key,e.target.value)}/>:<input aria-label={label} disabled={Boolean(busy)} type={key==="email"?"email":key==="blogUrl"?"url":"text"} value={form[key]} onChange={e=>set(key,e.target.value)}/>}</label>:<ReadField label={label}>{form[key]}</ReadField>;}
+  function chips(editable=false) {const options=editable?[...ARTBOARD_DISCIPLINES,...form.disciplines.filter(slug=>!ARTBOARD_DISCIPLINES.some(d=>d.slug===slug)).map(slug=>({slug,name:slug}))]:form.disciplines.map(slug=>ARTBOARD_DISCIPLINES.find(d=>d.slug===slug)??{slug,name:slug});return <div className={styles.chips}>{options.map(d=>{
+    const content=<><ArtBoardDisciplineIcon slug={d.slug}/>{d.name}</>,tone=artboardDisciplines.find(item=>item.slug===d.slug)?.tone;
+    return editable?<button key={d.slug} type="button" className={styles.chip} aria-pressed={form.disciplines.includes(d.slug)} data-tone={tone} disabled={!form.disciplines.includes(d.slug)&&form.disciplines.length>=3} onClick={()=>set("disciplines",form.disciplines.includes(d.slug)?form.disciplines.filter(slug=>slug!==d.slug):[...form.disciplines,d.slug])}>{content}</button>:<span key={d.slug} className={styles.chip} data-tone={tone}>{content}</span>;
+  })}</div>;}
+  return <div className={styles.review}>
+    <button type="button" className={styles.back} onClick={()=>dirty?setDialog("leave"):window.location.assign("/admin/admissions")}><ArrowLeft size={16}/>Sve prijave</button>
+    <header className={styles.top}><div className={styles.identity}>{record.profilePhotoUrl?<img className={styles.avatar} src={record.profilePhotoUrl} alt=""/>:<span className={styles.avatar}>{form.fullName.slice(0,1)}</span>}<div><h1>{form.fullName||"Nova prijava"}</h1><div className={styles.meta}><span className={styles.badge} data-status={waiting?"changes":form.status}>{waiting?"Tražene izmjene":statusLabel(form.status)}</span><span>Primljeno {date(record.createdAt)}</span>{record.revisionRequest?.completedAt?<span>Ispravljeno {date(record.revisionRequest.completedAt)}</span>:null}</div></div></div>{record.approvedArtist?<a className={styles.secondary} href={`/umjetnik/${record.approvedArtist.slug}`} target="_blank" rel="noopener noreferrer">Javni profil<ExternalLink size={15}/></a>:null}</header>
+    <div className={styles.layout}>
+      <aside className={styles.sidebar}><p className={styles.sideLabel}>Pregled prijave</p><nav className={styles.tabs} role="tablist" aria-label="Cjeline prijave" onKeyDown={e=>{
+        const i=tabs.findIndex(t=>t.id===tab),d=["ArrowDown","ArrowRight"].includes(e.key)?1:["ArrowUp","ArrowLeft"].includes(e.key)?-1:0,next=e.key==="Home"?0:e.key==="End"?tabs.length-1:d?(i+d+tabs.length)%tabs.length:-1;
+        const target=tabs[next];if(target){e.preventDefault();setTab(target.id);setEditing(false);e.currentTarget.querySelectorAll("button")[next]?.focus()}
+      }}>{tabs.map((t,i)=><button type="button" role="tab" id={`review-tab-${t.id}`} aria-controls="review-panel" aria-selected={tab===t.id} tabIndex={tab===t.id?0:-1} key={t.id} onClick={()=>changeTab(t.id)}><t.icon/><span>{t.label}</span><span>{String(i+1).padStart(2,"0")}</span></button>)}</nav><p className={styles.sideNote}><CheckCheck size={16}/>Cjeline pregledaj bilo kojim redosljedom.</p></aside>
+      <div className={styles.panel} id="review-panel" ref={panel} role="tabpanel" aria-labelledby={`review-tab-${tab}`}>
+        <div className={styles.panelHead}><div><h2 ref={heading} tabIndex={-1}>{active.label}</h2><p>{active.description}</p></div>{["data","texts","links"].includes(tab)?<button type="button" className={styles.secondary} disabled={Boolean(busy)} onClick={()=>setEditing(!editing)}>{editing?<Check size={14}/>:<Pencil size={14}/>} {editing?"Prikaži pregled":"Uredi"}</button>:null}</div>
+        {tab==="overview"?<>
+          {waiting?<Notice warning><strong>Čekamo ispravku umjetnika.</strong><br/>{record.revisionRequest?.notifiedAt?"Zahtjev je poslat. Svi ostali podaci ostaju sačuvani.":"Mail nije poslat. U Odluka i napomene ponovo pošalji zahtjev."}</Notice>:record.revisionRequest?.completedAt?<Notice><strong>Umjetnik je poslao ispravku.</strong> Pregledaj nove materijale prije odobravanja.</Notice>:null}
+          <div className={styles.summary}><div><strong>{kept.length}</strong><span>radova za pregled</span></div><div><strong>{form.disciplines.length}</strong><span>umjetničke discipline</span></div><div><strong>{form.portfolioLinks.length+form.socialLinks.length}</strong><span>priloženih linkova</span></div></div>
+          <section className={styles.card}><h3>Fotografije profila</h3><div className={styles.photoGrid}>{photos.map((p,i)=><div key={p.label}><button type="button" onClick={()=>setImage(i)} aria-label={`Uvećaj: ${p.label}`}><img src={p.url} alt={p.label}/></button><span>{p.label}</span></div>)}</div></section>
+          <section className={styles.card}><h3>Osnovne informacije</h3><div className={styles.grid}>{dataFields.slice(1).map(([key,label])=><ReadField key={key} label={label}>{form[key]}</ReadField>)}<ReadField label="Predstavljanje">{form.presentationForms.join(", ")}</ReadField></div><div style={{marginTop:22}}>{chips()}</div></section>
+          {missing.length?<Notice warning>{missing.map(text=><div key={String(text)}>{text}</div>)}</Notice>:<Notice>Osnovni podaci su popunjeni. Pregledaj tekstove i radove prije odluke.</Notice>}
+        </>:null}
+        {tab==="data"?<><section className={styles.card}><div className={styles.grid}>{dataFields.map(([key,label])=><div key={key}>{field(key,label)}</div>)}</div><div className={styles.options}>{editing?<label><input type="checkbox" checked={form.showEmailPublic} onChange={e=>set("showEmailPublic",e.target.checked)}/>Prikaži e-mail na javnom profilu</label>:<span className={styles.badge}>{form.showEmailPublic?"E-mail je javan":"E-mail nije javan"}</span>}</div></section><section className={styles.card}><h3>Discipline · {form.disciplines.length}/3</h3>{chips(editing)}</section><section className={styles.card}><h3>Predstavljanje i saglasnosti</h3><div className={styles.options}>{["Umjetnica","Umjetnik","Bez rodnog oblika"].map(option=>editing?<label key={option}><input type="radio" name="presentation" checked={form.presentationForms.includes(option)} onChange={()=>set("presentationForms",[option])}/>{option}</label>:form.presentationForms.includes(option)?<span className={styles.badge} key={option}>{option}</span>:null)}</div><div className={styles.options}><span className={styles.badge}>{form.confirmedRules?"Uslovi prihvaćeni":"Uslovi nijesu prihvaćeni"}</span>{editing?<label><input type="checkbox" checked={form.containsNsfw} onChange={e=>set("containsNsfw",e.target.checked)}/>Sadržaj 18+</label>:<span className={styles.badge}>{form.containsNsfw?"Sadržaj 18+":"Bez oznake 18+"}</span>}</div></section></>:null}
+        {tab==="texts"?textFields.map(([key,label])=><section className={styles.card} key={key}>{field(key,label,["biography","artistStatement","notes"].includes(key))}</section>):null}
+        {tab==="artworks"?<><Notice>Označi „Zatraži izmjenu“ na problematičnom radu, pa napiši poruku u Odluka i napomene. Označeno: {selectedFlags.length}.</Notice><div className={styles.gallery}>{record.artworks.map((w,i)=><article key={w.id} className={styles.artwork} data-flagged={flagged.includes(w.id)} data-removed={!kept.includes(w.id)}><button type="button" onClick={()=>setImage(photos.length+i)} aria-label={`Uvećaj rad ${i+1}`}><img src={w.imageUrl} alt={`Rad ${i+1}`} loading="lazy"/></button><h3 title={w.originalFileName}>{i+1}. {w.originalFileName}</h3><small>{(w.fileSizeBytes/1048576).toFixed(1)} MB · {w.mimeType.replace("image/","").toUpperCase()}</small>{form.status!=="APPROVED"&&kept.includes(w.id)?<label><input type="checkbox" disabled={Boolean(busy)} checked={flagged.includes(w.id)} onChange={()=>setFlagged(current=>current.includes(w.id)?current.filter(id=>id!==w.id):[...current,w.id])}/>Zatraži izmjenu</label>:null}<button type="button" className={styles.remove} disabled={Boolean(busy)} onClick={()=>toggleWork(w.id)}>{kept.includes(w.id)?<Trash2 size={13}/>:<Undo2 size={13}/>} {kept.includes(w.id)?"Ukloni iz prijave":"Vrati rad"}</button></article>)}</div>{selectedFlags.length?<section className={styles.card} style={{marginTop:20}}><button type="button" className={styles.secondary} onClick={()=>changeTab("decision")}>Napiši zahtjev za izmjene<ArrowRight size={15}/></button></section>:null}</>:null}
+        {tab==="links"?<>{([["portfolioLinks","Portfolio linkovi"],["socialLinks","Društvene mreže"]] as const).map(([key,label])=><section className={styles.card} key={key}><h3>{label}</h3><div className={styles.links}>{form[key].map((url,i)=>editing?<div className={`${styles.field} ${styles.linkRow}`} key={i}><input type="url" aria-label={`${label} ${i+1}`} value={url} onChange={e=>set(key,form[key].map((s,n)=>n===i?e.target.value:s))}/><button type="button" className={styles.iconButton} aria-label={`Ukloni link ${i+1}`} onClick={()=>set(key,form[key].filter((_,n)=>n!==i))}><X size={15}/></button></div>:<a key={i} href={safeUrl(url)} target="_blank" rel="noopener noreferrer">{url}<ExternalLink size={15}/></a>)}</div>{editing?<button type="button" className={styles.textButton} onClick={()=>set(key,[...form[key],""])}><Plus size={16}/>Dodaj link</button>:!form[key].length?<span className={styles.empty}>Nema linkova.</span>:null}</section>)}<section className={styles.card}>{field("blogUrl","Sajt / blog")}</section><section className={styles.card}><h3>Portfolio PDF</h3>{record.portfolioPdfUrl?<a className={styles.secondary} href={safeUrl(record.portfolioPdfUrl)} target="_blank" rel="noopener noreferrer"><FileText size={16}/>Otvori PDF<ExternalLink size={14}/></a>:<span className={styles.empty}>PDF nije priložen.</span>}</section></>:null}
+        {tab==="decision"?<><section className={styles.card}><h3>Interne napomene</h3><p>Vidljive su samo administratorima.</p><textarea className={styles.message} disabled={Boolean(busy)} aria-label="Interne napomene" value={form.adminNotes} onChange={e=>set("adminNotes",e.target.value)}/></section>{record.revisionRequest?<section className={styles.card}><h3>{record.revisionRequest.completedAt?"Prethodna dorada":"Zahtjev za doradu"}</h3><div className={styles.history}><small>{date(record.revisionRequest.createdAt)} · {record.revisionRequest.completedAt?"Ispravljeno":record.revisionRequest.notifiedAt?"Mail poslat":"Mail nije poslat"}</small><p>{record.revisionRequest.message}</p>{record.revisionRequest.reply?<><strong>Odgovor umjetnika</strong><p>{record.revisionRequest.reply}</p></>:null}</div></section>:null}
+          {form.status!=="APPROVED"?<div className={styles.decision}><section><MessageSquare/><h3>Zatraži izmjene</h3><p>Umjetnik dobija privatni link za uklanjanje ili zamjenu označenih radova. Ostali podaci ostaju sačuvani.</p><div className={styles.chips}>{selectedFlags.map(id=><span className={styles.badge} key={id}>Rad {record.artworks.findIndex(w=>w.id===id)+1}</span>)}</div>{!selectedFlags.length?<button type="button" className={styles.textButton} onClick={()=>changeTab("artworks")}>Označi problematične radove<ArrowRight size={15}/></button>:null}<label className={styles.field}><span>Poruka umjetniku</span><textarea aria-label="Poruka umjetniku" disabled={Boolean(busy)} maxLength={3000} value={message} placeholder="Npr. Rad 3 treba kvalitetniju fotografiju. Ukloni ga ili dodaj zamjenu." onChange={e=>setMessage(e.target.value)}/></label><button type="button" className={styles.secondary} disabled={Boolean(busy)||!selectedFlags.length||message.trim().length<10} onClick={()=>setDialog("revision")}><Mail size={15}/>Pošalji zahtjev za izmjene</button></section><section><ShieldCheck/><h3>Odobri prijavu</h3><p>Profil se objavljuje, a umjetniku se priprema nalog i mail sa pristupnim podacima.</p><button type="button" className={styles.primary} disabled={Boolean(busy)||Boolean(missing.length)} onClick={()=>setDialog("approve")}>Odobri prijavu<Check size={15}/></button></section><section><CircleAlert/><h3>Odbij prijavu</h3><p>Za prijavu koju ne možeš prihvatiti ni nakon dorade. Razlog ostaje u internim napomenama.</p><button type="button" className={styles.secondary} disabled={Boolean(busy)} onClick={()=>setDialog("reject")}>Odbij prijavu</button></section></div>:<Notice>Prijava je odobrena. Profil i nalog umjetnika su već kreirani.</Notice>}
+        </>:null}
+      </div>
     </div>
-  );
+    <div className={styles.footer}><div><p><strong>{busy?<><Save size={14}/>{busy}</>:dirty?<><CircleAlert size={14}/>Imaš nesačuvane izmjene</>:<><Check size={14}/>Sve izmjene su sačuvane</>}</strong><span>Slobodno prelazi između cjelina. Izmjene ostaju u formi.</span></p><nav><button type="button" className={styles.secondary} disabled={Boolean(busy)||!dirty} onClick={()=>void perform("save")}><Save size={15}/>Sačuvaj izmjene</button>{tab!=="decision"?<button type="button" className={styles.primary} onClick={()=>changeTab("decision")}>Donesi odluku<ArrowRight size={15}/></button>:null}</nav></div></div>
+    {dialog?<ReviewDialog title={dialog==="approve"?"Odobri ovu prijavu?":dialog==="reject"?"Odbij prijavu":dialog==="revision"?"Pošalji zahtjev za izmjene?":"Napusti pregled?"} onClose={()=>!busy&&setDialog(null)}>
+      {dialog==="approve"?<p>Profil za {form.fullName} biće objavljen. Sačuvaće se unesene izmjene i pripremiti pristupni podaci.</p>:dialog==="revision"?<><p>Zahtjev šaljemo na <strong>{form.email}</strong>. Link važi sedam dana i omogućava jednu ispravku iste prijave.</p><div className={styles.note} style={{whiteSpace:"pre-wrap"}}>{message}</div></>:dialog==="reject"?<label className={styles.field}><span>Razlog odbijanja · interna napomena</span><textarea autoFocus value={reason} onChange={e=>setReason(e.target.value)}/></label>:<p>Unesene izmjene još nijesu sačuvane.</p>}
+      <footer><button type="button" className={styles.secondary} disabled={Boolean(busy)} onClick={()=>setDialog(null)}>Odustani</button><button type="button" className={styles.primary} disabled={Boolean(busy)||(dialog==="reject"&&!reason.trim())} onClick={()=>dialog==="leave"?window.location.assign("/admin/admissions"):void perform(dialog)}>{busy||(dialog==="approve"?"Potvrdi odobrenje":dialog==="reject"?"Potvrdi odbijanje":dialog==="revision"?"Pošalji mail":"Napusti bez čuvanja")}</button></footer>
+    </ReviewDialog>:null}
+    {image!==null&&pictures[image]?<ReviewDialog title="Pregled fotografije" lightbox onClose={()=>setImage(null)} onKeyDown={e=>{if(e.key==="ArrowRight")setImage((image+1)%pictures.length);if(e.key==="ArrowLeft")setImage((image-1+pictures.length)%pictures.length)}}><header><span>{pictures[image].label}</span><button type="button" className={styles.iconButton} aria-label="Zatvori fotografiju" onClick={()=>setImage(null)}><X size={18}/></button></header><img src={pictures[image].url} alt={pictures[image].label}/><footer><button type="button" className={styles.iconButton} aria-label="Prethodna fotografija" onClick={()=>setImage((image-1+pictures.length)%pictures.length)}><ChevronLeft size={19}/></button><span>{image+1} / {pictures.length}</span><button type="button" className={styles.iconButton} aria-label="Sljedeća fotografija" onClick={()=>setImage((image+1)%pictures.length)}><ChevronRight size={19}/></button></footer></ReviewDialog>:null}
+  </div>;
 }
-
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <label className="block space-y-2">
-      <span className="text-[15px] font-semibold text-[#2f3138]">{label}</span>
-      {children}
-    </label>
-  );
-}
-
-function LinksEditor({
-  label,
-  links,
-  onChange,
-  onRemove,
-  addLink,
-}: {
-  label: string;
-  links: string[];
-  onChange: (index: number, value: string) => void;
-  onRemove: (index: number) => void;
-  addLink: () => void;
-}) {
-  const fieldClassName =
-    "w-full rounded-[1.2rem] border border-[#dbe2ec] bg-white px-4 py-3 text-[16px] text-[#2f3138] outline-none transition focus:border-[#182fc7]";
-
-  return (
-    <section className="space-y-4 rounded-[24px] border border-[#e2e8f0] bg-[#f8fbff] p-5">
-      <div className="flex items-center justify-between gap-3">
-        <h3 className="text-[18px] font-semibold text-[#2f3138]">{label}</h3>
-        <button
-          className="ab-cta-secondary inline-flex items-center justify-center rounded-full border border-[#d5dce7] bg-white px-4 py-2 text-[14px] font-medium text-[#4d5562] transition hover:border-[#bcc7d6]"
-          onClick={addLink}
-          type="button"
-        >
-          Dodaj
-        </button>
-      </div>
-
-      <div className="space-y-3">
-        {links.map((link, index) => (
-          <div className="flex flex-col gap-3 sm:flex-row" key={`${label}-${index}`}>
-            <input
-              className={fieldClassName}
-              onChange={(event) => onChange(index, event.target.value)}
-              type="url"
-              value={link}
-            />
-
-            {links.length > 1 ? (
-              <button
-                className="ab-cta-secondary inline-flex items-center justify-center rounded-full border border-[#d5dce7] bg-white px-4 py-2 text-[14px] font-medium text-[#4d5562] transition hover:border-[#bcc7d6]"
-                onClick={() => onRemove(index)}
-                type="button"
-              >
-                Ukloni
-              </button>
-            ) : null}
-          </div>
-        ))}
-      </div>
-    </section>
-  );
-}
-
-function formatFileSize(value: number) {
-  if (value >= 1024 * 1024) {
-    return `${(value / (1024 * 1024)).toFixed(1)} MB`;
-  }
-
-  if (value >= 1024) {
-    return `${Math.round(value / 1024)} KB`;
-  }
-
-  return `${value} B`;
+function ReadField({label,children}:{label:string;children:ReactNode}) {return <div className={styles.readField}><span>{label}</span><div>{children||<span className={styles.empty}>Nije uneseno</span>}</div></div>}
+function Notice({children,warning=false}:{children:ReactNode;warning?:boolean}) {return <div className={styles.note} data-tone={warning?"warning":undefined}>{warning?<CircleAlert size={17}/>:<Check size={17}/>}<div>{children}</div></div>}
+function safeUrl(value:string) {try{const u=new URL(value);return ["https:","http:"].includes(u.protocol)?u.toString():undefined}catch{return undefined}}
+function ReviewDialog({title,children,onClose,lightbox=false,onKeyDown}:{title:string;children:ReactNode;onClose:()=>void;lightbox?:boolean;onKeyDown?:KeyboardEventHandler<HTMLDialogElement>}) {
+  const ref=useRef<HTMLDialogElement>(null),id=useId();
+  useEffect(()=>{const previous=document.activeElement as HTMLElement|null;ref.current?.showModal();return()=>previous?.focus({preventScroll:true})},[]);
+  return <dialog ref={ref} className={`${styles.dialog} ${lightbox?styles.lightbox:""}`} aria-label={lightbox?title:undefined} aria-labelledby={!lightbox?id:undefined} data-lenis-prevent onKeyDown={onKeyDown} onCancel={e=>{e.preventDefault();onClose()}} onClick={e=>{if(e.target===e.currentTarget){const r=e.currentTarget.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)onClose()}}}>{!lightbox?<h2 id={id}>{title}</h2>:null}{children}</dialog>;
 }

@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
 import { ArtistSubmissionStatus, Prisma, SocialPlatform } from "@prisma/client";
 import { randomBytes, randomUUID } from "node:crypto";
 import { PaginatedResponse } from "../../common/dto/pagination-query.dto";
@@ -94,8 +94,9 @@ export class ArtistSubmissionsService {
       this.prisma.artistSubmission.count({ where }),
     ]);
 
+    const revisions = await this.revisionSummaries(items.map(item => item.id));
     return {
-      items: items.map((item) => this.serializeSubmission(item)),
+      items: items.map((item) => ({ ...this.serializeSubmission(item), revisionRequest: revisions.get(item.id) ?? null })),
       meta: {
         page,
         pageSize,
@@ -115,7 +116,8 @@ export class ArtistSubmissionsService {
       throw new NotFoundException(`Submission with id "${id}" was not found.`);
     }
 
-    return this.serializeSubmission(submission);
+    const revisions = await this.revisionSummaries([id]);
+    return { ...this.serializeSubmission(submission), revisionRequest: revisions.get(id) ?? null };
   }
 
   async createSubmission(dto: CreateArtistSubmissionDto, files: ArtistSubmissionFiles) {
@@ -308,6 +310,10 @@ export class ArtistSubmissionsService {
       throw new NotFoundException(`Submission with id "${id}" was not found.`);
     }
 
+    if (dto.expectedUpdatedAt && new Date(dto.expectedUpdatedAt).getTime() !== existingSubmission.updatedAt.getTime()) {
+      throw new ConflictException("Prijava je izmijenjena. Osvježi pregled prije čuvanja.");
+    }
+
     const trimmedPortfolioLinks = normalizeUniqueStrings(dto.portfolioLinks);
     const trimmedSocialLinks = normalizeUniqueStrings(dto.socialLinks);
     const disciplineSlugs = normalizeUniqueStrings(dto.disciplines);
@@ -315,6 +321,10 @@ export class ArtistSubmissionsService {
     const keptArtworkIdSet = new Set(keptArtworkIds);
     const keptArtworks = existingSubmission.artworks.filter((artwork) => keptArtworkIdSet.has(artwork.id));
     const removedArtworks = existingSubmission.artworks.filter((artwork) => !keptArtworkIdSet.has(artwork.id));
+
+    if (dto.status === ArtistSubmissionStatus.APPROVED && (!dto.confirmedRules || keptArtworks.length < 6 || keptArtworks.length > 25)) {
+      throw new BadRequestException("Za odobravanje su potrebni prihvaćeni uslovi i između 6 i 25 radova.");
+    }
 
     if (keptArtworks.length !== keptArtworkIdSet.size) {
       throw new BadRequestException("One or more selected submission artworks are not valid.");
@@ -355,6 +365,9 @@ export class ArtistSubmissionsService {
       | null = null;
 
     const updatedSubmission = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${`submission-review:${id}`},0))`;
+      const latest = await tx.artistSubmission.findUniqueOrThrow({ where: { id } });
+      if (latest.updatedAt.getTime() !== existingSubmission.updatedAt.getTime()) throw new ConflictException("Prijava je upravo izmijenjena. Osvježi pregled.");
       let approvedArtistId = existingSubmission.approvedArtistId;
 
       if (dto.status === ArtistSubmissionStatus.APPROVED && !approvedArtistId) {
@@ -490,7 +503,26 @@ export class ArtistSubmissionsService {
       );
     }
 
-    return this.serializeSubmission(hydratedSubmission);
+    const revisions = await this.revisionSummaries([id]);
+    return { ...this.serializeSubmission(hydratedSubmission), revisionRequest: revisions.get(id) ?? null };
+  }
+
+  private async revisionSummaries(ids: string[]) {
+    const summaries = new Map<string, { id: string; message: string; artworkIds: string[]; createdAt: Date; expiresAt: Date; notifiedAt: Date | null; completedAt: Date | null; reply: string | null }>();
+    if (!ids.length) return summaries;
+    try {
+      const requests = await this.prisma.artistSubmissionRevisionRequest.findMany({ where: { submissionId: { in: ids }, supersededAt: null }, orderBy: { createdAt: "desc" },
+        select: { id: true, submissionId: true, message: true, artworkIds: true, createdAt: true, expiresAt: true, notifiedAt: true, completedAt: true, reply: true } });
+      for (const { submissionId, ...summary } of requests) if (!summaries.has(submissionId)) summaries.set(submissionId, summary);
+    } catch (error) {
+      // The existing admin remains readable while the additive migration is being deployed.
+      if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== "P2021") throw error;
+    }
+    return summaries;
+  }
+
+  uploadReplacementArtworks(id: string, files: Express.Multer.File[], uploaded: UploadedSubmissionFile[]) {
+    return this.uploadArtworkFiles(id, files, uploaded, 0);
   }
 
   private validateDtoState(
@@ -599,6 +631,7 @@ export class ArtistSubmissionsService {
     submissionId: string,
     files: Express.Multer.File[],
     uploadedFiles: UploadedSubmissionFile[],
+    minimum = 6,
   ): Promise<
     Array<
       UploadedSubmissionFile & {
@@ -608,7 +641,7 @@ export class ArtistSubmissionsService {
       }
     >
   > {
-    if (files.length < 6 || files.length > 25) {
+    if (files.length < minimum || files.length > 25) {
       throw new BadRequestException("Submission artworks must include between 6 and 25 JPG or PNG files.");
     }
 

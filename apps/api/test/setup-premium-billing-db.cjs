@@ -11,6 +11,8 @@ async function main() {
   try {
     const ready = (await db.query(`SELECT to_regclass('public."SubscriptionInvoice"') AS t`)).rows[0].t;
     if (ready) {
+      if (!(await db.query(`SELECT to_regclass('public."ArtistSubmissionRevisionRequest"') AS t`)).rows[0].t)
+        await db.query(fs.readFileSync(path.join(root,'apps/api/prisma/migrations/20261217160000_submission_corrections/migration.sql'),'utf8'));
       if (!(await db.query(`SELECT to_regclass('public."SubscriptionCardRemoval"') AS t`)).rows[0].t)
         await db.query(fs.readFileSync(path.join(root,'apps/api/prisma/migrations/20261215150000_premium_saved_card/migration.sql'),'utf8'));
       if (!(await db.query(`SELECT 1 FROM information_schema.columns WHERE table_name='ArtistSubscription' AND column_name='billingCustomer'`)).rowCount)

@@ -65,11 +65,11 @@ interface OpportunityReviewMailData {
   reviewNotes?: string | null;
 }
 
-function paymentMailFrame(title: string, notice: string, details: string, content: string, confirmed = true, action?: ArtBoardMailAction, coverTitle?: string) {
-  const heading = !confirmed ? "PLAĆANJE NIJE USPJELO." : coverTitle ?? (title.includes("Premium") ? "PREMIUM." : title.includes("dopune") ? "GENERATOR." : "PORTFOLIO.");
+function paymentMailFrame(title: string, notice: string, details: string, content: string, confirmed = true, action?: ArtBoardMailAction, coverTitle?: string, footerNotice?: string) {
+  const heading = coverTitle ?? (!confirmed ? "PLAĆANJE NIJE USPJELO." : title.includes("Premium") ? "PREMIUM." : title.includes("dopune") ? "GENERATOR." : "PORTFOLIO.");
   return renderArtBoardMail({ siteBaseUrl: env.siteBaseUrl, category: title.replace(/^ArtBoard\s*[—-]\s*/, ""),
     title: heading, intro: notice, action, body: details + content,
-    footerNotice: confirmed ? "Ova poruka je potvrda kupovine, nije fiskalni račun." : "Ova poruka je obavještenje o statusu transakcije, nije fiskalni račun." });
+    footerNotice: footerNotice ?? (confirmed ? "Ova poruka je potvrda kupovine, nije fiskalni račun." : "Ova poruka je obavještenje o statusu transakcije, nije fiskalni račun.") });
 }
 
 /**
@@ -81,13 +81,29 @@ export class ResendMailService {
   private readonly fallbackAdminEmail = "djuromasonicic12345@gmail.com";
   private readonly client = env.resendApiKey ? new Resend(env.resendApiKey) : null;
 
-  async sendSubscriptionBillingNotice(data: { email: string; invoiceId: string; amountCents: number; paid: boolean; suspended: boolean; attempts: number; nextRetryDate: string | null; idempotencyKey: string; receipt?: PaymentReceipt | null }) {
+  async sendSubscriptionBillingNotice(data: { email: string; invoiceId: string; amountCents: number; paid: boolean; suspended: boolean; attempts: number; attemptKind?: "INITIAL" | "RECURRING"; nextRetryDate: string | null; idempotencyKey: string; receipt?: PaymentReceipt | null; periodStart?: Date; periodEnd?: Date }) {
     const receipt = paymentReceiptCopy(data.receipt, data.email);
     const url = new URL("/pretplata", env.siteBaseUrl).toString();
-    const price = (data.amountCents / 100).toFixed(2) + " EUR";
-    const message = data.paid ? `Premium uplata ${price} je potvrdjena.` : data.suspended ? "Premium je suspendovan. Mozes ga obnoviti novom uplatom." : `Premium uplata nije uspjela. Pokusaj ${data.attempts} od 3.${data.nextRetryDate ? ` Sljedeci pokusaj: ${data.nextRetryDate} u 18:30.` : " Potrebna je rucna provjera ili nova kartica."}`;
-    return this.sendWithLogging({ mailType: "Premium billing notice", recipients: [data.email], subject: data.paid ? "ArtBoard - Premium uplata potvrdjena" : "ArtBoard - Premium naplata", sensitive: true, paymentNotice: true,
-      text: `${message}\nReferenca: ${data.invoiceId}\nPremium članstvo · digitalna aktivacija nakon potvrde uplate\n${receipt.text}\nPretplata: ${url}`, html: paymentMailFrame("ArtBoard — Premium članstvo", message, receipt.html, `<p>Referenca računa: ${escapeHtml(data.invoiceId)}</p>`, data.paid, { label: "Upravljaj pretplatom", href: url }), idempotencyKey: data.idempotencyKey });
+    const price = (data.amountCents / 100).toFixed(2).replace(".", ",") + " EUR";
+    const recurring = data.attemptKind === "RECURRING" || data.attemptKind === undefined && data.attempts > 0;
+    const initial = !recurring;
+    const message = data.paid ? recurring
+      ? `Tvoje Premium članstvo je uspješno obnovljeno. Ponavljajuća naplata za obnovu članstva u iznosu od ${price} je potvrđena.`
+      : `Premium uplata ${price} je potvrđena. Tvoje Premium članstvo je aktivirano.`
+      : initial ? "Plaćanje Premium članstva nije uspjelo. Vrati se na stranicu plaćanja i pokušaj ponovo."
+      : data.suspended ? "Obnova Premium članstva nije uspjela. Premium je suspendovan. Možeš ga obnoviti novom uplatom."
+      : `Obnova Premium članstva nije uspjela. Pokušaj ${data.attempts} od 3.${data.nextRetryDate ? ` Sljedeći pokušaj: ${data.nextRetryDate} u 18:30.` : " Potrebna je ručna provjera ili nova kartica."}`;
+    const subject = recurring ? data.paid ? "ArtBoard — potvrda obnove Premium članstva" : "ArtBoard — obnova Premium članstva nije uspjela"
+      : data.paid ? "ArtBoard — potvrda aktivacije Premium članstva" : "ArtBoard — plaćanje Premium članstva nije uspjelo";
+    const heading = recurring ? data.paid ? "PREMIUM JE OBNOVLJEN." : "OBNOVA NIJE USPJELA." : data.paid ? "PREMIUM JE AKTIVAN." : "PLAĆANJE NIJE USPJELO.";
+    const formatDate = (value: Date) => new Intl.DateTimeFormat("sr-ME", { dateStyle: "medium", timeZone: "Europe/Podgorica" }).format(value);
+    const period = data.paid && data.periodStart && data.periodEnd ? `${recurring ? "Obnovljeni period članstva" : "Period članstva"}: ${formatDate(data.periodStart)} – ${formatDate(data.periodEnd)}.` : "";
+    const type = recurring ? "Vrsta naplate: ponavljajuća obnova Premium članstva." : "Vrsta naplate: početna aktivacija Premium članstva.";
+    return this.sendWithLogging({ mailType: "Premium billing notice", recipients: [data.email], subject, sensitive: true, paymentNotice: true,
+      text: `${message}\n${type}\n${period}\nReferenca: ${data.invoiceId}\n${receipt.text}\nPretplata: ${url}`,
+      html: paymentMailFrame(recurring ? "ArtBoard — obnova Premium članstva" : "ArtBoard — aktivacija Premium članstva", message, receipt.html,
+        `<p>${escapeHtml(type)}</p>${period ? `<p>${escapeHtml(period)}</p>` : ""}<p>Referenca računa: ${escapeHtml(data.invoiceId)}</p>`, data.paid, { label: "Upravljaj pretplatom", href: url }, heading,
+        recurring && data.paid ? "Ova poruka je potvrda obnove Premium članstva, nije fiskalni račun." : undefined), idempotencyKey: data.idempotencyKey });
   }
 
   async sendPaymentFailureNotice(data: { email: string; receipt: PaymentReceipt }) {
@@ -192,6 +208,19 @@ export class ResendMailService {
     });
     if (!response.data?.id) throw new InternalServerErrorException("Contact delivery was not accepted.");
     return { providerMessageId: response.data.id };
+  }
+
+  async sendArtistSubmissionRevision(data: { email: string; name: string; message: string; url: string; requestId: string; expiresAt: Date; works: Array<{ name: string; number: number }> }) {
+    const expires = new Intl.DateTimeFormat("sr-ME", { dateStyle: "long", timeZone: "Europe/Podgorica" }).format(data.expiresAt);
+    const works = data.works.map(work => `Rad ${work.number}: ${work.name}`);
+    const intro = `Zdravo ${data.name}, pregledali smo tvoju prijavu. Prije objave potrebno je da napraviš nekoliko izmjena.`;
+    const result = await this.sendWithLogging({ mailType: "artist submission revision", recipients: [data.email], sensitive: true,
+      subject: "ArtBoard — potrebne su izmjene tvoje prijave", idempotencyKey: `submission-revision/${data.requestId}`,
+      text: `${intro}\n\n${data.message}\n\n${works.join("\n")}\n\nIspravi istu prijavu: ${data.url}\nOstali podaci ostaju sačuvani. Link je privatan, važi do ${expires} i može se iskoristiti jednom.\nAko uklanjanjem ostane manje od šest radova, dodaj zamjenu.`,
+      html: renderArtBoardMail({ siteBaseUrl: env.siteBaseUrl, category: "Pregled tvoje prijave", title: "MALA DORADA.", intro,
+        action: { label: "Ispravi prijavu", href: data.url },
+        body: `<p>${escapeHtml(data.message).replace(/\n/g, "<br>")}</p>${works.length ? `<ul>${works.map(work => `<li>${escapeHtml(work)}</li>`).join("")}</ul>` : ""}<p>Ostali podaci ostaju sačuvani. Ukloni označene radove i po potrebi dodaj zamjenu, tako da prijava ima najmanje šest radova.</p><p>Link je privatan, važi do ${escapeHtml(expires)} i može se iskoristiti jednom.</p>` }) });
+    if (!result.data?.id) throw new InternalServerErrorException("Mail was not accepted.");
   }
 
   async sendArtistSubmissionNotification(data: SubmissionMailData) {
@@ -307,7 +336,8 @@ export class ResendMailService {
 
     await this.sendWithLogging({
       mailType: "artist account setup",
-      recipients: this.getAdminRecipients(),
+      recipients: [data.email],
+      sensitive: true,
       subject,
       text,
       html,

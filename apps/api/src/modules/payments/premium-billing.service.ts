@@ -135,7 +135,7 @@ export class PremiumBillingService {
       try {
         const result = await this.gateway.debit({ merchantTransactionId: id, transactionToken: token, amount: (a.invoice.amountCents / 100).toFixed(2), currency: "EUR",
           transactionIndicator: "INITIAL", withRegister: true, description: "ArtBoard Premium - mjesečno članstvo", customer: a.customer, ...urls });
-        await this.bindResponse(id, result.uuid);
+        await this.bindResponse(id, result.uuid, result.returnType);
         let redirectUrl: string | undefined;
         if (result.success && result.returnType === "REDIRECT") {
           const u = new URL(result.redirectUrl ?? ""); if (u.protocol !== "https:" || u.username || u.password) throw Error("Invalid redirect"); redirectUrl = u.toString();
@@ -147,18 +147,22 @@ export class PremiumBillingService {
       }
     });
   }
-  private async bindResponse(id: string, uuid?: string) {
+  private async bindResponse(id: string, uuid?: string, returnType?: string) {
     if (!uuid) return this.markUnknown(id);
     const a = await this.prisma.subscriptionPaymentAttempt.findUniqueOrThrow({ where: { id }, include: { invoice: { include: { subscription: true } } } });
     await this.prisma.$transaction(async tx => {
       await this.lock(tx, a.invoice.subscription.artistAccountId);
       const current = await tx.subscriptionPaymentAttempt.findUniqueOrThrow({ where: { id } });
       if (current.gatewayTransactionId && current.gatewayTransactionId !== uuid) throw new ConflictException("Identitet transakcije nije usklađen.");
-      await tx.subscriptionPaymentAttempt.update({ where: { id }, data: { gatewayTransactionId: uuid, ...(uncertain.includes(current.status) ? { status: "PENDING" } : {}) } });
+      await tx.subscriptionPaymentAttempt.update({ where: { id }, data: { gatewayTransactionId: uuid,
+        ...(uncertain.includes(current.status) ? { status: "PENDING",
+          // Polling delay only: a signed webhook can settle immediately.
+          nextStatusCheckAt: ["REDIRECT", "HTML", "PENDING"].includes(returnType ?? "")
+            ? new Date(this.clock.now().getTime() + 30000) : null } : {}) } });
     });
   }
   private async markUnknown(id: string) {
-    await this.prisma.subscriptionPaymentAttempt.updateMany({ where: { id, status: { in: ["SUBMITTED", "PENDING"] } }, data: { status: "UNKNOWN" } });
+    await this.prisma.subscriptionPaymentAttempt.updateMany({ where: { id, status: { in: ["SUBMITTED", "PENDING"] } }, data: { status: "UNKNOWN", nextStatusCheckAt: null } });
   }
 
   async ownsMerchant(id: string) {
@@ -183,6 +187,16 @@ export class PremiumBillingService {
         await tx.subscriptionPaymentAttempt.update({ where: { id: a.id }, data: { gatewayTransactionId: payload.uuid, status: "PENDING" } });
         return { status: "PENDING", invoiceId: invoice.id, duplicate: false };
       }
+      // A bare status ERROR can precede completion of 3DS. Keep it unresolved:
+      // no failure receipt, email, retry, suspension or new checkout. A signed
+      // ERROR webhook remains authoritative even without a detailed code.
+      if (source === "STATUS" && payload.result === "ERROR" && codes.length === 0) {
+        await tx.subscriptionPaymentAttempt.update({ where: { id: a.id }, data: {
+          status: "PENDING", gatewayTransactionId: payload.uuid,
+          nextStatusCheckAt: new Date(now.getTime() + 30000),
+        } });
+        return { status: "PENDING", invoiceId: invoice.id, duplicate: false, deferred: true };
+      }
       const paid = payload.result === "OK";
       await tx.subscriptionPaymentAttempt.update({ where: { id: a.id }, data: { status: paid ? "SUCCEEDED" : "FAILED", gatewayTransactionId: payload.uuid, settledAt: now, errorCode: codes[0] ?? null } });
       await storePaymentReceipt(tx, buildPaymentReceipt(raw, a.id, paid ? "PAID" : "FAILED", invoice.amountCents, now, "PREMIUM"), payload.uuid, { artistAccountId: owner });
@@ -206,14 +220,20 @@ export class PremiumBillingService {
       return { status: paid ? "SUCCEEDED" : "FAILED", invoiceId: invoice.id, duplicate: false };
     });
     await this.audit.bindSubscriptionAttempt(found.id);
-    await this.audit.record({ direction: "INTERNAL", operation: "PREMIUM_SETTLEMENT", stage: result.duplicate ? "DUPLICATE" : "APPLIED", signatureVerified: source === "WEBHOOK",
-      gatewayTransactionId: this.audit.text(payload.uuid, 200), statusAfter: result.status, metadata: { source, invoiceId: result.invoiceId, attemptId: found.id } });
+    await this.audit.record({ direction: "INTERNAL", operation: "PREMIUM_SETTLEMENT", stage: result.deferred ? "DEFERRED" : result.duplicate ? "DUPLICATE" : "APPLIED", signatureVerified: source === "WEBHOOK",
+      gatewayTransactionId: this.audit.text(payload.uuid, 200), statusAfter: result.status, metadata: { source, invoiceId: result.invoiceId, attemptId: found.id,
+        ...(result.deferred ? { reason: "AWAITING_FINAL_GATEWAY_RESULT" } : {}) } });
+    if (result.deferred) return result;
     await this.notify(result.invoiceId); return result;
   }
 
   async reconcile(id: string) {
     if (!env.premiumRecurringEnabled) return;
     const now = this.clock.now();
+    const attempt = await this.prisma.subscriptionPaymentAttempt.findUnique({ where: { id }, select: { status: true, submittedAt: true } });
+    // The debit request times out after 20s. Do not query its status while that
+    // request can still be running; crashed/stale submissions remain recoverable.
+    if (attempt?.status === "SUBMITTED" && attempt.submittedAt && now.getTime() - attempt.submittedAt.getTime() < 30000) return;
     // Lease limits status requests from multiple browser polls/workers.
     const claimed = await this.prisma.subscriptionPaymentAttempt.updateMany({ where: { id, status: { in: uncertain }, OR: [{ nextStatusCheckAt: null }, { nextStatusCheckAt: { lte: now } }] }, data: { nextStatusCheckAt: new Date(now.getTime() + 30000) } });
     if (!claimed.count) return;
@@ -375,7 +395,7 @@ export class PremiumBillingService {
       try {
         const r = await this.gateway.debit({ merchantTransactionId: attempt.id, referenceUuid: attempt.reference, amount: (attempt.amount / 100).toFixed(2), currency: "EUR",
           transactionIndicator: "RECURRING", withRegister: false, description: "ArtBoard Premium - obnova", customer: attempt.customer, ...this.urls(attempt.id) });
-        await this.bindResponse(attempt.id, r.uuid);
+        await this.bindResponse(attempt.id, r.uuid, r.returnType);
         await this.reconcile(attempt.id);
       } catch { await this.markUnknown(attempt.id); }
     });
@@ -485,6 +505,8 @@ export class PremiumBillingService {
       const receipt = settled ? await readPaymentReceipt(this.prisma, { orderId: settled.id, artistAccountId: row.subscription.artistAccountId }) : null;
       await this.mail.sendSubscriptionBillingNotice({ email: row.subscription.artistAccount.email, invoiceId: row.id, amountCents: row.amountCents, paid: row.status === "PAID", suspended: Boolean(row.subscription.suspendedAt),
         receipt,
+        attemptKind: settled?.kind === "INITIAL" ? "INITIAL" : "RECURRING",
+        periodStart: row.periodStart, periodEnd: row.periodEnd,
         attempts: row.automaticAttempts, nextRetryDate: row.nextAttemptDate?.toISOString().slice(0,10) ?? null, idempotencyKey: `premium-${id}-${key}` });
       await this.prisma.subscriptionInvoice.updateMany({ where: { id, notificationKey: key }, data: { notificationSentKey: key, notificationClaimedAt: null } });
     } catch { this.logger.warn("Premium notification pending; settlement remains committed."); }

@@ -11,7 +11,67 @@ const id='00000000-0000-4000-8000-000000000001',now=new Date('2026-12-15T18:00:0
 const common={purchaseId:id,email:'buyer@example.invalid',amountCents:490,currency:'EUR',paidAt:now,orderUrl:'https://example.invalid/order',testPayment:true};
 beforeEach(()=>{env.appEnv='staging';env.allsecureSandboxEnabled=true;env.allsecureApiOrigin='https://asxgw.paymentsandbox.cloud';env.paymentTestCopyEmail='copy@example.invalid';env.emailTestRecipient='old-sink@example.invalid';});
 function transport(){const messages=[],mail=new ResendMailService();mail.client={emails:{send:async(body,options)=>{messages.push({body,options});return{data:{id:'synthetic'}};}}};return{mail,messages};}
+const activation={artistName:'Test Artist',email:'new-artist@example.invalid',loginUrl:'https://example.invalid/artist/login',temporaryPassword:'synthetic-temporary-password'};
+test('approved account credentials go only to the new artist and do not require configured admin recipients',async()=>{
+ const {mail,messages}=transport();env.emailTestRecipient=undefined;env.adminNotificationEmail=undefined;
+ await mail.sendArtistAccountSetupEmail(activation);
+ assert.equal(messages.length,1);const {body}=messages[0];assert.deepEqual(body.to,[activation.email]);assert.equal(body.cc,undefined);assert.equal(body.bcc,undefined);
+ assert(body.text.includes(activation.temporaryPassword));assert(body.html.includes(activation.temporaryPassword));assert(body.html.includes(activation.loginUrl));
+ assert(!body.subject.includes('[TEST za:'));assert(!body.html.includes('copy@example.invalid'));
+});
+test('activation preserves the explicit test redirect and identifies the artist as the intended recipient',async()=>{
+ const {mail,messages}=transport();env.adminNotificationEmail='admin-one@example.invalid,admin-two@example.invalid';
+ await mail.sendArtistAccountSetupEmail(activation);
+ const {body}=messages[0];assert.deepEqual(body.to,['old-sink@example.invalid']);assert.equal(body.cc,undefined);assert.equal(body.bcc,undefined);
+ assert(body.subject.includes(`[TEST za: ${activation.email}]`));assert(body.text.includes(`Originalni primaoci: ${activation.email}`));
+ assert(!body.subject.includes('admin-one@example.invalid'));assert(!body.subject.includes('admin-two@example.invalid'));
+});
+test('new application notifications continue to reach admins rather than the applicant',async()=>{
+ const {mail,messages}=transport();env.emailTestRecipient=undefined;env.adminNotificationEmail='admin-one@example.invalid,admin-two@example.invalid';
+ await mail.sendArtistSubmissionNotification({submissionId:id,fullName:'Test Artist',email:activation.email,biography:'Synthetic biography',disciplines:['Slikarstvo'],portfolioLinks:[],socialLinks:[],artworkUrls:[],submittedAt:now});
+ assert(messages[0].body.to.includes('admin-one@example.invalid'));assert(messages[0].body.to.includes('admin-two@example.invalid'));assert(!messages[0].body.to.includes(activation.email));
+});
 const premium=mail=>mail.sendSubscriptionBillingNotice({email:common.email,invoiceId:id,amountCents:890,paid:true,suspended:false,attempts:1,nextRetryDate:null,idempotencyKey:'premium-synthetic'});
+test('correction request identifies ArtBoard, reaches only the applicant, escapes the reason and keeps the private link out of payment copies',async()=>{
+ const {mail,messages}=transport();env.emailTestRecipient=undefined;
+ const correctionUrl='https://example.invalid/prijava/ispravka#'+'a'.repeat(64);
+ await mail.sendArtistSubmissionRevision({email:common.email,name:'Test Artist',message:'Zamijeni <script>problematični</script> rad.',url:correctionUrl,requestId:id,expiresAt:new Date('2026-12-24T10:00:00Z'),works:[{number:2,name:'Rad <2>.png'}]});
+ const {body,options}=messages[0];assert.deepEqual(body.to,[common.email]);assert.equal(body.bcc,undefined);assert.equal(body.cc,undefined);assert(body.subject.startsWith('ArtBoard'));
+ assert(body.html.includes('Ispravi prijavu'));assert(body.html.includes(correctionUrl));assert(!body.html.includes('<script>'));assert(body.html.includes('&lt;script&gt;'));assert(body.html.includes('Rad &lt;2&gt;.png'));assert(body.text.includes('Ostali podaci ostaju sačuvani.'));
+ assert.equal(options.idempotencyKey,`submission-revision/${id}`);
+});
+test('initial Premium failure has no recurring attempt counter or invented automatic retry',async()=>{
+ const {mail,messages}=transport();
+ await mail.sendSubscriptionBillingNotice({email:common.email,invoiceId:id,amountCents:890,paid:false,suspended:false,attempts:0,attemptKind:'INITIAL',nextRetryDate:null,idempotencyKey:'premium-initial-decline'});
+ const {body}=messages[0];
+ for(const content of [body.text,body.html]){
+  assert(content.includes('Plaćanje Premium članstva nije uspjelo.'));
+  assert(!/Poku[sš]aj\s+0\s+od\s+3/i.test(content));assert(!content.includes('Sljedeći pokušaj:'));assert(!content.includes('ručna provjera'));
+ }
+});
+test('recurring failure retains its real attempt count and scheduled retry; paid amounts have two comma decimals',async()=>{
+ const {mail,messages}=transport();
+ await mail.sendSubscriptionBillingNotice({email:common.email,invoiceId:id,amountCents:890,paid:false,suspended:false,attempts:1,attemptKind:'RECURRING',nextRetryDate:'2026-12-18',idempotencyKey:'premium-recurring-decline'});
+ for(const content of [messages[0].body.text,messages[0].body.html]){
+  assert(content.includes('Obnova Premium članstva nije uspjela.'));assert(content.includes('Pokušaj 1 od 3.'));assert(content.includes('2026-12-18 u 18:30'));
+ }
+ await premium(mail);assert(messages[1].body.text.includes('8,90 EUR'));assert(messages[1].body.html.includes('8,90 EUR'));
+});
+test('successful recurring mail explicitly identifies a Premium renewal in subject, heading, body and period',async()=>{
+ const {mail,messages}=transport();
+ await mail.sendSubscriptionBillingNotice({email:common.email,invoiceId:id,amountCents:890,paid:true,suspended:false,attempts:1,attemptKind:'RECURRING',nextRetryDate:null,idempotencyKey:'renewal-explicit',periodStart:new Date('2026-12-17T13:42:20Z'),periodEnd:new Date('2027-01-17T17:30:00Z')});
+ const {body}=messages[0];assert.equal(body.subject,'ArtBoard — potvrda obnove Premium članstva');assert(body.html.includes('PREMIUM JE OBNOVLJEN.'));
+ for(const content of [body.text,body.html]){assert(content.includes('Premium članstvo je uspješno obnovljeno'));assert(content.includes('Ponavljajuća naplata'));assert(content.includes('8,90 EUR'));assert(content.includes('Obnovljeni period članstva'));assert(content.includes('2027'));assert(!content.includes('početna aktivacija'))}
+ assert(body.html.includes('potvrda obnove Premium članstva, nije fiskalni račun'));
+ await mail.sendSubscriptionBillingNotice({email:common.email,invoiceId:id,amountCents:890,paid:true,suspended:false,attempts:0,attemptKind:'INITIAL',nextRetryDate:null,idempotencyKey:'activation-explicit'});
+ assert.equal(messages[1].body.subject,'ArtBoard — potvrda aktivacije Premium članstva');assert(messages[1].body.html.includes('PREMIUM JE AKTIVAN.'));assert(!messages[1].body.text.includes('uspješno obnovljeno'));
+});
+test('failed recurring mail clearly says renewal failed and preserves verified payment details',async()=>{
+ const {mail,messages}=transport();const receipt=buildPaymentReceipt({result:'ERROR',uuid:'synthetic-renewal',errors:[{code:2006,message:'Insufficient funds'}]},id,'FAILED',890,now,'PREMIUM');
+ await mail.sendSubscriptionBillingNotice({email:common.email,invoiceId:id,amountCents:890,paid:false,suspended:true,attempts:3,attemptKind:'RECURRING',nextRetryDate:null,idempotencyKey:'renewal-failed-explicit',receipt});
+ assert.equal(messages[0].body.subject,'ArtBoard — obnova Premium članstva nije uspjela');assert(messages[0].body.html.includes('OBNOVA NIJE USPJELA.'));assert(messages[0].body.text.includes('Obnova Premium članstva nije uspjela'));
+ for(const content of [messages[0].body.text,messages[0].body.html]){assert(content.includes('2006'));assert(content.includes('Insufficient funds'));}
+});
 test('payment confirmations and failures go to the customer with a sandbox BCC instead of the old redirect',async()=>{
  const {mail,messages}=transport();
  await premium(mail);await mail.sendGeneratorPurchaseConfirmation(common);

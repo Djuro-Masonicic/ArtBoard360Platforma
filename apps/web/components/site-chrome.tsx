@@ -14,6 +14,8 @@ import { ArtBoardSiteHeader } from "@/components/artboard-site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { usesArtBoardPublicTypography, usesPublicFontRendering } from "@/lib/artboard-public-typography";
 import { SiteHeader } from "@/components/site-header";
+import { AdminWorkspace } from "@/components/admin-workspace";
+import { PaymentComplianceFooter } from "@/components/payment-compliance-footer";
 import {
   getSiteSurface,
   shouldOpenArtBoardInNewTab,
@@ -75,11 +77,15 @@ export function SiteChrome({ children, session = null }: SiteChromeProps) {
     }
   }, [pathname]);
 
-  const content = isArtistDashboard && !isNotFoundChrome ? children : isPortfolioBuilder && !isNotFoundChrome ? (
+  if (pathname.startsWith("/admin") && !isNotFoundChrome) {
+    return <SiteChromeContext.Provider value={{ isNotFoundPage, setIsNotFoundPage }}><AdminWorkspace name={session?.name}>{children}<PaymentComplianceFooter /></AdminWorkspace></SiteChromeContext.Provider>;
+  }
+
+  const content = isArtistDashboard && !isNotFoundChrome ? <>{children}<PaymentComplianceFooter /></> : isPortfolioBuilder && !isNotFoundChrome ? (
     <div className="min-h-screen bg-[#eef2f7] text-[#20242d]" data-public-font-rendering={isPortfolioBuilderLanding ? "" : undefined}>
       {isPortfolioBuilderLanding ? <ArtBoardSiteHeader session={session} /> : null}
       {children}
-      {isPortfolioBuilderLanding ? <SiteFooter /> : null}
+      {isPortfolioBuilderLanding ? <SiteFooter /> : <PaymentComplianceFooter />}
     </div>
   ) : (
     <div
@@ -110,7 +116,7 @@ export function SiteChrome({ children, session = null }: SiteChromeProps) {
       >
         {children}
       </main>
-      {!isNotFoundChrome && !isArtStudioHome ? <SiteFooter /> : null}
+      {isNotFoundChrome ? <PaymentComplianceFooter /> : !isArtStudioHome ? <SiteFooter /> : null}
     </div>
   );
 

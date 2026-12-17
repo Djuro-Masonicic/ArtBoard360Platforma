@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, Info, Plus, Upload, X } from "lucide-react";
 
-import { DisciplineIcon } from "@/components/discipline-icon";
+import { ArtBoardDisciplineIcon, artboardDisciplines } from "@/components/artboard-discipline-icons";
 import { useUiFeedback, useUiLoadingState } from "@/components/ui-feedback-provider";
 import styles from "@/components/prijava-page.module.css";
 import {
@@ -84,9 +84,6 @@ const steps: StepDefinition[] = [
   },
 ];
 
-const disciplineTones = ["blue", "red", "gold"] as const;
-const disciplineColors = ["#0d74ff", "#fe171d", "#d9a400"] as const;
-
 const initialFormValues: FormValues = {
   fullName: "",
   email: "",
@@ -108,6 +105,10 @@ const initialFormValues: FormValues = {
 export function PrijavaForm({ disciplines }: PrijavaFormProps) {
   const { showAlert } = useUiFeedback();
   const draftRestoreStartedRef = useRef(false);
+  const formRef = useRef<HTMLFormElement>(null);
+  const stepHeadingRef = useRef<HTMLHeadingElement>(null);
+  const scrollToStepRef = useRef(false);
+  const draftFilesSaveRef = useRef<Promise<void>>(Promise.resolve());
   const [currentStep, setCurrentStep] = useState(0);
   const [animationDirection, setAnimationDirection] = useState<"forward" | "backward">("forward");
   const [formValues, setFormValues] = useState<FormValues>(initialFormValues);
@@ -132,6 +133,17 @@ export function PrijavaForm({ disciplines }: PrijavaFormProps) {
   const [validationAttempted, setValidationAttempted] = useState(false);
   const [submitState, setSubmitState] = useState<SubmitState>({ kind: "idle" });
   const [draftPersistenceReady, setDraftPersistenceReady] = useState(false);
+
+  useEffect(() => {
+    if (!scrollToStepRef.current) return;
+    scrollToStepRef.current = false;
+    const heading = stepHeadingRef.current;
+    heading?.focus({ preventScroll: true });
+    heading?.scrollIntoView({
+      block: "start",
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+    });
+  }, [currentStep]);
 
   const fieldClassName =
     "w-full rounded-[1.35rem] border border-black/10 bg-white px-5 py-4 text-[16px] text-[#2f3138] outline-none transition focus:border-[#2440d8] focus:ring-2 focus:ring-[#2440d8]/10 aria-[invalid=true]:border-[#ef3340] aria-[invalid=true]:ring-2 aria-[invalid=true]:ring-[#ef3340]/10";
@@ -313,12 +325,15 @@ export function PrijavaForm({ disciplines }: PrijavaFormProps) {
       return;
     }
 
-    void savePrijavaDraftFiles({
+    const files = {
       portfolioPdfFile,
       profilePhotoFile,
       coverPhotoFile,
       artworkFiles,
-    }).catch(() => undefined);
+    };
+    draftFilesSaveRef.current = draftFilesSaveRef.current
+      .then(() => savePrijavaDraftFiles(files))
+      .catch(() => undefined);
   }, [
     artworkFiles,
     coverPhotoFile,
@@ -524,6 +539,7 @@ export function PrijavaForm({ disciplines }: PrijavaFormProps) {
 
     setAnimationDirection(nextStep > currentStep ? "forward" : "backward");
     setValidationAttempted(false);
+    scrollToStepRef.current = nextStep !== currentStep;
     setCurrentStep(nextStep);
   }
 
@@ -709,7 +725,31 @@ export function PrijavaForm({ disciplines }: PrijavaFormProps) {
       });
 
       setDraftPersistenceReady(false);
-      void clearPrijavaDraft().catch(() => undefined);
+      // Finish pending file writes before removing the submitted draft.
+      await draftFilesSaveRef.current;
+      await clearPrijavaDraft().catch(() => undefined);
+      formRef.current?.reset();
+      setFormValues({ ...initialFormValues });
+      setSelectedDisciplineSlugs([]);
+      setPortfolioLinks([emptyPortfolioLink]);
+      setSocialLinks([emptySocialLink]);
+      setPortfolioPdfFile(null);
+      setProfilePhotoFile(null);
+      setCoverPhotoFile(null);
+      setArtworkFiles([]);
+      setConfirmedRules(false);
+      setShowEmailPublic(false);
+      setPresentationForms([]);
+      setContainsNsfw(false);
+      setShowPresentationHelp(false);
+      setShowStatementHelp(false);
+      setShowPortfolioHelp(false);
+      setShowRulesHelp(false);
+      setValidationAttempted(false);
+      setAnimationDirection("backward");
+      scrollToStepRef.current = true;
+      setCurrentStep(0);
+      setDraftPersistenceReady(true);
       setSubmitState({
         kind: "success",
         message: response.message,
@@ -728,7 +768,7 @@ export function PrijavaForm({ disciplines }: PrijavaFormProps) {
   }
 
   return (
-    <form noValidate onSubmit={handleSubmit}>
+    <form noValidate onSubmit={handleSubmit} ref={formRef}>
       <div className={styles.formShell}>
         <div className={styles.stepsViewport}>
           <div className={styles.steps}>
@@ -830,7 +870,7 @@ export function PrijavaForm({ disciplines }: PrijavaFormProps) {
             <p data-ab-type="eyebrow">
               {activeStep.eyebrow} / {steps.length}
             </p>
-            <h2>{activeStep.title}</h2>
+            <h2 ref={stepHeadingRef} tabIndex={-1}>{activeStep.title}</h2>
             <p>{activeStep.description}</p>
           </div>
 
@@ -1048,29 +1088,23 @@ export function PrijavaForm({ disciplines }: PrijavaFormProps) {
                       id="discipline-options"
                       tabIndex={-1}
                     >
-                      {disciplines.map((discipline, index) => {
+                      {disciplines.map((discipline) => {
                         const isChecked = selectedDisciplineSlugs.includes(discipline.slug);
                         const disableUnchecked = !isChecked && selectedDisciplineSlugs.length >= 3;
-                        const tone = disciplineTones[index % disciplineTones.length];
-                        const iconColor = disciplineColors[index % disciplineColors.length];
+                        const tone = artboardDisciplines.find((item) => item.slug === discipline.slug)?.tone;
 
                         return (
                           <button
                             aria-pressed={isChecked}
-                            className={`${styles.disciplinePill} ${
-                              isChecked ? styles.disciplinePillActive : ""
-                            }`}
+                            className={styles.disciplinePill}
                             data-tone={tone}
                             disabled={disableUnchecked}
                             key={discipline.id}
                             onClick={() => handleDisciplineToggle(discipline.slug)}
                             type="button"
                           >
-                            <span
-                              className={styles.disciplineIcon}
-                              style={isChecked ? undefined : { color: iconColor }}
-                            >
-                              <DisciplineIcon slug={discipline.slug} />
+                            <span className={styles.disciplineIcon}>
+                              <ArtBoardDisciplineIcon slug={discipline.slug} />
                             </span>
                             <span>{discipline.name}</span>
                           </button>

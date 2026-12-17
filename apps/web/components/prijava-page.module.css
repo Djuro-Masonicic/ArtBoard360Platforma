@@ -4,7 +4,6 @@
 .submitButton { composes: ab-cta-primary from global; }
 .entryButtonSecondary { composes: ab-cta-secondary from global; }
 .ghostButton { composes: ab-cta-secondary from global; }
-.addFieldButton { composes: ab-cta-secondary from global; }
 .clearMaterialsButton { composes: ab-cta-secondary from global; }
 .uploadIcon { composes: ab-ui-icon from global; }
 .presentationInfoButton { composes: ab-ui-icon from global; }
@@ -290,7 +289,7 @@
   text-transform: uppercase;
 }
 
-.panelHeader h2 { margin: 10px 0 0; color: #111318; font-size: clamp(1.8rem, 2.8vw, 2.3rem); font-weight: 900; letter-spacing: 0; line-height: 1.15; }
+.panelHeader h2 { margin: 10px 0 0; color: #111318; font-size: clamp(1.8rem, 2.8vw, 2.3rem); font-weight: 900; letter-spacing: 0; line-height: 1.15; scroll-margin-top: 120px; outline: none; }
 .panelHeader p:last-child { max-width: 72ch; margin: 10px 0 0; color: #4a4f5e; font-size: 16px; line-height: 1.55; }
 .panelBody { padding: clamp(1.4rem, 3vw, 2.25rem) clamp(1.25rem, 3.4vw, 2.75rem); }
 
@@ -484,7 +483,7 @@
   color: #fff;
 }
 
-.addFieldButton:focus-visible { outline: none; }
+.addFieldButton:focus-visible { outline: 2px solid #1673f2; outline-offset: 4px; border-radius: 6px; }
 
 .portfolioHelp {
   max-width: 1050px;
@@ -643,62 +642,13 @@
 }
 
 .disciplinePill {
-  display: inline-flex;
-  height: 38px;
-  align-items: center;
-  gap: 7px;
-  padding: 0 14px 0 12px;
-  border: 1px solid #e3e5ec;
-  border-radius: 999px;
-  background: #fff;
-  color: #2a2f3d;
-  font-size: 13.5px;
-  font-weight: 700;
-  line-height: 1;
-  white-space: nowrap;
-  transition: border-color 160ms ease, background-color 160ms ease, color 160ms ease,
-    transform 160ms ease;
-}
-
-.disciplinePill:hover:not(:disabled) {
-  border-color: #bfc5d2;
-  transform: translateY(-1px);
-}
-
-.disciplinePill:focus-visible {
-  outline: 2px solid #ef3340;
-  outline-offset: 2px;
+  composes: chip from "./artboard-discipline-chip.module.css";
+  composes: ab-cta-secondary from global;
 }
 
 .disciplineIcon {
   display: inline-flex;
   flex: 0 0 auto;
-}
-
-.disciplinePillActive[data-tone="blue"],
-.disciplinePillActive[data-tone="blue"]:hover:not(:disabled) {
-  border-color: #0d74ff;
-  background: #0d74ff;
-  color: #fff;
-}
-
-.disciplinePillActive[data-tone="red"],
-.disciplinePillActive[data-tone="red"]:hover:not(:disabled) {
-  border-color: #fe171d;
-  background: #fe171d;
-  color: #fff;
-}
-
-.disciplinePillActive[data-tone="gold"],
-.disciplinePillActive[data-tone="gold"]:hover:not(:disabled) {
-  border-color: #ffd31b;
-  background: #ffd31b;
-  color: #111318;
-}
-
-.disciplinePill:disabled {
-  cursor: not-allowed;
-  opacity: 0.42;
 }
 
 .fullWidthChoice {

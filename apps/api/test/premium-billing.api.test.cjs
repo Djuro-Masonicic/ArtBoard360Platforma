@@ -37,7 +37,7 @@ const { hasPremiumAccess, subscriptionQuotaWindow, subscriptionState } = require
 const { PortfolioCommerceService } = require('../src/modules/portfolio-projects/portfolio-commerce.service');
 const { promotionUsage } = require('../src/modules/promotions/promotion.access');
 const originalFetch = global.fetch, sessions = new Map(), transactions = new Map();
-let app, base, prisma, billing, cards, audit, clockDate, calls, statusCalls, failureCode, networkFailure, mailFailure, mails, onDebit, cardCalls, cardMode, onDeregister;
+let app, base, prisma, billing, cards, audit, clockDate, calls, statusCalls, failureCode, networkFailure, mailFailure, mails, onDebit, cardCalls, cardMode, onDeregister, debitReturnType;
 before(async () => {
   prisma = new PrismaService(); await prisma.$connect(); audit = new AllSecureAuditService(prisma);
   billing = new PremiumBillingService(prisma,new AllSecureGatewayService(audit),audit,{now:()=>new Date(clockDate)}, {async sendSubscriptionBillingNotice(data) { if(mailFailure)throw Error('Synthetic mail failure'); mails.push(data); }});
@@ -75,12 +75,13 @@ before(async () => {
         returnData:{type:'visa',firstSixDigits:'411111',lastFourDigits:'1111'},...(failureCode?{errors:[{code:failureCode}]}:{})});
       if(onDebit)await onDebit(data,uuid);
       if(networkFailure)throw new TypeError('Synthetic transport failure');
-      return Response.json({success:!failureCode,uuid,returnType:failureCode?'ERROR':'FINISHED'});
+      return Response.json({success:!failureCode,uuid,returnType:debitReturnType??(failureCode?'ERROR':'FINISHED'),
+        ...(debitReturnType==='REDIRECT'?{redirectUrl:'https://3ds.example.invalid/authenticate'}:{})});
     }
     assert.equal(u.hostname,'127.0.0.1','External access forbidden');return originalFetch(input,init);
   };
 });
-beforeEach(()=>{ clockDate='2026-12-01T11:38:00Z';calls=[];statusCalls=[];failureCode=null;networkFailure=false;mailFailure=false;mails=[];onDebit=null;cardCalls=[];cardMode='success';onDeregister=null;
+beforeEach(()=>{ clockDate='2026-12-01T11:38:00Z';calls=[];statusCalls=[];failureCode=null;networkFailure=false;mailFailure=false;mails=[];onDebit=null;cardCalls=[];cardMode='success';onDeregister=null;debitReturnType=null;
   env.premiumRecurringEnabled=true;env.billingWorkerEnabled=true;env.premiumSandboxFirstRenewalEnabled=false;env.premiumSandboxFirstRenewalImmediate=false;env.appEnv='test';env.allsecureSandboxEnabled=true;env.allsecureApiOrigin='https://asxgw.paymentsandbox.cloud';app.get(GuestProcessingGuard).buckets.clear(); });
 after(async()=>{global.fetch=originalFetch;await app?.close();await prisma?.$disconnect();});
 async function artist(){const artist=await prisma.artist.create({data:{name:'Billing Test',slug:'billing-'+randomUUID()}});const a=await prisma.artistAccount.create({data:{artistId:artist.id,email:randomUUID()+'@example.invalid',name:'Billing Test'}});const token=randomUUID();sessions.set(token,{id:a.id});return {...a,token};}
@@ -146,6 +147,56 @@ test('successful Premium receipt normalizes the auth suffix and appears identica
 });
 test('webhook arriving before debit response cannot be overwritten',async()=>{
   const a=await artist(),i=await intent(a);onDebit=async()=>{assert.equal((await hook(i.id)).status,200);};await pay(a,i.id);assert.equal((await billing.getAttempt(a.id,i.id,false)).status,'PAID');
+});
+test('3DS: no polling during debit; bare status ERROR stays pending until signed OK, with one activation and mail',async()=>{
+  const a=await artist(),i=await intent(a);debitReturnType='REDIRECT';
+  onDebit=async()=>{
+    transactions.get(i.id).transactionStatus='ERROR';
+    const during=await request(a,`/artist-subscriptions/billing/attempts/${i.id}`,null,'GET');
+    assert.equal(during.body.status,'PENDING');assert.equal(statusCalls.length,0);assert.equal(mails.length,0);
+  };
+  const response=await pay(a,i.id);assert.equal(response.status,200);assert.equal(response.body.returnType,'REDIRECT');
+  await billing.getAttempt(a.id,i.id);assert.equal(statusCalls.length,0,'Do not race the authentication redirect');
+  for(let n=0;n<2;n++){
+    clockDate=new Date(new Date(clockDate).getTime()+31000).toISOString();
+    const pending=await billing.getAttempt(a.id,i.id);assert.equal(pending.status,'PENDING');assert.equal(pending.receipt,null);
+    assert.equal(mails.length,0);assert.equal((await sub(a)).plan,'BASIC');
+    const invoice=await prisma.subscriptionInvoice.findFirstOrThrow({where:{attempts:{some:{id:i.id}}}});
+    assert.equal(invoice.status,'OPEN');assert.equal(invoice.notificationKey,null);assert.equal(invoice.nextAttemptDate,null);
+  }
+  assert.equal((await pay(a,i.id)).status,409);assert.equal(calls.length,1);
+  assert.equal((await request(a,'/artist-subscriptions/billing/intents',{amountCents:890,operationKey:randomUUID(),consent:true,cardStorageConsent:true})).status,409);
+  assert.equal((await hook(i.id,'OK')).status,200);const paid=await billing.getAttempt(a.id,i.id);
+  assert.equal(paid.status,'PAID');assert.equal(mails.length,1);assert.equal(mails[0].paid,true);assert.equal(mails[0].attemptKind,'INITIAL');
+  const period=(await sub(a)).currentPeriodEnd.toISOString();
+  assert.equal((await hook(i.id,'OK')).status,200);assert.equal(mails.length,1);assert.equal(calls.length,1);
+  assert.equal((await sub(a)).currentPeriodEnd.toISOString(),period);
+  assert.equal(await prisma.allSecureLog.count({where:{operation:'PAYMENT_RECEIPT',metadata:{path:['orderId'],equals:i.id}}}),1);
+});
+test('3DS: definitive signed decline is final, includes reason and does not activate or retry INITIAL',async()=>{
+  const a=await artist(),i=await intent(a);debitReturnType='REDIRECT';await pay(a,i.id);
+  assert.equal((await hook(i.id,'ERROR',{errors:[{code:2003,message:'Card declined'}]})).status,200);
+  const failed=await billing.getAttempt(a.id,i.id);assert.equal(failed.status,'FAILED');assert.equal(failed.receipt.responseDescription,'Card declined');
+  assert.equal(mails.length,1);assert.equal(mails[0].attemptKind,'INITIAL');assert.equal(mails[0].attempts,0);assert.equal(mails[0].nextRetryDate,null);
+  assert.equal((await sub(a)).plan,'BASIC');assert.equal((await hook(i.id,'OK')).status,409);
+  assert.equal((await hook(i.id,'ERROR')).status,200);assert.equal(mails.length,1);assert.equal(calls.length,1);
+});
+test('signed ERROR without a reason is final, whereas status ERROR without a reason never is',async()=>{
+  const a=await artist(),i=await intent(a);await pay(a,i.id);transactions.get(i.id).transactionStatus='ERROR';
+  assert.equal((await billing.getAttempt(a.id,i.id)).status,'PENDING');assert.equal(mails.length,0);
+  assert.equal((await hook(i.id,'ERROR')).status,200);assert.equal((await billing.getAttempt(a.id,i.id)).status,'FAILED');
+  assert.equal(mails.length,1);assert.equal(mails[0].paid,false);
+});
+test('structured status decline stays actionable; stale submitted attempts can recover without a new debit',async()=>{
+  const a=await artist(),i=await intent(a);await pay(a,i.id);
+  transactions.set(i.id,{...transactions.get(i.id),transactionStatus:'ERROR',errors:[{code:2003,message:'Card declined'}]});
+  const failed=await billing.getAttempt(a.id,i.id);assert.equal(failed.status,'FAILED');assert.equal(failed.receipt.responseCode,'2003');assert.equal(mails.length,1);
+  const b=await artist(),j=await intent(b);await pay(b,j.id);
+  // Model a worker crash after sending debit but before binding its response.
+  await prisma.subscriptionPaymentAttempt.update({where:{id:j.id},data:{status:'SUBMITTED',gatewayTransactionId:null,nextStatusCheckAt:null}});
+  assert.equal((await billing.getAttempt(b.id,j.id)).status,'PENDING');
+  clockDate=new Date(new Date(clockDate).getTime()+31000).toISOString();
+  assert.equal((await billing.getAttempt(b.id,j.id)).status,'PAID');assert.equal(calls.length,2);
 });
 test('transport uncertainty blocks resubmit and status lookup safely recovers success',async()=>{
   const a=await artist(),i=await intent(a);networkFailure=true;assert.equal((await pay(a,i.id)).status,503);assert.equal((await pay(a,i.id)).status,409);assert.equal(calls.length,1);

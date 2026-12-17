@@ -10,6 +10,10 @@ import {
   IsString,
   IsUrl,
   IsUUID,
+  Length,
+  MaxLength,
+  Matches,
+  IsDateString,
 } from "class-validator";
 import { ArtistSubmissionStatus } from "@prisma/client";
 
@@ -135,6 +139,10 @@ export class ListArtistSubmissionsQueryDto extends PaginationQueryDto {
 }
 
 export class UpdateArtistSubmissionDto {
+  @IsOptional()
+  @IsDateString()
+  expectedUpdatedAt?: string;
+
   @IsString()
   fullName!: string;
 
@@ -223,4 +231,35 @@ export class UpdateArtistSubmissionDto {
   @IsArray()
   @IsUUID("4", { each: true })
   keptArtworkIds?: string[];
+}
+
+export class RequestSubmissionRevisionDto {
+  @IsString()
+  @Length(10, 3000)
+  message!: string;
+
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(25)
+  @IsUUID("4", { each: true })
+  artworkIds!: string[];
+}
+
+export class SubmissionRevisionTokenDto {
+  @IsString()
+  @Matches(/^[a-f0-9]{64}$/)
+  token!: string;
+}
+
+export class ResubmitArtistSubmissionDto extends SubmissionRevisionTokenDto {
+  @Transform(({ value }) => parseStringArray(value))
+  @IsArray()
+  @ArrayMaxSize(25)
+  @IsUUID("4", { each: true })
+  removeArtworkIds!: string[];
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000)
+  reply?: string;
 }

@@ -12,13 +12,13 @@ export function SiteFooter() {
   const pathname = usePathname();
   if (getSiteSurface(pathname) === "artboard") {
     // The legal document already has its own #kontakt content section.
-    return <div className={profileStyles.artboardHomeFooterFrame}><ArtBoardFooter id={pathname === "/uslovi-koriscenja" ? "artboard-footer" : "kontakt"} home showPaymentBranding={pathname !== "/pretplata/placanje"} /></div>;
+    return <div className={profileStyles.artboardHomeFooterFrame}><ArtBoardFooter id={pathname === "/uslovi-koriscenja" ? "artboard-footer" : "kontakt"} home /></div>;
   }
   if (pathname === "/kontakt") return <div className={profileStyles.artboardHomeFooterFrame}><ArtStudioFooter dark /></div>;
   return <ArtStudioFooter />;
 }
 
-function ArtBoardFooter({ id, home = false, showPaymentBranding = true }: { id: string; home?: boolean; showPaymentBranding?: boolean }) {
+function ArtBoardFooter({ id, home = false }: { id: string; home?: boolean }) {
   return (
     <footer
       data-artboard-footer=""
@@ -65,7 +65,7 @@ function ArtBoardFooter({ id, home = false, showPaymentBranding = true }: { id: 
         <div className={profileStyles.bottom}>
           <p>© 2026 ArtBoard · Art Studio 360 · Podgorica, Crna Gora</p>
         </div>
-        <FooterPaymentInfo dark={home} showBranding={showPaymentBranding} />
+        <FooterPaymentInfo dark={home} />
       </div>
     </footer>
   );

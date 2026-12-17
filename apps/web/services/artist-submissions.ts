@@ -126,6 +126,7 @@ export function getArtistSubmissionById(id: string, authToken?: string) {
 export function updateArtistSubmission(
   id: string,
   payload: {
+    expectedUpdatedAt?: string;
     fullName: string;
     email: string;
     phone?: string;
@@ -154,6 +155,7 @@ export function updateArtistSubmission(
 async function fetchAdminSubmissionUpdate(
   id: string,
   payload: {
+    expectedUpdatedAt?: string;
     fullName: string;
     email: string;
     phone?: string;
@@ -203,4 +205,24 @@ async function fetchAdminSubmissionUpdate(
   }
 
   return response.json() as Promise<ArtistSubmissionListItem>;
+}
+
+export async function requestArtistSubmissionRevision(id: string, payload: { message: string; artworkIds: string[] }) {
+  const response = await fetch(`/api/admin/submissions/${id}/request-revision`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload), cache: "no-store" });
+  const data = await response.json();
+  if (!response.ok) throw new ApiError(data.message ?? "Zahtjev nije poslat.", response.status, data);
+  return data as { submission: ArtistSubmissionListItem; emailSent: boolean; message: string };
+}
+
+export interface SubmissionRevisionContext {
+  name: string; message: string; expiresAt: string;
+  artworks: Array<{ id: string; imageUrl: string; originalFileName: string; orderIndex: number; flagged: boolean }>;
+}
+export function getSubmissionRevision(token: string) {
+  return apiFetch<SubmissionRevisionContext>("/artist-submissions/revisions/context", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token }), cache: "no-store" }, "browser");
+}
+export function resubmitArtistSubmission(token: string, removed: string[], files: File[], reply: string) {
+  const form = new FormData();form.set("token", token);form.set("removeArtworkIds", JSON.stringify(removed));form.set("reply", reply);
+  for (const file of files) form.append("featuredWorks", file);
+  return apiFetch<{ success: boolean; message: string }>("/artist-submissions/revisions/resubmit", { method: "POST", headers: { "X-Submission-Revision-Token": token }, body: form }, "browser");
 }
