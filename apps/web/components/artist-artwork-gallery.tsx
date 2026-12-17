@@ -18,6 +18,7 @@ export function ArtistArtworkGallery({ artistName, artworks }: ArtistArtworkGall
   const sortedArtworks = artworks;
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
   const thumbnailRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const swipeStart = useRef<{ x: number; y: number } | null>(null);
   const activeArtwork = activeIndex !== null ? sortedArtworks[activeIndex] : null;
   const displayedIndex = activeIndex ?? 0;
 
@@ -169,11 +170,30 @@ export function ArtistArtworkGallery({ artistName, artworks }: ArtistArtworkGall
           ) : null}
 
           <div className="flex h-full flex-col px-4 pb-5 pt-20 sm:px-8 sm:pb-6 sm:pt-8">
-            <div className="flex min-h-0 flex-1 items-center justify-center">
+            <div
+              className="flex min-h-0 flex-1 items-center justify-center"
+              data-artwork-swipe
+              style={{ touchAction: "pan-y pinch-zoom" }}
+              onTouchStart={(event) => {
+                const touch = event.touches[0];
+                swipeStart.current = event.touches.length === 1 && touch ? { x: touch.clientX, y: touch.clientY } : null;
+              }}
+              onTouchMove={(event) => { if (event.touches.length !== 1) swipeStart.current = null; }}
+              onTouchCancel={() => { swipeStart.current = null; }}
+              onTouchEnd={(event) => {
+                const start = swipeStart.current, touch = event.changedTouches[0];
+                swipeStart.current = null;
+                if (!start || !touch || event.touches.length || sortedArtworks.length < 2) return;
+                const dx = touch.clientX - start.x, dy = touch.clientY - start.y;
+                if (Math.abs(dx) < 45 || Math.abs(dx) <= Math.abs(dy) * 1.3) return;
+                if (dx < 0) showNextArtwork(); else showPreviousArtwork();
+              }}
+            >
               <img
                 alt={activeArtwork.altText || activeArtwork.title || `${artistName} artwork`}
                 className="max-h-full max-w-full object-contain shadow-[0_20px_50px_rgba(0,0,0,0.35)]"
                 src={activeArtwork.imageUrl}
+                draggable={false}
               />
             </div>
 

@@ -26,6 +26,13 @@ export function promotionUiElement(type: Parameters<typeof createElement>[0], pr
       }
     }
   }
+  if (type === "div" && props?.["data-ab"] === "promo-swipe") {
+    // Chromium latches wheel/touch gestures to the node under the pointer.
+    // Keep that target mounted when a slide replaces its artwork/layout.
+    return createElement(type, props, ...children, createElement("div", {
+      key: "gesture-surface", className: "promotion-preview-gesture", "aria-hidden": true,
+    }));
+  }
   if (type === "span" && props && children.length === 0) {
     const style = props.style as CSSProperties | undefined;
     const width = parseFloat(String(style?.width ?? ""));

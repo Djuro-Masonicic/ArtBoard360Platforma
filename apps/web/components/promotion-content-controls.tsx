@@ -83,9 +83,9 @@ export function PromotionArtworkControls({config,source,editWorkId,update}:{conf
     {config.template===8&&<label>Naziv ovog rada<input aria-label="Naziv ovog rada" value={edit?.title??work.title??''} maxLength={180} onChange={e=>set({title:e.target.value})}/></label>}
     {!(config.template===9&&config.version===0)&&<>
       <label>Kadar ovog rada<select aria-label="Kadar ovog rada" value={edit?.crop?.fit||'layout'} onChange={e=>set({crop:e.target.value==='layout'?undefined:{...crop,fit:e.target.value as PanoramaCrop['fit']}})}><option value="layout">Prema šablonu</option><option value="contain">Prikaži cijeli rad</option><option value="cover">Ispuni kadar</option></select></label>
-      <label>Uvećanje rada · {crop.zoom.toFixed(2)}×<input aria-label="Uvećanje rada" type="range" min="0.25" max="3" step="0.01" value={crop.zoom} onChange={e=>set({crop:{...crop,zoom:Number(e.target.value)}})}/></label>
-      <label>Horizontalni položaj rada · {crop.x}%<input aria-label="Horizontalni položaj rada" type="range" min="0" max="100" value={crop.x} onChange={e=>set({crop:{...crop,x:Number(e.target.value)}})}/></label>
-      <label>Vertikalni položaj rada · {crop.y}%<input aria-label="Vertikalni položaj rada" type="range" min="0" max="100" value={crop.y} onChange={e=>set({crop:{...crop,y:Number(e.target.value)}})}/></label>
+      <label>Uvećanje rada · {crop.zoom.toFixed(2)}×<input aria-label="Uvećanje rada" type="range" min="0.25" max="6" step="0.01" value={crop.zoom} onChange={e=>set({crop:{...crop,zoom:Number(e.target.value)}})}/></label>
+      <label>Horizontalni položaj rada · {crop.x}%<input aria-label="Horizontalni položaj rada" type="range" min="-100" max="200" value={crop.x} onChange={e=>set({crop:{...crop,x:Number(e.target.value)}})}/></label>
+      <label>Vertikalni položaj rada · {crop.y}%<input aria-label="Vertikalni položaj rada" type="range" min="-100" max="200" value={crop.y} onChange={e=>set({crop:{...crop,y:Number(e.target.value)}})}/></label>
       <p>Kadar se primjenjuje na prikaze ovog rada u izabranom šablonu. Provjeri i sve slajdove zajedno; naslov i opis prikazuju se tamo gdje ih šablon koristi.</p>
     </>}
     <button className="ab-cta-secondary" type="button" onClick={()=>update({artworkEdits:edits.filter(e=>e.artworkId!==id)})}>Vrati podešavanja ovog rada</button>
@@ -112,9 +112,9 @@ export function PromotionPanoramaControls({config,source,update}:{config:Promoti
     </select></label>
     <p>„Prikaži cijeli rad” čuva cijelu sliku pri uvećanju 1×, uz prazne rubove gdje je potrebno. „Ispuni kadar” može znatno odrezati sliku.</p>
     <div className="promotion-crop-ranges">
-      <label>Uvećanje · {crop.zoom.toFixed(2)}×<input aria-label="Uvećanje" type="range" min="0.25" max="3" step="0.01" value={crop.zoom} onChange={e=>set({zoom:Number(e.target.value)})}/></label>
-      <label>Horizontalni položaj · {crop.x}%<input aria-label="Horizontalni položaj" type="range" min="0" max="100" value={crop.x} onChange={e=>set({x:Number(e.target.value)})}/></label>
-      <label>Vertikalni položaj · {crop.y}%<input aria-label="Vertikalni položaj" type="range" min="0" max="100" value={crop.y} onChange={e=>set({y:Number(e.target.value)})}/></label>
+      <label>Uvećanje · {crop.zoom.toFixed(2)}×<input aria-label="Uvećanje" type="range" min="0.25" max="6" step="0.01" value={crop.zoom} onChange={e=>set({zoom:Number(e.target.value)})}/></label>
+      <label>Horizontalni položaj · {crop.x}%<input aria-label="Horizontalni položaj" type="range" min="-100" max="200" value={crop.x} onChange={e=>set({x:Number(e.target.value)})}/></label>
+      <label>Vertikalni položaj · {crop.y}%<input aria-label="Vertikalni položaj" type="range" min="-100" max="200" value={crop.y} onChange={e=>set({y:Number(e.target.value)})}/></label>
     </div>
     <button className="ab-cta-secondary" type="button" onClick={()=>set({fit:'contain',zoom:1,x:50,y:50})}>Vrati cijeli rad</button>
     {metrics&&<p role="status">Izvor {dimensions!.width} × {dimensions!.height} px · približno {Math.round(metrics.cropped*100)}% slike van kadra. {metrics.scale>1.05?`Slika se uvećava ${metrics.scale.toFixed(2)}×; izvoz može biti manje oštar.`:'Rezolucija se ne uvećava značajno.'}</p>}

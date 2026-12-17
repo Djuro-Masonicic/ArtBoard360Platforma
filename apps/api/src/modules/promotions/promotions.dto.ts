@@ -3,9 +3,9 @@ import { ArrayMaxSize, ArrayUnique, IsArray, IsIn, IsInt, IsNumber, IsOptional, 
 import type { PromotionConfig } from '@artboard/promotion-renderer';
 export class PanoramaCropDto {
   @IsIn(['contain','cover']) fit!:'contain'|'cover';
-  @IsNumber() @Min(0.25) @Max(3) zoom!:number;
-  @IsNumber() @Min(0) @Max(100) x!:number;
-  @IsNumber() @Min(0) @Max(100) y!:number;
+  @IsNumber() @Min(0.25) @Max(6) zoom!:number;
+  @IsNumber() @Min(-100) @Max(200) x!:number;
+  @IsNumber() @Min(-100) @Max(200) y!:number;
 }
 export class ArtworkEditDto {
   @IsUUID('4') artworkId!:string;

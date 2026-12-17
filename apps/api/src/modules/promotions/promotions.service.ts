@@ -67,12 +67,12 @@ export class PromotionsService implements OnModuleInit,OnModuleDestroy {
     }
     if(final&&generationIssues(c).length)throw new BadRequestException(generationIssues(c).join(' '));
     const crop=c.panoramaCrop;
-    if(crop&&(!['contain','cover'].includes(crop.fit)||!Number.isFinite(crop.zoom)||crop.zoom<0.25||crop.zoom>3||[crop.x,crop.y].some(n=>!Number.isFinite(n)||n<0||n>100)))throw new BadRequestException('Provjeri kadar Panorame.');
+    if(crop&&(!['contain','cover'].includes(crop.fit)||!Number.isFinite(crop.zoom)||crop.zoom<0.25||crop.zoom>6||[crop.x,crop.y].some(n=>!Number.isFinite(n)||n< -100||n>200)))throw new BadRequestException('Provjeri kadar Panorame.');
     const edits=c.artworkEdits||[];
     if(!Array.isArray(edits)||edits.length>9||new Set(edits.map(e=>e.artworkId)).size!==edits.length||edits.some(e=>!c.artworkIds.includes(e.artworkId)))throw new BadRequestException('Provjeri radove za prilagođavanje.');
     for(const e of edits){
       if((e.title!==undefined&&(typeof e.title!=='string'||e.title.length>180))||(e.description!==undefined&&(typeof e.description!=='string'||e.description.length>120))||[e.title||'',e.description||''].some(t=>/[\p{Cc}]/u.test(t)))throw new BadRequestException('Provjeri tekst rada.');
-      const k=e.crop;if(k&&(!['cover','contain'].includes(k.fit)||!Number.isFinite(k.zoom)||k.zoom<0.25||k.zoom>3||[k.x,k.y].some(n=>!Number.isFinite(n)||n<0||n>100)))throw new BadRequestException('Provjeri kadar rada.');
+      const k=e.crop;if(k&&(!['cover','contain'].includes(k.fit)||!Number.isFinite(k.zoom)||k.zoom<0.25||k.zoom>6||[k.x,k.y].some(n=>!Number.isFinite(n)||n< -100||n>200)))throw new BadRequestException('Provjeri kadar rada.');
     }
     if(c.collectionTitle!=null&&(typeof c.collectionTitle!=='string'||c.collectionTitle.length>180||/[\p{Cc}]/u.test(c.collectionTitle)))throw new BadRequestException('Provjeri naziv kolekcije.');
     if(final&&c.template===8&&!c.collectionTitle?.trim())throw new BadRequestException('Unesi naziv kolekcije za Grid Carousel.');

@@ -31,17 +31,21 @@ export function PromotionEditor({initial}:{initial:PromotionData}){
   function moveSlide(delta:number){setState((s:any)=>editorPatch(s,{slide:s.slide+delta},data.source));}
   useEffect(()=>{
     const host=root.current;if(!host||count<2)return;
-    let accumulated=0,last=0,locked=false;
+    let accumulated=0,last=0,locked=false,previousDelta=0,navigatedAt=0;
     // A touchpad gesture emits a stream with momentum. Navigate once per stream,
     // and leave vertical scrolling and pinch-to-zoom to the browser.
     const onWheel=(event:WheelEvent)=>{
       const stage=(event.target instanceof Element?event.target:null)?.closest<HTMLElement>('[data-ab="promo-preview"]');if(!stage||!host.contains(stage))return;
       if(event.ctrlKey||Math.abs(event.deltaX)<=Math.abs(event.deltaY)*1.3)return;
-      const now=performance.now();if(now-last>180){accumulated=0;locked=false;}last=now;
-      event.preventDefault();if(locked)return;
       const dx=event.deltaX*(event.deltaMode===1?16:event.deltaMode===2?stage.clientWidth:1);
+      const now=event.timeStamp,magnitude=Math.abs(dx);
+      // A fresh swipe can start before the previous momentum tail has stopped.
+      const renewed=locked&&now-navigatedAt>260&&magnitude>=18&&(
+        Math.sign(dx)!==Math.sign(previousDelta)||Math.abs(previousDelta)<12&&magnitude>Math.abs(previousDelta)*2.5);
+      if(now-last>180||renewed){accumulated=0;locked=false;}last=now;previousDelta=dx;
+      event.preventDefault();if(locked)return;
       if(Math.sign(dx)!==Math.sign(accumulated))accumulated=0;accumulated+=dx;
-      if(Math.abs(accumulated)>=45){const direction=accumulated>0?1:-1;setState((s:any)=>editorPatch(s,{slide:s.slide+direction},data.source));locked=true;accumulated=0;}
+      if(Math.abs(accumulated)>=45){const direction=accumulated>0?1:-1;setState((s:any)=>editorPatch(s,{slide:s.slide+direction},data.source));locked=true;navigatedAt=now;accumulated=0;}
     };
     // Delegate from the stable editor root: the graphic DOM can be replaced
     // when a slide/layout changes while the pointer stays still.
