@@ -2,6 +2,8 @@
 
 Admin pregled `/admin/admissions/:id` ima šest slobodno dostupnih cjelina. Prebacivanje čuva lokalne izmjene; `Sačuvaj izmjene` ih upisuje. Odobravanje i odbijanje traže posebnu potvrdu. Javni profil se kreira samo odobravanjem.
 
+Sve admin stranice dijele navigacioni sidebar kroz `/admin/layout.tsx`; interni linkovi ostaju u istom tabu. Admin okvir nema javni footer niti link ka javnom sajtu. Na pregledu platforme prijave i portfoliji imaju zasebnu paginaciju (po četiri stavke), uz očuvanje stranice druge liste. Fotografije se prikazuju cijele, a klik otvara uvećani pregled.
+
 ## Jedan problematičan rad
 
 1. U **Radovi i fotografije** označiti **Zatraži izmjenu** na radu.

@@ -13,8 +13,7 @@ import { ArtBoardDirectEntry } from "@/components/artboard-transition-link";
 import { ArtBoardSiteHeader } from "@/components/artboard-site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { usesArtBoardPublicTypography, usesPublicFontRendering } from "@/lib/artboard-public-typography";
-import { SiteHeader } from "@/components/site-header";
-import { AdminWorkspace } from "@/components/admin-workspace";
+import { ArtStudioSiteHeader } from "@/components/art-studio-site-header";
 import { PaymentComplianceFooter } from "@/components/payment-compliance-footer";
 import {
   getSiteSurface,
@@ -78,7 +77,7 @@ export function SiteChrome({ children, session = null }: SiteChromeProps) {
   }, [pathname]);
 
   if (pathname.startsWith("/admin") && !isNotFoundChrome) {
-    return <SiteChromeContext.Provider value={{ isNotFoundPage, setIsNotFoundPage }}><AdminWorkspace name={session?.name}>{children}<PaymentComplianceFooter /></AdminWorkspace></SiteChromeContext.Provider>;
+    return <SiteChromeContext.Provider value={{ isNotFoundPage, setIsNotFoundPage }}>{children}</SiteChromeContext.Provider>;
   }
 
   const content = isArtistDashboard && !isNotFoundChrome ? <>{children}<PaymentComplianceFooter /></> : isPortfolioBuilder && !isNotFoundChrome ? (
@@ -97,7 +96,7 @@ export function SiteChrome({ children, session = null }: SiteChromeProps) {
       style={isNotFoundChrome ? { background: "#06070d" } : undefined}
     >
       {isArtBoardHome && !isNotFoundChrome ? <ArtBoardDirectEntry /> : null}
-      {!isNotFoundChrome && !isLegalPage && !isArtStudioHome ? <SiteHeader session={session} /> : null}
+      {!isNotFoundChrome && !isLegalPage && !isArtStudioHome ? isArtStudioSurface ? <ArtStudioSiteHeader /> : <ArtBoardSiteHeader session={session} /> : null}
       <main
         data-ab-public-type={usesArtBoardPublicTypography(pathname) ? "" : undefined}
         className={

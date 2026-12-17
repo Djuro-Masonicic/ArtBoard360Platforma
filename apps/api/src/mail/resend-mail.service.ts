@@ -184,13 +184,13 @@ export class ResendMailService {
   }
 
   async sendArtistDeletionAcknowledgement(data: { requestId: string; email: string; name: string; dueAt: Date }) {
-    const response = await this.sendWithLogging({ mailType: "artist deletion acknowledgement", recipients: [data.email], html: `<p>${escapeHtml(data.name)}, zahtjev za brisanje je evidentiran.</p><p>Nalog ostaje aktivan do pregleda. Rok za odgovor: ${data.dueAt.toISOString().slice(0,10)}.</p><p>info@artstudio360.me</p>`,
+    const response = await this.sendWithLogging({ mailType: "artist deletion acknowledgement", senderGroup: "accounts", recipients: [data.email], html: `<p>${escapeHtml(data.name)}, zahtjev za brisanje je evidentiran.</p><p>Nalog ostaje aktivan do pregleda. Rok za odgovor: ${data.dueAt.toISOString().slice(0,10)}.</p><p>info@artstudio360.me</p>`,
       idempotencyKey: `artist-deletion:${data.requestId}:ack`, subject: "ArtBoard — zahtjev za brisanje naloga je evidentiran",
       text: `${data.name}, zahtjev ${data.requestId} je evidentiran. Nalog ostaje aktivan dok tim ne pregleda zahtjev. Odgovorićemo najkasnije do ${data.dueAt.toISOString().slice(0,10)}. Kontakt: info@artstudio360.me.` });
     if (!response.data?.id) throw new InternalServerErrorException("Mail was not accepted.");
   }
   async sendArtistDeletionNotification(data: { requestId: string; email: string; name: string; dueAt: Date }) {
-    const response = await this.sendWithLogging({ mailType: "artist deletion notification", recipients: this.getAdminRecipients(), html: `<p>Novi zahtjev za brisanje: ${escapeHtml(data.name)} (${escapeHtml(data.email)}).</p><p>Zahtjev: ${data.requestId}. Rok: ${data.dueAt.toISOString().slice(0,10)}.</p>`,
+    const response = await this.sendWithLogging({ mailType: "artist deletion notification", senderGroup: "accounts", recipients: this.getAdminRecipients(), html: `<p>Novi zahtjev za brisanje: ${escapeHtml(data.name)} (${escapeHtml(data.email)}).</p><p>Zahtjev: ${data.requestId}. Rok: ${data.dueAt.toISOString().slice(0,10)}.</p>`,
       idempotencyKey: `artist-deletion:${data.requestId}:admin`, subject: "ArtBoard — novi zahtjev za brisanje naloga",
       text: `Zahtjev: ${data.requestId}\nUmjetnik: ${data.name}\nE-mail: ${data.email}\nRok za odgovor: ${data.dueAt.toISOString()}\nPregled: ${env.siteBaseUrl}/admin/artist-deletion-requests\nOvo obavještenje ne pokreće brisanje.` });
     if (!response.data?.id) throw new InternalServerErrorException("Mail was not accepted.");
@@ -214,7 +214,7 @@ export class ResendMailService {
     const expires = new Intl.DateTimeFormat("sr-ME", { dateStyle: "long", timeZone: "Europe/Podgorica" }).format(data.expiresAt);
     const works = data.works.map(work => `Rad ${work.number}: ${work.name}`);
     const intro = `Zdravo ${data.name}, pregledali smo tvoju prijavu. Prije objave potrebno je da napraviš nekoliko izmjena.`;
-    const result = await this.sendWithLogging({ mailType: "artist submission revision", recipients: [data.email], sensitive: true,
+    const result = await this.sendWithLogging({ mailType: "artist submission revision", senderGroup: "accounts", recipients: [data.email], sensitive: true,
       subject: "ArtBoard — potrebne su izmjene tvoje prijave", idempotencyKey: `submission-revision/${data.requestId}`,
       text: `${intro}\n\n${data.message}\n\n${works.join("\n")}\n\nIspravi istu prijavu: ${data.url}\nOstali podaci ostaju sačuvani. Link je privatan, važi do ${expires} i može se iskoristiti jednom.\nAko uklanjanjem ostane manje od šest radova, dodaj zamjenu.`,
       html: renderArtBoardMail({ siteBaseUrl: env.siteBaseUrl, category: "Pregled tvoje prijave", title: "MALA DORADA.", intro,
@@ -247,7 +247,7 @@ export class ResendMailService {
     `;
 
     await this.sendWithLogging({
-      mailType: "artist submission notification",
+      mailType: "artist submission notification", senderGroup: "accounts",
       recipients: this.getAdminRecipients(),
       subject,
       text,
@@ -335,7 +335,7 @@ export class ResendMailService {
       body: `<p>Podaci za prvi pristup nalogu:</p><p><strong>E-mail:</strong> ${escapeHtml(data.email)}</p><p><strong>Privremena lozinka:</strong> ${escapeHtml(data.temporaryPassword)}</p><p>Preporuka je da nakon prve prijave promijeniš lozinku.</p>` });
 
     await this.sendWithLogging({
-      mailType: "artist account setup",
+      mailType: "artist account setup", senderGroup: "accounts",
       recipients: [data.email],
       sensitive: true,
       subject,
@@ -364,7 +364,7 @@ export class ResendMailService {
       body: `<p>Link važi 60 minuta. Ako nijesi poslao/la ovaj zahtjev, slobodno ignoriši poruku.</p>` });
 
     await this.sendWithLogging({
-      mailType: "artist password reset",
+      mailType: "artist password reset", senderGroup: "accounts",
       recipients: [data.email],
       subject,
       text,
@@ -459,9 +459,15 @@ export class ResendMailService {
     idempotencyKey?: string;
     sensitive?: boolean;
     paymentNotice?: boolean;
+    senderGroup?: "notifications" | "accounts";
   }) {
     this.assertConfigured();
 
+    // Overrides remain optional: existing deployments keep their verified
+    // default sender until the new domain and each environment are ready.
+    const configuredSender = (input.paymentNotice ? env.resendPaymentsFromEmail
+      : input.senderGroup === "accounts" ? env.resendAccountsFromEmail
+      : env.resendNotificationsFromEmail) ?? env.resendFromEmail!;
     const startedAt = Date.now();
     const originalRecipients = Array.from(
       new Set([...input.recipients, ...(input.cc ?? [])]),
@@ -495,7 +501,7 @@ export class ResendMailService {
 
     try {
       const response = await this.client!.emails.send({
-        from: artBoardSender(env.resendFromEmail!),
+        from: artBoardSender(configuredSender),
         to: recipients,
         cc,
         ...(bcc ? { bcc } : {}),

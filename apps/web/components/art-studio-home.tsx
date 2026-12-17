@@ -11,7 +11,7 @@ import {
   SlidersHorizontal,
   UserRound,
 } from "lucide-react";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 
 import type { Artist } from "@/types/api";
@@ -23,6 +23,7 @@ import { artStudioProjects as projects } from "@/lib/artstudio-projects";
 import { artStudioTestimonials as testimonials } from "@/lib/artstudio-testimonials";
 import styles from "./art-studio-home.module.css";
 import { FooterPaymentInfo } from "./footer-payment-info";
+import { ArtStudioSiteHeader } from "./art-studio-site-header";
 
 const asset = (id: string, extension = "jpg") => `/artstudio-home/${id}.${extension}`;
 
@@ -158,7 +159,7 @@ export function ArtStudioHome({ artists, stats }: { artists: Artist[]; stats: Ar
   return (
     <div className={styles.page}>
       <CosmosCanvas />
-      <StudioHeader />
+      <ArtStudioSiteHeader />
 
       <main className={styles.content}>
         <Hero />
@@ -181,54 +182,6 @@ export function ArtStudioHome({ artists, stats }: { artists: Artist[]; stats: Ar
 
       <StudioFooter />
     </div>
-  );
-}
-
-function StudioHeader() {
-  const [hidden, setHidden] = useState(false);
-
-  useLayoutEffect(() => {
-    let previous = window.scrollY;
-    let directionStart = previous;
-    let direction = 0;
-
-    const onScroll = () => {
-      const current = window.scrollY;
-      const nextDirection = Math.sign(current - previous);
-
-      if (current <= 140) {
-        setHidden(false);
-        directionStart = current;
-        direction = 0;
-      } else if (nextDirection !== 0) {
-        if (nextDirection !== direction) {
-          direction = nextDirection;
-          directionStart = previous;
-        }
-
-        if (direction > 0 && current - directionStart > 6) setHidden(true);
-        if (direction < 0 && directionStart - current > 6) setHidden(false);
-      }
-
-      previous = current;
-    };
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
-  }, []);
-
-  return (
-    <header className={`${styles.header} ${hidden ? styles.headerHidden : ""}`}>
-      <a className={styles.brand} href="#top">
-        <BrandDots />
-        <strong>Art Studio 360</strong>
-      </a>
-      <nav aria-label="Glavna navigacija" className={styles.headerNav}>
-        <a className={styles.secondaryButton} href="#kontakt">Kontakt</a>
-        <a className={styles.primaryButton} href="/artboard" target="_blank" rel="noreferrer">
-          Istraži ArtBoard <ArrowUpRight aria-hidden="true" size={15} />
-        </a>
-      </nav>
-    </header>
   );
 }
 

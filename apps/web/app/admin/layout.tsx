@@ -1,4 +1,5 @@
 import { requireAdminSession } from "@/lib/admin-session";
+import { AdminWorkspace } from "@/components/admin-workspace";
 
 /**
  * Every admin page passes through one shared auth gate so the editorial area
@@ -9,6 +10,6 @@ export default async function AdminLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  await requireAdminSession();
-  return children;
+  const { user } = await requireAdminSession();
+  return <AdminWorkspace name={user.name} email={user.email}>{children}</AdminWorkspace>;
 }

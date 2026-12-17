@@ -9,9 +9,42 @@ const {env}=require('../src/config/env'),{ResendMailService}=require('../src/mai
 const {buildPaymentReceipt}=require('../src/modules/payments/payment-receipt');
 const id='00000000-0000-4000-8000-000000000001',now=new Date('2026-12-15T18:00:00Z');
 const common={purchaseId:id,email:'buyer@example.invalid',amountCents:490,currency:'EUR',paidAt:now,orderUrl:'https://example.invalid/order',testPayment:true};
-beforeEach(()=>{env.appEnv='staging';env.allsecureSandboxEnabled=true;env.allsecureApiOrigin='https://asxgw.paymentsandbox.cloud';env.paymentTestCopyEmail='copy@example.invalid';env.emailTestRecipient='old-sink@example.invalid';});
+beforeEach(()=>{env.resendNotificationsFromEmail=undefined;env.resendPaymentsFromEmail=undefined;env.resendAccountsFromEmail=undefined;env.appEnv='staging';env.allsecureSandboxEnabled=true;env.allsecureApiOrigin='https://asxgw.paymentsandbox.cloud';env.paymentTestCopyEmail='copy@example.invalid';env.emailTestRecipient='old-sink@example.invalid';});
 function transport(){const messages=[],mail=new ResendMailService();mail.client={emails:{send:async(body,options)=>{messages.push({body,options});return{data:{id:'synthetic'}};}}};return{mail,messages};}
 const activation={artistName:'Test Artist',email:'new-artist@example.invalid',loginUrl:'https://example.invalid/artist/login',temporaryPassword:'synthetic-temporary-password'};
+
+test('purpose-specific senders cover payments, account lifecycle and general notifications without changing recipients or copies',async()=>{
+ const {mail,messages}=transport();env.emailTestRecipient=undefined;env.adminNotificationEmail='admin@example.invalid';
+ env.resendNotificationsFromEmail='ArtBoard <notifications@artstudio360.me>';
+ env.resendPaymentsFromEmail='ArtBoard <payments@artstudio360.me>';
+ env.resendAccountsFromEmail='ArtBoard <accounts@artstudio360.me>';
+ await mail.sendContactMessage({fullName:'Test Artist',email:common.email,topic:'support',message:'Synthetic contact',receivedAt:now,operationKey:id});
+ await mail.sendArtistAccountSetupEmail(activation);
+ await mail.sendArtistPasswordResetEmail({artistName:'Test Artist',email:common.email,resetUrl:'https://example.invalid/reset',expiresAt:now});
+ await mail.sendArtistSubmissionNotification({submissionId:id,fullName:'Test Artist',email:common.email,biography:'Synthetic biography',disciplines:['Slikarstvo'],portfolioLinks:[],socialLinks:[],artworkUrls:[],submittedAt:now});
+ await mail.sendArtistSubmissionRevision({email:common.email,name:'Test Artist',message:'Synthetic correction',url:'https://example.invalid/correction',requestId:id,expiresAt:now,works:[]});
+ await mail.sendArtistDeletionAcknowledgement({requestId:id,email:common.email,name:'Test Artist',dueAt:now});
+ await mail.sendArtistDeletionNotification({requestId:id,email:common.email,name:'Test Artist',dueAt:now});
+ await premium(mail);
+ const receipt=buildPaymentReceipt({result:'ERROR',uuid:'synthetic-gateway',errors:[{code:2006}]},id,'FAILED',490,now,'PORTFOLIO');
+ await mail.sendPaymentFailureNotice({email:common.email,receipt});
+ await mail.sendGeneratorPurchaseConfirmation(common);
+ await mail.sendPortfolioPurchaseConfirmation({...common,product:'PORTFOLIO',expiresAt:now});
+ assert.equal(messages.length,11);assert.equal(messages[0].body.from,'ArtBoard <notifications@artstudio360.me>');assert.equal(messages[0].body.replyTo,common.email);
+ for(const {body}of messages.slice(1,7)){assert.equal(body.from,'ArtBoard <accounts@artstudio360.me>');assert.equal(body.bcc,undefined)}
+ for(const {body}of messages.slice(7)){assert.equal(body.from,'ArtBoard <payments@artstudio360.me>');assert.deepEqual(body.to,[common.email]);assert.deepEqual(body.bcc,['copy@example.invalid'])}
+ assert.deepEqual(messages[1].body.to,[activation.email]);assert(messages[3].body.to.includes('admin@example.invalid'));
+});
+
+test('deployments without sender overrides keep their existing verified sender, and one override does not affect other groups',async()=>{
+ const {mail,messages}=transport();env.emailTestRecipient=undefined;
+ await mail.sendArtistAccountSetupEmail(activation);await premium(mail);
+ await mail.sendContactMessage({fullName:'Test Artist',email:common.email,topic:'other',message:'Synthetic',receivedAt:now,operationKey:id});
+ for(const {body}of messages)assert.equal(body.from,'ArtBoard <noreply@example.invalid>');
+ env.resendPaymentsFromEmail='ArtBoard <payments@artstudio360.me>';
+ await mail.sendArtistAccountSetupEmail(activation);await premium(mail);
+ assert.equal(messages[3].body.from,'ArtBoard <noreply@example.invalid>');assert.equal(messages[4].body.from,'ArtBoard <payments@artstudio360.me>');
+});
 test('approved account credentials go only to the new artist and do not require configured admin recipients',async()=>{
  const {mail,messages}=transport();env.emailTestRecipient=undefined;env.adminNotificationEmail=undefined;
  await mail.sendArtistAccountSetupEmail(activation);

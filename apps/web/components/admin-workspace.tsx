@@ -1,19 +1,43 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { BriefcaseBusiness, FileText, LayoutDashboard, Mail, Megaphone, Settings, ShieldCheck, Trash2, Users } from "lucide-react";
 import { logoutAdminAction } from "@/actions/admin-auth";
 import { ArtBoardHeaderLogo } from "@/components/artboard-header-logo";
 import styles from "./admin-workspace.module.css";
 
-export function AdminWorkspace({ children, name }: { children: React.ReactNode; name?: string }) {
+const links = [
+  { href: "/admin", label: "Pregled", helper: "Sažetak platforme", icon: LayoutDashboard },
+  { href: "/admin/admissions", label: "Prijave", helper: "Pregled i odobravanje", icon: FileText },
+  { href: "/admin/artists", label: "Umjetnici", helper: "Profili i sadržaj", icon: Users },
+  { href: "/admin/portfolios", label: "Portfoliji", helper: "PDF projekti i plaćanja", icon: BriefcaseBusiness },
+  { href: "/admin/opportunities", label: "Oglasi", helper: "Konkursi i prilike", icon: Megaphone },
+  { href: "/admin/portfolio-purchases", label: "Kupovine", helper: "Jednokratne naplate", icon: BriefcaseBusiness },
+  { href: "/admin/artist-deletion-requests", label: "Brisanje naloga", helper: "Zahtjevi umjetnika", icon: Trash2 },
+  { href: "/admin/messages", label: "Poruke", helper: "Inbox u pripremi", icon: Mail },
+  { href: "/admin/settings", label: "Podešavanja", helper: "Sistemske opcije", icon: Settings },
+];
+
+export function AdminWorkspace({ children, name = "Administrator", email }: { children: React.ReactNode; name?: string; email?: string }) {
   const pathname = usePathname();
-  const links = [{href:"/admin",label:"Pregled"},{href:"/admin/admissions",label:"Prijave umjetnika"},{href:"/admin/opportunities",label:"Oglasi"}];
-  return <div className={styles.workspace}>
+  const initials = name.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join("").toUpperCase() || "A";
+  return <div className={styles.workspace} data-admin-workspace="">
     <header className={styles.header}>
       <Link href="/admin" className={styles.brand} aria-label="ArtBoard administracija"><ArtBoardHeaderLogo reactive={false} tone="dark"/><span>Administracija</span></Link>
-      <nav aria-label="Administracija">{links.map(link=><Link key={link.href} href={link.href} aria-current={(link.href==="/admin"?pathname===link.href:pathname.startsWith(link.href))?"page":undefined}>{link.label}</Link>)}</nav>
-      <div className={styles.account}><span>{name??"Administrator"}</span><Link href="/artboard">Javni sajt ↗</Link><form action={logoutAdminAction}><button type="submit">Odjavi se</button></form></div>
+      <div className={styles.account}><span>{name}</span><form action={logoutAdminAction}><button type="submit">Odjavi se</button></form></div>
     </header>
-    <main className={styles.content}>{children}</main>
+    <div className={styles.layout}>
+      <aside className={styles.sidebar} data-admin-sidebar="">
+        <div className={styles.profile}>
+          <span className={styles.eyebrow}><i aria-hidden="true"/>Admin profil</span>
+          <div className={styles.identity}><span className={styles.avatar} aria-hidden="true">{initials}</span><div><span className={styles.badge}><ShieldCheck size={13} aria-hidden="true"/>Administrator</span><h2>{name}</h2>{email?<p>{email}</p>:null}</div></div>
+        </div>
+        <nav className={styles.navigation} aria-label="Admin sekcije">{links.map(({href,label,helper,icon:Icon})=>{
+          const active = href === "/admin" ? pathname === href : pathname === href || pathname.startsWith(`${href}/`);
+          return <Link key={href} href={href} aria-current={active?"page":undefined}><span className={styles.icon}><Icon size={19} strokeWidth={1.8} aria-hidden="true"/></span><span><strong>{label}</strong><small>{helper}</small></span></Link>;
+        })}</nav>
+      </aside>
+      <main className={styles.content}>{children}</main>
+    </div>
   </div>;
 }
