@@ -36,7 +36,7 @@ function renderPortret(model, side, options = {}) {
   return renderPhysical(model, side, options, {
     id: "portret",
     backDivider: branded,
-    front: ({ c, fg, line, image }) => {
+    front: ({ c, fg, line, image, coverImage }) => {
       const bar = branded ? 4 : 2.5,
         x = 90 + bar + 24,
         max = 390 - bar - 24;
@@ -50,7 +50,7 @@ function renderPortret(model, side, options = {}) {
         top = 520 - height;
       let body =
         '<rect data-portret="cover" x="530" width="380" height="610" fill="#dce0e9"/>' +
-        image(model.cover, 530, 0, 380, 610);
+        coverImage(model.cover, 530, 0, 380, 610);
       if (branded)
         body +=
           '<rect data-portret="photo-divider" x="524" width="6" height="610" fill="url(#basic-vertical)"/>';

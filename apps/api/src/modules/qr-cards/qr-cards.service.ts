@@ -259,7 +259,7 @@ export class QrCardsService {
         profileUrl: s.profileUrl,
         avatar: s.avatar,
         cover: s.choices.find((i) => i.id === config.imageId)?.url || null,
-        rendererVersion: hasNativeBleed(config.templateId) ? 2 : 1,
+        rendererVersion: hasNativeBleed(config.templateId) ? 4 : 1,
       },
       hash = createHash("sha256")
         .update(JSON.stringify(snapshot))

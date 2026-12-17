@@ -34,11 +34,11 @@ export default async function ArtistDetailPage({ params, searchParams }: ArtistD
       null;
     const profileImage =
       artist.profileImageUrl || artist.profileThumbnailUrl || artist.thumbnailUrl || heroImage;
-    const realCollections = (artist.collections ?? []).map(c => ({ ...c,
+    const collections = [...(artist.collections ?? [])].sort((a, b) => a.orderIndex - b.orderIndex).map(c => ({ ...c,
       artworks: orderedArtworks.filter(w => w.artistCollectionId === c.id).sort((a, b) => (a.collectionOrderIndex ?? a.orderIndex) - (b.collectionOrderIndex ?? b.orderIndex)) }));
-    const activeCollection = realCollections.find(c => c.id === selectedCollectionId);
+    const activeCollection = collections.find(c => c.id === selectedCollectionId);
+    if (selectedCollectionId && !activeCollection) notFound();
     const featuredArtworks = activeCollection ? activeCollection.artworks : orderFeaturedFirst(orderedArtworks).slice(0, 12);
-    const collections = realCollections.length ? realCollections : buildCollections(orderedArtworks).map(c => ({ ...c, id: null, year: null, coverImageUrl: null }));
     const quote = parseQuote(artist.quote);
     const artistStatement = artist.artistStatement?.trim() || null;
     const circleTextId = `artist-work-circle-${artist.slug.replace(/[^a-z0-9-]/gi, "")}`;
@@ -52,7 +52,7 @@ export default async function ArtistDetailPage({ params, searchParams }: ArtistD
 
     const profilePage = (
       <div className={styles.page}>
-        <section className={styles.hero}>
+        {!activeCollection ? <section className={styles.hero}>
           <div className={styles.cover}>
             {heroImage ? (
               <img
@@ -157,21 +157,28 @@ export default async function ArtistDetailPage({ params, searchParams }: ArtistD
               ) : null}
             </div>
           </div>
-        </section>
+        </section> : null}
 
-        <section className={styles.portfolioSection} id="radovi">
-          <SectionHeading eyebrow="Portfolio" title={activeCollection?.title ?? "Izdvojeni radovi"} />
-          {activeCollection ? <a href="?collection=#radovi">Vidi sve izdvojene radove →</a> : null}
+        <section className={`${styles.portfolioSection} ${activeCollection ? styles.collectionDetail : ""}`} id="radovi">
+          {activeCollection ? <header className={styles.collectionDetailHeader}>
+            <Link className={styles.collectionBackLink} href={`/umjetnik/${artist.slug}#kolekcije`}>
+              <ArrowLeft aria-hidden="true" size={16} /> Nazad na profil umjetnika
+            </Link>
+            <p className={styles.sectionLabel}>Kolekcija · {artist.name}</p>
+            <h1 data-ab-type="section-title">{activeCollection.title}</h1>
+            <p className={styles.collectionMeta}>{activeCollection.year ? `${activeCollection.year} · ` : ""}{activeCollection.artworks.length} {workCountLabel(activeCollection.artworks.length)}</p>
+            {activeCollection.description ? <div className={styles.collectionDescription}>{splitParagraphs(activeCollection.description).map((paragraph, index) => <p key={index}>{paragraph}</p>)}</div> : null}
+          </header> : <SectionHeading eyebrow="Portfolio" title="Izdvojeni radovi" />}
           <div className={styles.galleryWrap}>
             {featuredArtworks.length > 0 ? (
-              <ArtistArtworkGallery artistName={artist.name} artworks={featuredArtworks} />
+              <ArtistArtworkGallery key={activeCollection?.id ?? "featured"} artistName={artist.name} artworks={featuredArtworks} />
             ) : (
               <div className={styles.emptyState}>{activeCollection ? "Kolekcija još nema radove." : "Umjetnik još nema javno dostupne radove."}</div>
             )}
           </div>
         </section>
 
-        {artistStatement ? (
+        {!activeCollection && artistStatement ? (
           <section className={styles.statementSection} id="iskaz">
             <p className={styles.sectionLabel}>Umjetnički iskaz</p>
             <div className={styles.statementText}>
@@ -182,18 +189,18 @@ export default async function ArtistDetailPage({ params, searchParams }: ArtistD
           </section>
         ) : null}
 
-        {collections.length > 0 ? (
+        {!activeCollection && collections.length > 0 ? (
           <section className={styles.collectionsSection} id="kolekcije">
             <div className={styles.collectionsHeader}>
               <SectionHeading eyebrow="Kolekcije" title="Serije i projekti" />
-              <a href="#radovi">
+              <a href="#kolekcije">
                 Sve kolekcije <ArrowRight aria-hidden="true" size={15} strokeWidth={2} />
               </a>
             </div>
 
             <div className={styles.collectionsGrid}>
-              {collections.map((collection, index) => (
-                <a className={styles.collection} href={collection.id ? `?collection=${collection.id}#radovi` : "#radovi"} key={collection.id ?? `${artist.id}-collection-${index}`}>
+              {collections.map((collection) => (
+                <Link className={styles.collection} href={`/umjetnik/${artist.slug}?collection=${encodeURIComponent(collection.id)}#radovi`} key={collection.id}>
                   <CollectionMosaic artistName={artist.name} artworks={collection.artworks} coverImageUrl={collection.coverImageUrl} />
                   <div className={styles.collectionTitleRow}>
                     <h3>{collection.title}</h3>
@@ -202,7 +209,7 @@ export default async function ArtistDetailPage({ params, searchParams }: ArtistD
                     </span>
                   </div>
                   {collection.description ? <p>{collection.description}</p> : null}
-                </a>
+                </Link>
               ))}
             </div>
           </section>
@@ -263,29 +270,6 @@ function orderFeaturedFirst(artworks: Artwork[]) {
     }
 
     return left.orderIndex - right.orderIndex;
-  });
-}
-
-function buildCollections(artworks: Artwork[]) {
-  if (artworks.length < 4) {
-    return [];
-  }
-
-  const collectionCount = Math.min(3, Math.max(1, Math.floor(artworks.length / 3)));
-  const collections = Array.from({ length: collectionCount }, () => [] as Artwork[]);
-
-  artworks.forEach((artwork, index) => {
-    collections[index % collectionCount]?.push(artwork);
-  });
-
-  return collections.map((collection, index) => {
-    const leadArtwork = collection[0];
-
-    return {
-      artworks: collection,
-      title: leadArtwork?.title?.trim() || `Izbor radova ${String(index + 1).padStart(2, "0")}`,
-      description: leadArtwork?.description?.trim() || null,
-    };
   });
 }
 

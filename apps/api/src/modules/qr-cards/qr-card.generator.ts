@@ -29,7 +29,11 @@ export class QrCardGenerator {
       errorCorrectionLevel: "M",
       margin: 4,
     });
-    const model = { ...input, avatar, cover, qrSvg };
+    const metadata = cover && input.config.imageCrop
+      ? await sharp(Buffer.from(cover.slice(cover.indexOf(",") + 1), "base64")).metadata()
+      : null;
+    const coverSize = metadata?.width && metadata.height ? { width: metadata.width, height: metadata.height } : null;
+    const model = { ...input, avatar, cover, coverSize, qrSvg };
     const pngs = await Promise.all(
       (["front", "back"] as const).map((side) =>
         sharp(Buffer.from(cardTextOutlines(renderCard(model, side))), {

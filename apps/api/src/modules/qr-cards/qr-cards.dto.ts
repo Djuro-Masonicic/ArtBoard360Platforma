@@ -6,9 +6,12 @@ import {
   IsIn,
   IsInt,
   IsObject,
+  IsNumber,
+  IsOptional,
   IsString,
   IsUUID,
   MaxLength,
+  Max,
   Min,
   ValidateNested,
 } from "class-validator";
@@ -18,6 +21,12 @@ class CardContactsDto {
   @IsString() @MaxLength(40) phone!: string;
   @IsString() @MaxLength(200) instagram!: string;
   @IsString() @MaxLength(200) behance!: string;
+}
+class CardImageCropDto {
+  @IsIn(["cover", "contain"]) fit!: "cover" | "contain";
+  @IsNumber() @Min(0.25) @Max(6) zoom!: number;
+  @IsNumber() @Min(-100) @Max(200) x!: number;
+  @IsNumber() @Min(-100) @Max(200) y!: number;
 }
 export class CardConfigDto implements CardConfig {
   @IsString() @MaxLength(80) name!: string;
@@ -31,6 +40,8 @@ export class CardConfigDto implements CardConfig {
   @IsIn(["email", "phone", "instagram", "behance"], { each: true })
   selectedContacts!: CardConfig["selectedContacts"];
   @IsString() @MaxLength(40) imageId!: string;
+  @IsOptional() @IsObject() @ValidateNested() @Type(() => CardImageCropDto)
+  imageCrop?: CardConfig["imageCrop"];
   @IsIn([
     "basic",
     "artboard",

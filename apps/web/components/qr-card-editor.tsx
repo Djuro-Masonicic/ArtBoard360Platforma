@@ -17,6 +17,7 @@ import {
   RotateCw,
   Sun,
   UserRound,
+  X,
 } from "lucide-react";
 import {
   cardTemplates,
@@ -89,6 +90,31 @@ function Card({
     />
   );
 }
+function QrScanDialog({ svg, profileUrl, onClose }: { svg: string; profileUrl: string; onClose: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const units = Number(/viewBox=["']\s*0\s+0\s+([\d.]+)/.exec(svg)?.[1]) || 49;
+  const [size, setSize] = useState(units * 6);
+  useEffect(() => {
+    const node = dialog.current;
+    if (!node) return;
+    const focused = document.activeElement, previous = document.body.style.overflow;
+    const fit = () => setSize(units * Math.max(1, Math.floor(Math.min(window.innerWidth - 96, 420) / units)));
+    fit(); node.showModal(); document.body.style.overflow = "hidden";
+    window.addEventListener("resize", fit);
+    return () => { window.removeEventListener("resize", fit); node.close(); document.body.style.overflow = previous; if (focused instanceof HTMLElement && focused.isConnected) focused.focus({ preventScroll: true }); };
+  }, [units]);
+  return <dialog ref={dialog} className={s.scanDialog} aria-labelledby="qr-scan-title" data-lenis-prevent onCancel={onClose} onClick={e => {
+    if (e.target !== e.currentTarget) return;
+    const box = e.currentTarget.getBoundingClientRect();
+    if (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom) onClose();
+  }}>
+    <button type="button" className={s.scanClose} aria-label="Zatvori QR kod" onClick={onClose}><X size={20} aria-hidden="true" /></button>
+    <h2 id="qr-scan-title">Skeniraj QR kod</h2>
+    <p>Usmjeri kameru telefona prema kodu.</p>
+    <div className={s.scanCode} style={{ width: size, height: size }} role="img" aria-label="QR kod za profil umjetnika" dangerouslySetInnerHTML={{ __html: svg }} />
+    <a className={s.scanLink} href={profileUrl} target="_blank" rel="noopener noreferrer">Otvori profil umjetnika</a>
+  </dialog>;
+}
 export function QrCardEditor({ initial }: { initial: QrCardState }) {
   const [data, setData] = useState(initial),
     [config, setConfig] = useState(initial.draft.config),
@@ -101,6 +127,7 @@ export function QrCardEditor({ initial }: { initial: QrCardState }) {
       : "no-cover",
   );
   const [step, setStep] = useState(0),
+    [scanOpen, setScanOpen] = useState(false),
     [back, setBack] = useState(false),
     [bleed, setBleed] = useState(false),
     [busy, setBusy] = useState<
@@ -122,15 +149,31 @@ export function QrCardEditor({ initial }: { initial: QrCardState }) {
     noCover = isNoCover(config.templateId),
     selectedChoice = noCover ? "no-cover" : config.templateId,
     right = data.entitlement;
+  const coverUrl = data.choices.find((i) => i.id === config.imageId)?.url;
+  const [imageSize, setImageSize] = useState<{ url: string; width: number; height: number } | null>(null);
+  const coverSize = imageSize?.url === coverUrl ? imageSize : null;
+  const crop = config.imageCrop ?? { fit: "cover" as const, zoom: 1, x: 50, y: 50 };
+  useEffect(() => {
+    if (!coverUrl || !usesCover(config.templateId)) return;
+    let canceled = false;
+    const image = new Image();
+    image.onload = () => {
+      if (!canceled && image.naturalWidth && image.naturalHeight)
+        setImageSize({ url: coverUrl, width: image.naturalWidth, height: image.naturalHeight });
+    };
+    image.src = coverUrl;
+    return () => { canceled = true; };
+  }, [coverUrl, config.templateId]);
   const model = useMemo<CardRenderModel>(
     () => ({
       config,
       profileUrl: data.profileUrl,
       avatar: data.artist.avatar,
-      cover: data.choices.find((i) => i.id === config.imageId)?.url,
+      cover: coverUrl,
+      coverSize,
       qrSvg: data.qrSvg,
     }),
-    [config, data],
+    [config, data, coverUrl, coverSize],
   );
   const checks = [
       Boolean(config.name.trim()),
@@ -165,6 +208,7 @@ export function QrCardEditor({ initial }: { initial: QrCardState }) {
     setConfig((c) => ({
       ...c,
       [key]: value,
+      ...(key === "imageId" && value !== c.imageId ? { imageCrop: undefined } : {}),
       ...(key === "templateId" &&
       !supportsBranded(value as CardConfig["templateId"])
         ? { variant: "standard" as const }
@@ -614,7 +658,7 @@ export function QrCardEditor({ initial }: { initial: QrCardState }) {
                             )
                           }
                         >
-                          <span>{selected ? <Check size={12} /> : null}</span>Na
+                          <span aria-hidden="true" />Na
                           kartici
                         </button>
                       </div>
@@ -680,12 +724,33 @@ export function QrCardEditor({ initial }: { initial: QrCardState }) {
                     sačuvan za ostale šablone.
                   </p>
                 ) : null}
+                {usesCover(config.templateId) && coverUrl ? (
+                  <div className={s.cropControls} role="group" aria-label="Podešavanja kadra rada">
+                    <h3>Prilagodi izabrani rad</h3>
+                    {coverSize ? <p className={s.helper}>{coverSize.width > coverSize.height ? "Horizontalni rad" : coverSize.width < coverSize.height ? "Vertikalni rad" : "Kvadratni rad"} · {coverSize.width} × {coverSize.height} px</p> : null}
+                    <label>Kadar ovog rada
+                      <select aria-label="Kadar ovog rada" value={config.imageCrop?.fit ?? "layout"} onChange={e => edit("imageCrop", e.target.value === "layout" ? undefined : { ...crop, fit: e.target.value as "cover" | "contain" })}>
+                        <option value="layout">Prema šablonu</option>
+                        <option value="contain">Prikaži cijeli rad</option>
+                        <option value="cover">Ispuni kadar</option>
+                      </select>
+                    </label>
+                    <label>Uvećanje rada · {crop.zoom.toFixed(2)}×<input aria-label="Uvećanje rada" type="range" min="0.25" max="6" step="0.01" value={crop.zoom} onChange={e => edit("imageCrop", { ...crop, zoom: Number(e.target.value) })} /></label>
+                    <label>Horizontalni položaj rada · {crop.x}%<input aria-label="Horizontalni položaj rada" type="range" min="-100" max="200" value={crop.x} onChange={e => edit("imageCrop", { ...crop, x: Number(e.target.value) })} /></label>
+                    <label>Vertikalni položaj rada · {crop.y}%<input aria-label="Vertikalni položaj rada" type="range" min="-100" max="200" value={crop.y} onChange={e => edit("imageCrop", { ...crop, y: Number(e.target.value) })} /></label>
+                    <p className={s.helper}>Kadar se primjenjuje na izabrani rad, u pregledu i u PNG/PDF izvozu. Profilna fotografija ostaje ista.</p>
+                    <button className={s.outline} type="button" onClick={() => edit("imageCrop", undefined)}>Vrati podešavanja ovog rada</button>
+                  </div>
+                ) : null}
               </section>
               <section className={s.panel}>
                 <h2 data-editor-field="QR destinacija" tabIndex={-1}>QR kod</h2>
                 <div className={s.qrInfo}>
-                  <div
+                  <button
+                    type="button"
                     className={s.qr}
+                    aria-label="Uvećaj QR kod"
+                    onClick={() => setScanOpen(true)}
                     dangerouslySetInnerHTML={{ __html: data.qrSvg }}
                   />
                   <div>
@@ -1179,6 +1244,7 @@ export function QrCardEditor({ initial }: { initial: QrCardState }) {
                   Preuzmi karticu
                 </button>
               )}
+              <button type="button" className={`${s.outline} ${s.scanAction}`} onClick={() => setScanOpen(true)}><QrCode size={15} aria-hidden="true" />Uvećaj QR kod</button>
             </div>
             <small role="status">
               {dirty
@@ -1190,6 +1256,7 @@ export function QrCardEditor({ initial }: { initial: QrCardState }) {
           </div>
         </aside>
       </div>
+      {scanOpen ? <QrScanDialog svg={data.qrSvg} profileUrl={data.profileUrl} onClose={() => setScanOpen(false)} /> : null}
     </div>
   );
 }

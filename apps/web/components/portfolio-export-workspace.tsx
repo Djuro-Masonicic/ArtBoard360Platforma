@@ -20,10 +20,11 @@ export function PortfolioExportHeading({totalSteps}:{totalSteps:number}) {
 }
 
 export function PortfolioExportWorkspace({ previewPageCount, project, collectionsMode, isMemoryGuest, isGeneratingPdf, isSaving, hasUnsavedChanges,
-  temporaryContent, guestAdapter, isMemoryProfile = false, onTestExport, onPageCount, onIncludeCvChange, onDocumentSelectionChange, onGeneratePdf, onOpenCleanPdf, onOpenPayment, onOpenPreview, onSave, onPrevious, onValidate, showHeader=true, totalSteps = collectionsMode ? 5 : 4 }: {
+  temporaryContent, guestAdapter, isMemoryProfile = false, onTestExport, onPageCount, onIncludeCvChange, onDocumentSelectionChange, onGeneratePdf, onOpenCleanPdf, onOpenPayment, onPreparePayment, onOpenPreview, onSave, onPrevious, onValidate, showHeader=true, totalSteps = collectionsMode ? 5 : 4 }: {
   showHeader?: boolean;
   previewPageCount?: number | null;
   onValidate?: () => boolean;
+  onPreparePayment?: () => Promise<PortfolioProject | null>;
   totalSteps?: number;
   guestAdapter?: GuestPortfolioMemoryAdapter;
   isMemoryProfile?: boolean; onTestExport?: () => void;
@@ -107,7 +108,7 @@ export function PortfolioExportWorkspace({ previewPageCount, project, collection
             <div><span>Dodatni export</span><p>4,90 € uz tvoju potvrdu. Cijenu i narudžbinu potvrđuješ na stranici plaćanja.</p></div>
             <div><span>Bez naplate</span><p>Pregled, uređivanje i ponovno preuzimanje istog PDF-a.</p></div>
           </div>
-          {!isMemoryProfile && quota && quota.remaining === 0 && quota.reserved === 0 ? <PortfolioAccountPurchase id={project.id} onValidate={onValidate} disabled={isSaving || (!onValidate && hasUnsavedChanges)} /> : null}
+          {!isMemoryProfile && quota && quota.remaining === 0 && quota.reserved === 0 ? <PortfolioAccountPurchase id={project.id} onValidate={onValidate} onBeforePurchase={onPreparePayment} disabled={isSaving || (!onValidate && hasUnsavedChanges)} /> : null}
           {project.latestPdfUrl ? <button className={styles.outline} disabled={isMemoryGuest} onClick={() => window.open(project.latestPdfUrl!, "_blank", "noopener,noreferrer")} type="button">Preuzmi posljednji PDF</button> : null}
           {canExport && !project.latestPdfUrl && versions.length ? <button className={styles.outline} disabled={isMemoryGuest || isGeneratingPdf || (!onValidate && hasUnsavedChanges)} onClick={onOpenCleanPdf} type="button">Preuzmi PDF</button> : null}
         </section>}

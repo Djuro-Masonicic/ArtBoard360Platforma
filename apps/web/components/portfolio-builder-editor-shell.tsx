@@ -25,7 +25,7 @@ import { commandPortfolioCollections } from "@/services/portfolio-collections";
 import Link from "@/components/ui-link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Moon, Sun } from "lucide-react";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
 
 import styles from "@/components/portfolio-builder-editor-shell.module.css";
@@ -248,6 +248,10 @@ export function PortfolioBuilderEditorShell({ project: suppliedProject, adapter 
   const [isUploadingProfileImage, setIsUploadingProfileImage] = useState(false);
   const [isUploadingCoverImage, setIsUploadingCoverImage] = useState(false);
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
+  const [isPreparingPayment, setIsPreparingPayment] = useState(false);
+  const [isPaymentNavigating, startPaymentNavigation] = useTransition();
+  const openingPayment = useRef(false);
+  const paymentDraft = useRef<Promise<PortfolioProject | null> | null>(null);
   const exportAttempt = useRef<{ signature: string; key: string } | null>(null);
   function exportKey(exportProject: PortfolioProject) {
     const signature = JSON.stringify({ id: exportProject.id, revision: exportProject.revision, updatedAt: exportProject.updatedAt });
@@ -681,10 +685,21 @@ export function PortfolioBuilderEditorShell({ project: suppliedProject, adapter 
     router.push(`/portfolio-builder/${encodeURIComponent(currentProject.id)}/preview`);
   }
 
-  function openPaymentPage() {
-    if (isMemoryGuest) return;
-    if (!validateCheckout()) return;
-    router.push(`/portfolio-builder/${currentProject.id}/payment`);
+  async function preparePaymentDraft(): Promise<PortfolioProject | null> {
+    if (paymentDraft.current) return paymentDraft.current;
+    if (isMemoryGuest || isGeneratingPdf || isSaving || !validateCheckout(true, true)) return null;
+    const pending = isMemoryProfile || hasUnsavedMetadata ? saveProject({}, false) : Promise.resolve(currentProject);
+    paymentDraft.current = pending;
+    try { return await pending; } finally { if (paymentDraft.current === pending) paymentDraft.current = null; }
+  }
+
+  async function openPaymentPage() {
+    if (isMemoryGuest || openingPayment.current || isPaymentNavigating || isGeneratingPdf || isSaving || !validateCheckout(true, true)) return;
+    openingPayment.current = true; setIsPreparingPayment(true);
+    try {
+      const saved = await preparePaymentDraft();
+      if (saved) startPaymentNavigation(() => router.push(`/portfolio-builder/${saved.id}/payment`));
+    } finally { openingPayment.current = false; setIsPreparingPayment(false); }
   }
 
   function changePresetTemplate(template: PortfolioTemplate) {
@@ -697,9 +712,9 @@ export function PortfolioBuilderEditorShell({ project: suppliedProject, adapter 
 
 
   return (
-    <main className={styles.studio} data-portfolio-editor-ui="" data-theme={studioTheme} inert={isMemoryProfile && isSaving ? true : undefined}>
+    <main className={styles.studio} data-portfolio-editor-ui="" data-theme={studioTheme} inert={(isMemoryProfile && isSaving) || isPreparingPayment || isPaymentNavigating ? true : undefined}>
       {checkoutValidation.notice}
-      <UiLoadingOverlay active={isGeneratingPdf || (isMemoryProfile && isSaving)} label={isGeneratingPdf ? "Generišemo tvoj PDF" : "Čuvamo portfolio"} detail={isGeneratingPdf ? "Pripremamo izabrane stranice i slike za preuzimanje." : "Sačekaj da draft bude sačuvan."} />
+      <UiLoadingOverlay active={isGeneratingPdf || (isMemoryProfile && isSaving) || isPreparingPayment || isPaymentNavigating} label={isPreparingPayment || isPaymentNavigating ? "Pripremamo plaćanje" : isGeneratingPdf ? "Generišemo tvoj PDF" : "Čuvamo portfolio"} detail={isPreparingPayment || isPaymentNavigating ? "Čuvamo draft i otvaramo plaćanje dodatnog izvoza." : isGeneratingPdf ? "Pripremamo izabrane stranice i slike za preuzimanje." : "Sačekaj da draft bude sačuvan."} />
       {themeError ? <p role="alert">{themeError}</p> : null}
       <StudioTopbar isMemoryGuest={isMemoryGuest} onThemeChange={changeStudioTheme} project={currentProject}
         template={selectedTemplate} designLabel={selectedTemplate === "INSTITUTIONAL_MINIMAL" ? getMinimalDesignLabel({ designConfig }) : templateLabels[selectedTemplate]} theme={studioTheme} />
@@ -824,12 +839,13 @@ export function PortfolioBuilderEditorShell({ project: suppliedProject, adapter 
                 showHeader={false}
                 previewPageCount={pdfPageCount}
                 totalSteps={getBuilderSteps(currentProject).length}
-                onValidate={validateCheckout}
+                onValidate={() => validateCheckout(true, true)}
+                onPreparePayment={preparePaymentDraft}
                 isMemoryProfile={isMemoryProfile}
                 onTestExport={() => void downloadEditorPdf(true)}
                 guestAdapter={isMemoryGuest ? adapter as GuestPortfolioMemoryAdapter : undefined}
                 onPageCount={setPdfPageCount}
-                isSaving={isSaving}
+                isSaving={isSaving || isPreparingPayment || isPaymentNavigating}
                 hasUnsavedChanges={hasUnsavedMetadata || parseBirthDateInput(birthDateInput) === null}
                 temporaryContent={designPreviewEdited}
                 onIncludeCvChange={value => changeDocumentSelection({ includeCv: value })}
@@ -841,7 +857,7 @@ export function PortfolioBuilderEditorShell({ project: suppliedProject, adapter 
                 isGeneratingPdf={isGeneratingPdf}
                 onGeneratePdf={() => void generatePdfVersion()}
                 onOpenCleanPdf={() => void generateAndOpenCleanPdf()}
-                onOpenPayment={openPaymentPage}
+                onOpenPayment={() => void openPaymentPage()}
                 onOpenPreview={openPreviewPage}
                 project={{ ...currentProject, ...liveDraft, artworks: artworksWithDrafts } as PortfolioProject}
               />

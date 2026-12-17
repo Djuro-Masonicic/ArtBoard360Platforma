@@ -9,13 +9,14 @@ function front({
   bar,
   barFill,
   image,
+  coverImage,
   caption,
   model,
 }) {
   let body = "";
   body +=
     `<rect data-basic="cover" width="910" height="365" fill="#dce0e9"/>` +
-    image(model.cover, 0, 0, 910, 365);
+    coverImage(model.cover, 0, 0, 910, 365);
   if (branded)
     body +=
       '<rect data-basic="front-brand-band" y="359" width="910" height="6" fill="url(#basic-front-horizontal)"/>';

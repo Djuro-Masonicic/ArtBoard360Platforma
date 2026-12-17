@@ -156,9 +156,9 @@ function renderQr(model, { id, x = 90, y = 240, size = 240, bg, fg }) {
     .replace(/<svg\b[^>]*>/, (tag) => {
       const viewBox = /viewBox="([^"]+)"/.exec(tag)?.[1] || "0 0 45 45";
       return `<svg xmlns="http://www.w3.org/2000/svg" data-${id}="qr" x="${x}" y="${y}" width="${size}" height="${size}" viewBox="${viewBox}" shape-rendering="crispEdges">`;
-    })
-    .replace(/#ffffff/gi, bg)
-    .replace(/#000000/gi, fg);
+    });
+  // Preserve the encoder's black modules and white quiet zone in every theme.
+  // Inverted or low-contrast codes are harder for phone cameras to recognise.
   return qr;
 }
 function renderPhysical(model, side, options, layout) {
@@ -211,6 +211,17 @@ function renderPhysical(model, side, options, layout) {
     safeImage(value)
       ? `<image x="${x}" y="${y}" width="${w}" height="${h}" href="${safeImage(value)}" preserveAspectRatio="xMidYMid slice" ${clip ? `clip-path="url(#${clip})"` : ""}/>`
       : "";
+  const coverImage = (value, x, y, w, h) => {
+    const crop = c.imageCrop, size = model.coverSize;
+    if (!crop || !size || !Number.isFinite(size.width) || !Number.isFinite(size.height) || size.width <= 0 || size.height <= 0)
+      return image(value, x, y, w, h);
+    if (!safeImage(value)) return "";
+    const finite = (v, fallback, min, max) => Number.isFinite(v) ? Math.max(min, Math.min(max, v)) : fallback;
+    const zoom = finite(crop.zoom, 1, .25, 6), px = finite(crop.x, 50, -100, 200) / 100, py = finite(crop.y, 50, -100, 200) / 100;
+    const scale = (crop.fit === "contain" ? Math.min(w / size.width, h / size.height) : Math.max(w / size.width, h / size.height)) * zoom;
+    const width = size.width * scale, height = size.height * scale;
+    return `<svg data-qr-cover-crop="true" x="${x}" y="${y}" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" overflow="hidden"><image x="${(w - width) * px}" y="${(h - height) * py}" width="${width}" height="${height}" href="${safeImage(value)}" preserveAspectRatio="none"/></svg>`;
+  };
   let body = `<rect width="910" height="610" fill="${bg}"/>`;
   if (side === "front") {
     body += layout.front({
@@ -222,6 +233,7 @@ function renderPhysical(model, side, options, layout) {
       bar,
       barFill,
       image,
+      coverImage,
       caption,
       model,
     });

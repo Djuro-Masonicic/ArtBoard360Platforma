@@ -1,14 +1,14 @@
 // The supplied ArtBoard variants share one dark photographic front. The color
 // selection changes the back only (2a/2b standard, 2c/2d branded).
 const { renderPhysical, label } = require("./physical.cjs");
-function front({ c, branded, image, avatar, cover }) {
+function front({ c, branded, image, coverImage, avatar, cover }) {
   // CSS flex centering on the 91×61 mm canvas, including both nested gaps.
   const top = branded ? 135.8 : 149.8,
     center = top + 92;
   let body = '<rect width="910" height="610" fill="#0b0c12"/>';
   body +=
     '<g data-artboard="cover" opacity=".5">' +
-    image(cover, 0, 0, 910, 610) +
+    coverImage(cover, 0, 0, 910, 610) +
     "</g>";
   body += `<g data-artboard="avatar"><rect x="363" y="${top}" width="184" height="184" fill="none"/><circle data-artboard="avatar-ring" cx="455" cy="${center}" r="90.5" fill="none" stroke="${branded ? "url(#artboard-ring)" : "rgba(255,255,255,.9)"}" stroke-width="3"/>`;
   body +=

@@ -8,6 +8,7 @@ export type CardConfig = {
   };
   selectedContacts: Array<"email" | "phone" | "instagram" | "behance">;
   imageId: string;
+  imageCrop?: { fit: "cover" | "contain"; zoom: number; x: number; y: number };
   templateId:
     | "basic"
     | "artboard"
@@ -25,6 +26,7 @@ export type CardRenderModel = {
   profileUrl: string;
   avatar?: string | null;
   cover?: string | null;
+  coverSize?: { width: number; height: number } | null;
   qrSvg: string;
   fontCss?: string;
 };

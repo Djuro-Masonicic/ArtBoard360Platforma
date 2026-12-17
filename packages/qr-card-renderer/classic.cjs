@@ -1,10 +1,10 @@
 // Classic follows the supplied 3a/3b print layouts. It intentionally has no
 // avatar or rear divider, including the Branded version.
 const { renderPhysical, label } = require("./physical.cjs");
-function front({ c, fg, branded, image, model }) {
+function front({ c, fg, branded, image, coverImage, model }) {
   let body =
     '<rect data-classic="cover" width="910" height="365" fill="#dce0e9"/>' +
-    image(model.cover, 0, 0, 910, 365);
+    coverImage(model.cover, 0, 0, 910, 365);
   if (branded)
     body +=
       '<rect data-classic="front-brand-band" y="359" width="910" height="6" fill="url(#basic-front-horizontal)"/>';

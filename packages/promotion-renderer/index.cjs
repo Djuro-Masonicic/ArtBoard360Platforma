@@ -1,4 +1,5 @@
 const catalog = require('./catalog.json');
+const {quotaPresentation}=require('./quota.cjs');
 const CURRENT_RENDERER_VERSION=9;
 const lightView=require('./view-light.cjs'),darkView=require('./view-dark.cjs');
 const lightUi=require('./reference-light.cjs'),darkUi=require('./reference-dark.cjs');
@@ -133,7 +134,7 @@ function view(theme,state,source,update,actions,usage,rendererVersion=rendererVe
   if(v.galleryFlow){v.showNeed=true;v.needLine=rules.hint;if(config.version===1)v.vers=v.vers.map((o,i)=>i===1?{...o,label:'Photo Dump 3 rada'}:o);}
   const issues=generationIssues(config);v.generationBlocked=issues.length>0;if(issues.length){v.showNeed=true;v.needLine=issues.join(' ');}
   v.summary=[v.tplName,v.varName,'3:4 · 1080 × 1440',`${count} ${count===1?'slajd':'slajdova'}`];
-  return v;
+  return Object.assign(v,quotaPresentation(usage));
 }
 function editedImages(v,h){return (tag,props,...children)=>{
   const edit=tag==='img'&&!v.singlePanorama&&props?.['data-promotion-work']&&v.artworkEdits?.find(e=>e.artworkId===props['data-promotion-work']);
@@ -143,12 +144,12 @@ function editedImages(v,h){return (tag,props,...children)=>{
   // otherwise enlarged images can cover captions and other artwork slots.
   return h('div',{'data-promotion-image':edit.artworkId,style:{...props.style,overflow:'hidden'}},h('img',{...props,style:{display:'block',width:'100%',height:'100%',objectFit:c.fit,objectPosition:`${c.x}% ${c.y}%`,transform:`scale(${c.zoom})`,transformOrigin:`${c.x}% ${c.y}%`}},...children));
 };}
-function renderUi(theme,v,h,F){const mod=theme==='dark'?darkUi:lightUi,stages=theme==='dark'?darkStages:lightStages;return mod.ui(v,h,F,css,(i,values,scope)=>{
+function renderUi(theme,v,h,F,graphicElement=h){const mod=theme==='dark'?darkUi:lightUi,stages=theme==='dark'?darkStages:lightStages;return mod.ui(v,h,F,css,(i,values,scope)=>{
   // Picker thumbnails always show the current design, even when a different
   // template is selected. Historical exports still use graphicHTML's version.
   const picker=i===0||i===1,gallery=Object.entries((i===0?scope.tp:scope.vv)||{}).some(([k,on])=>/^c4[a-f]$/.test(k)&&on===true),grid=Object.entries((i===0?scope.tp:scope.vv)||{}).some(([k,on])=>/^c9[c-f]$/.test(k)&&on===true);
   const collage=Object.entries((i===0?scope.tp:scope.vv)||{}).some(([k,on])=>/^c10[bc]$/.test(k)&&on===true);
-  const graphic=stages.stage(i,{...values,...(picker?values.pickerValues:null),...(picker&&grid?{title:values.collectionTitle||''}:null),collageHeadingFlow:picker?collage:values.collageHeadingFlow,detailFlow:picker?true:values.detailFlow,galleryFlow:picker?gallery:values.galleryFlow,panoramaFlow:picker?true:values.panoramaFlow,museumLabelFlow:true,gridCarouselFlow:true},scope,editedImages(values,h),F,css);
+  const graphic=stages.stage(i,{...values,...(picker?values.pickerValues:null),...(picker&&grid?{title:values.collectionTitle||''}:null),collageHeadingFlow:picker?collage:values.collageHeadingFlow,detailFlow:picker?true:values.detailFlow,galleryFlow:picker?gallery:values.galleryFlow,panoramaFlow:picker?true:values.panoramaFlow,museumLabelFlow:true,gridCarouselFlow:true},scope,editedImages(values,graphicElement),F,css);
   return i===2?h('div',{'data-ab':'promo-swipe',...v.stageEvents},graphic):graphic;
 });}
 function renderGraphic(theme,v,h,F){return (theme==='dark'?darkStages:lightStages).stage(2,{...v,museumLabelFlow:true,gridCarouselFlow:true},{},editedImages(v,h),F,css);}

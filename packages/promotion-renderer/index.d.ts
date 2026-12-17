@@ -11,7 +11,7 @@ export interface PromotionSource {
   works:Array<{id:string;title:string|null;imageUrl:string;description?:string|null}>; tech?:string;year?:number;
   collections?:Array<{id:string;title:string;artworkIds:string[]}>;
 }
-export interface PromotionUsage {plan:'FREE'|'PREMIUM';used:number;reserved:number;limit:number;remaining:number;purchased:number;periodStart:string|null;periodEnd:string|null}
+export interface PromotionUsage {plan:'FREE'|'PREMIUM';used:number;reserved:number;limit:number;remaining:number;purchased:number;purchasedUsed?:number;purchasedReserved?:number;purchasedTotal?:number;periodStart:string|null;periodEnd:string|null}
 export const catalog:{templates:Array<{name:string;vers:Array<[string,string|null,string|null]>}>;meta:Record<string,[number,boolean,number,boolean]>};
 export const blank:string;
 export const CURRENT_RENDERER_VERSION:number;
@@ -27,6 +27,6 @@ export function configFromState(s:any,source:PromotionSource):PromotionConfig;
 export function configKey(c:PromotionConfig):string;
 export function contentKey(c:PromotionConfig,s:PromotionSource,rendererVersion?:number):string;
 export function view(theme:string,s:any,source:PromotionSource,update:(p:any)=>void,actions:any,u:PromotionUsage,rendererVersion?:number):any;
-export function renderUi(theme:string,v:any,h:any,F:any):any;
+export function renderUi(theme:string,v:any,h:any,F:any,graphicElement?:any):any;
 export function renderGraphic(theme:string,v:any,h:any,F:any):any;
 export function graphicHTML(snapshot:{config:PromotionConfig;source:PromotionSource;rendererVersion?:number},slide?:number):string;

@@ -137,7 +137,7 @@ function checkout(p) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
   page = await context.newPage(); page.on('pageerror', e => errors.push(e.message));
   await page.goto(base);
-  const pay = page.getByRole('button', { name: 'Plati · 4,90 €', exact: true });
+  const pay = page.getByRole('button', { name: 'Plati · 4,90 EUR', exact: true });
   await expect(pay).toBeEnabled({ timeout: 30_000 });
   await page.screenshot({ path: path.join(out, 'guest-pay-button.png') });
   assert.equal(purchases.size, 0); check('Opening Guest checkout creates no order or draft');

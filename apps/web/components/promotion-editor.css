@@ -138,3 +138,39 @@
   color: #111318;
 }
 .promotion-root[data-theme="dark"] > .promotion-loading-state { background: #17191f; border-color: #353941; color: #f7f7f9; }
+
+/* Shared ArtBoard interface typography. Artwork stages retain template styles. */
+.promotion-root {
+  --ab-type-body-weight: 400;
+  --ab-type-eyebrow-weight: 500;
+  font-weight: var(--ab-type-body-weight);
+  letter-spacing: var(--ab-type-body-spacing, 0px);
+}
+.promotion-root :not(:where([data-ab-stage], [data-ab-stage] *)) {
+  font-synthesis-weight: none;
+  -webkit-font-smoothing: var(--public-font-smoothing, auto);
+}
+.promotion-root :is(h1,h2,h3,h4,strong):not(:where([data-ab-stage], [data-ab-stage] *)) {
+  font-weight: var(--ab-type-heading-weight, 700) !important;
+}
+.promotion-root h1:not(:where([data-ab-stage], [data-ab-stage] *)) {
+  letter-spacing: var(--ab-type-hero-spacing, -.035em) !important;
+  line-height: 1.08 !important;
+}
+.promotion-root :is(h2,h3,h4):not(:where([data-ab-stage], [data-ab-stage] *)) {
+  letter-spacing: var(--ab-type-card-spacing, -.025em) !important;
+  line-height: 1.2 !important;
+}
+.promotion-root :is(p,input,textarea,select):not(:where([data-ab-stage], [data-ab-stage] *)) {
+  font-weight: var(--ab-type-body-weight) !important;
+  letter-spacing: var(--ab-type-body-spacing, 0px) !important;
+}
+.promotion-root p:not(:where([data-ab-stage], [data-ab-stage] *)) { line-height: 1.62 !important; }
+.promotion-root :is(button,a[class*="Button"]):not(:where([data-ab-stage], [data-ab-stage] *)) {
+  font-weight: var(--ab-type-cta-weight, 700) !important;
+  letter-spacing: var(--ab-type-cta-spacing, .3px) !important;
+}
+.promotion-root label:not(:where([data-ab-stage], [data-ab-stage] *)) {
+  font-weight: var(--ab-type-eyebrow-weight) !important;
+  letter-spacing: var(--ab-type-eyebrow-spacing, .5px) !important;
+}

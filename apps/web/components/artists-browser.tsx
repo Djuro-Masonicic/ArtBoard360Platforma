@@ -105,8 +105,9 @@ export function ArtistsBrowser({ artists, totalArtists, communityAvatars }: Arti
               <div className={styles.stats} id="stats">
                 <div className={styles.communityAvatars} aria-label="ArtBoard umjetnici">
                   {communityAvatars.map((artist) => (
-                    <Link className={styles.communityAvatar} href={`/umjetnik/${artist.slug}`} key={artist.id} aria-label={artist.name}>
+                    <Link className={styles.communityAvatar} href={`/umjetnik/${artist.slug}`} key={artist.id} aria-label={artist.name} aria-describedby={`community-artist-${artist.id}`}>
                       <img src={artist.avatarUrl!} alt="" width="64" height="64" decoding="async" />
+                      <span className={styles.communityTooltip} id={`community-artist-${artist.id}`} role="tooltip">{artist.name}</span>
                     </Link>
                   ))}
                 </div>

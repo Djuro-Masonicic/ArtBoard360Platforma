@@ -29,6 +29,38 @@ const config = {
   backTitle: "profile",
 };
 let model, generator;
+test("Cover framing supports portrait/landscape images in every cover template without changing avatars or backs", () => {
+  const source = { config, profileUrl, cover: "https://storage.invalid/cover.png", avatar: "https://storage.invalid/avatar.png", qrSvg: '<svg viewBox="0 0 21 21"/>' };
+  for (const templateId of ["basic", "artboard", "classic", "portrait-artwork"]) {
+    for (const coverSize of [{ width: 800, height: 1600 }, { width: 1600, height: 800 }]) {
+      const plain = { ...source, coverSize, config: { ...config, templateId } };
+      const cropped = { ...plain, config: { ...plain.config, imageCrop: { fit: "contain", zoom: 1.5, x: 20, y: 80 } } };
+      const front = renderCard(cropped, "front");
+      assert.match(front, /data-qr-cover-crop="true"/);
+      assert.match(front, /overflow="hidden"/);
+      assert.equal(renderCard(cropped, "back"), renderCard(plain, "back"));
+      const avatar = markup => markup.match(/<image[^>]*href="https:\/\/storage.invalid\/avatar.png"[^>]*\/>/)?.[0];
+      assert.equal(avatar(front), avatar(renderCard(plain, "front")));
+      assert.equal(renderCard({ ...plain, config: { ...plain.config, imageCrop: undefined } }, "front"), renderCard(plain, "front"));
+    }
+  }
+});
+test("QR crop DTO accepts bounded framing and rejects malformed or excessive values", async () => {
+  const { plainToInstance } = require("class-transformer"), { validate } = require("class-validator");
+  const { CardConfigDto } = require("../../api/src/modules/qr-cards/qr-cards.dto");
+  const check = crop => validate(plainToInstance(CardConfigDto, { ...config, imageCrop: crop }), { whitelist: true, forbidNonWhitelisted: true });
+  assert.equal((await check({ fit: "cover", zoom: 2, x: 25, y: 75 })).length, 0);
+  assert.equal((await check({ fit: "cover", zoom: 6, x: -100, y: 200 })).length, 0);
+  for (const crop of [{ fit: "stretch", zoom: 1, x: 50, y: 50 }, { fit: "cover", zoom: 10, x: 50, y: 50 }, { fit: "cover", zoom: 1, x: -101, y: 201 }]) assert((await check(crop)).length > 0);
+});
+test("Cropped server PNG matches the same framed renderer used by live preview", async () => {
+  const config = { ...model.config, imageCrop: { fit: "contain", zoom: 4.25, x: -25, y: 125 } };
+  const files = await generator.generate({ ...model, config });
+  const { cardTextOutlines } = require("../../api/src/modules/qr-cards/qr-card.text");
+  const expected = await sharp(Buffer.from(cardTextOutlines(renderCard({ ...model, config, coverSize: { width: 800, height: 500 } }, "front"))), { density: 144 }).resize(1004, 650).raw().toBuffer();
+  assert.deepEqual(await sharp(files.front).raw().toBuffer(), expected);
+  assert(files.pdf.length > 1000);
+});
 before(async () => {
   Object.assign(process.env, {
     NODE_ENV: "test",
