@@ -4,15 +4,10 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import markup from "./portfolio-design-preview-markup.json";
 import styles from "./portfolio-design-workspace.module.css";
 import type { MinimalDesign } from "@artboard/portfolio-document-plan";
+import { portfolioStylePresets } from "@/lib/portfolio-style-presets";
 
-const looks = [
-  { id: "Minimal", name: "Minimal", samples: ["Minimal-A", "Minimal-G"] },
-  { id: "Rounded", name: "Tačke", samples: ["Rounded-B", "Rounded-G"] },
-  { id: "Gradient", name: "Gradijent", samples: ["Gradient-C", "Gradient-G"] },
-  { id: "Editorial", name: "Editorijal", samples: ["Editorial-G", "Editorial-A"] },
-  { id: "Cards", name: "Kartice", samples: ["Cards-F", "Cards-G"] },
-  { id: "Blocks", name: "Blok", samples: ["Blocks-D", "Blocks-G"] },
-] as const;
+const looks = portfolioStylePresets.map(preset => ({ id: preset.look, name: preset.label, recommended: preset.recommended,
+  sample: `${preset.look}-${preset.recommended}` }));
 const covers = ["Velika slika", "Ime gore", "Centrirano", "Portret", "Vertikalno", "QR kartica", "Magazin"] as const;
 const letters = ["A", "B", "C", "D", "E", "F", "G"] as const;
 const parts = ["Naslovna", "Profil i biografija", "Kolekcija", "Strane radova", "Kontakt", "Podnožje"] as const;
@@ -22,7 +17,7 @@ const isImplementedLook = (look: LookId) => ["Minimal", "Rounded", "Gradient", "
 const lookName = (look: LookId) => look === "Blocks" ? "Blok" : look === "Cards" ? "Kartice" : look === "Editorial" ? "Editorijal" : look === "Gradient" ? "Gradijent" : look === "Rounded" ? "Rounded" : "Minimal";
 export type PortfolioDesignPreview = { look: LookId; cover: Letter; mode: "single" | "sections"; sections: Record<typeof parts[number], LookId> };
 export function createPortfolioDesignPreview(): PortfolioDesignPreview {
-  return { look: "Minimal", cover: "E", mode: "single", sections: { Naslovna: "Minimal", "Profil i biografija": "Minimal", Kolekcija: "Minimal", "Strane radova": "Minimal", Kontakt: "Minimal", Podnožje: "Minimal" } };
+  return { look: "Minimal", cover: "A", mode: "single", sections: { Naslovna: "Minimal", "Profil i biografija": "Minimal", Kolekcija: "Minimal", "Strane radova": "Minimal", Kontakt: "Minimal", Podnožje: "Minimal" } };
 }
 type SampleData = { coverImage?: string | null; profileImage?: string | null; artistName: string; discipline: string; artworkCount: number; qrTarget?: string | null; location?: string | null; year?: number; includeBranding?: boolean };
 const qrCache = new Map<string, Promise<string>>();
@@ -81,8 +76,8 @@ export function PortfolioDesignWorkspace({ value, onChange, isPremium, data, col
     <div className={styles.body}>
       <div className={styles.styleGrid} role="group" aria-label="Stilovi portfolija">{looks.map(look => <button className={`${styles.styleCard} ${value.look === look.id ? styles.selectedStyle : ""}`} type="button" aria-pressed={value.look === look.id} aria-label={look.name}
         disabled={isSaving || !isImplementedLook(look.id)} title={!isImplementedLook(look.id) ? "Ovaj templejt još nije dostupan za PDF izvoz." : `Izaberi ${look.name}`}
-        key={look.id} onClick={() => onChange({ ...value, look: look.id, mode: "single" })}>
-        <span className={styles.stylePreview}>{look.samples.map(sample => <span className={styles.samplePage} key={sample}><Miniature sample={sample} data={data} /></span>)}</span>
+        key={look.id} onClick={() => onChange({ ...value, look: look.id, cover: value.look === look.id ? value.cover : look.recommended, mode: "single" })}>
+        <span className={styles.stylePreview}><span className={styles.samplePage}><Miniature sample={look.sample} data={data} /></span></span>
         <span className={styles.styleCaption}><span className={styles.styleName}>{look.name}</span>{isImplementedLook(look.id) ? <span className={`${styles.radio} ${value.look === look.id ? styles.radioSelected : ""}`}><span /></span> : <span className={styles.comingSoon}>Uskoro</span>}</span>
       </button>)}</div>
       <div className={styles.selectionBar} aria-label="Izabrani templejt">

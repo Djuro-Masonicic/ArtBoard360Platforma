@@ -37,6 +37,7 @@ export class MinimalPdfPages {
   private monochromeLogo!: Buffer;
   private filteredImages = new Map<string, Promise<Buffer>>();
   private serial = 0;
+  private cvSection = "";
   constructor(private readonly doc: PDFKit.PDFDocument, private readonly project: Project,
     private readonly addPage: () => void, private readonly imageLoader: (url: string) => Promise<Buffer | null>, private readonly layoutOnly = false, private readonly pageOffset = 0) {}
   private get sx() { return this.doc.page.width / 794; }
@@ -404,7 +405,35 @@ export class MinimalPdfPages {
     for (const [index, artwork] of rest.entries()) await this.image(artwork.imageUrl, 516.8, top + index * 343.95, 209.2, rest.length === 1 ? 672.8 : 328.85, "cover", 0.5, this.imageRadius);
     const name = collection?.title || this.project.collectionName;
     let y = this.caption(clean(name), collection?.year || this.project.collectionYear, top + 706.8, " ");
-    if (clean(collection?.description || this.project.collectionDescription)) this.flow(collection?.description || this.project.collectionDescription, 68, y + 15.1, 658, title);
+    if (clean(collection?.description || this.project.collectionDescription)) await this.collectionDescription(collection?.description || this.project.collectionDescription, y + 15.1, title, collection, artworks);
+  }
+  private async collectionContinuationImages(collection: any, artworks: any[], top: number) {
+    const height = Math.min(672.8, 1005 - top);
+    if (height <= 0) return;
+    const main = collection?.coverImageUrl || this.project.collectionCoverUrl || artworks[0]?.imageUrl;
+    const rest = artworks.filter(work => work.imageUrl !== main).slice(0, 2);
+    await this.image(main, 68, top, rest.length ? 433.7 : 658, height, "cover", .5, this.imageRadius);
+    if (this.editorial && main) this.editorialTileNumber(1, 68, top + height);
+    for (const [index, work] of rest.entries()) {
+      const tileHeight = rest.length === 1 ? height : (height - 15.1) / 2, y = top + index * (tileHeight + 15.1);
+      await this.image(work.imageUrl, 516.8, y, 209.2, tileHeight, "cover", .5, this.imageRadius);
+      if (this.editorial) this.editorialTileNumber(index + 2, 516.8, y + tileHeight);
+    }
+  }
+  private async collectionDescription(value: string, y: number, title: string, collection: any, artworks: any[]) {
+    const images = Boolean(collection?.coverImageUrl || this.project.collectionCoverUrl || artworks.some(work => work.imageUrl));
+    let continuation = false;
+    for (const line of this.lines(clean(value), 658, 14)) {
+      // First page already has its large mosaic. Continuations reserve room
+      // below the text for the same works, in both layout and final PDF passes.
+      const bottom = continuation && images ? 737 : 1005;
+      if (y + 21 > bottom) {
+        if (continuation && images) await this.collectionContinuationImages(collection, artworks, y + 28);
+        this.page(title); y = this.contentTop; continuation = true;
+      }
+      this.text(line, 68, y, 658, 14, false, muted, 1.5); y += 21;
+    }
+    if (continuation && images) await this.collectionContinuationImages(collection, artworks, y + 28);
   }
   private async artwork(artwork: any, collection: any, index: number, count: number) {
     if (this.editorial) return this.editorialArtwork(artwork, collection, index, count);
@@ -580,20 +609,25 @@ export class MinimalPdfPages {
     this.text(this.label("BROJ RADOVA", "WORK COUNT"), 68, left, 189, 11.33, true);
     const n = artworks.length, ending = n % 10 === 1 && n % 100 !== 11 ? "rad" : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? "rada" : "radova";
     left = this.text(`${n} ${this.en ? n === 1 ? 'work' : 'works' : ending}`, 68, left + 20.2, 189, 12.27, false, muted);
-    let cursor = y, dividerTop = y;
-    const column = (value: string, fontSize: number, bold: boolean, leading: number, tracking = 0) => {
+    let cursor = y, dividerTop = y, continuation = false;
+    const images = Boolean(main || rest.length);
+    const column = async (value: string, fontSize: number, bold: boolean, leading: number, tracking = 0) => {
       for (const line of this.lines(value, 422.5, fontSize, bold)) {
-        if (cursor + fontSize * leading > 1005) {
-          this.vertical(280.25, dividerTop, 1005 - dividerTop); this.page(title); cursor = dividerTop = this.contentTop;
+        const bottom = continuation && images ? 737 : 1005;
+        if (cursor + fontSize * leading > bottom) {
+          this.vertical(280.25, dividerTop, bottom - dividerTop);
+          if (continuation && images) await this.collectionContinuationImages(collection, artworks, cursor + 28);
+          this.page(title); cursor = dividerTop = this.contentTop; continuation = true;
         }
         this.text(line, 303.5, cursor, 422.5, fontSize, bold, muted, leading, "left", undefined, false, tracking); cursor += fontSize * leading;
       }
     };
-    column(clean(collection?.title || this.project.collectionName).toUpperCase(), 24, true, 1.25, .01);
+    await column(clean(collection?.title || this.project.collectionName).toUpperCase(), 24, true, 1.25, .01);
     for (const [index, paragraph] of clean(collection?.description || this.project.collectionDescription).split(/\n\s*\n/).filter(Boolean).entries()) {
-      cursor += index ? 9.4 : 13.2; column(paragraph, 13.33, false, 1.5);
+      cursor += index ? 9.4 : 13.2; await column(paragraph, 13.33, false, 1.5);
     }
     this.vertical(280.25, dividerTop, Math.max(cursor, dividerTop === y ? left : cursor) - dividerTop);
+    if (continuation && images) await this.collectionContinuationImages(collection, artworks, cursor + 28);
   }
   private async editorialArtwork(artwork: any, collection: any, index: number, count: number) {
     const title = collection ? this.label("Kolekcija", "Collection") : this.label("Umjetnički radovi", "Artworks"); this.page(title);
@@ -655,21 +689,27 @@ export class MinimalPdfPages {
     }
     this.serial = 0;
     let y = this.contentTop;
+    const headingHeight = 15.33 * 1.45 + (this.editorial ? 8.7 : 0) + 13.2;
+    const height = (value: string | undefined, width: number, size: number, bold = false) => this.lines(clean(value), width, size, bold).length * size * 1.45;
+    const educationHeight = (v: Record<string,string>) => Math.max(height(v.period,151.2,12.27),height(v.institution||v.organization,491.7,13.33,true)+[v.degree||v.position,v.location].filter(Boolean).reduce((sum,value)=>sum+height(value,491.7,12.27),0))+(v.description?5.7+height(v.description,658,12.27):0);
     const first = [...data.education, ...data.experience].some(row => Object.values(row.values).some(Boolean));
     if (first) {
       this.cvPage();
       for (const section of ["education", "experience"] as const) {
         if (!data[section].some(row => Object.values(row.values).some(Boolean))) continue;
         const title = section === "education" ? this.label("Obrazovanje", "Education") : this.label("Radno iskustvo", "Experience");
+        const firstRow=data[section].find(row=>Object.values(row.values).some(Boolean));
+        if(firstRow&&y+headingHeight+Math.min(educationHeight(firstRow.values),200)>1005){this.cvPage();y=this.contentTop;}
         y = this.cvHeading(title, y);
         for (const { values: v } of data[section]) {
           if (!Object.values(v).some(Boolean)) continue;
-          if (y > 900) { this.cvPage(); y = this.cvHeading(title, this.contentTop); }
-          const start = y; this.text(v.period, 68, y, 151.2, 12.27, false, muted);
+          const rowHeight=educationHeight(v);
+          if (y+rowHeight>1005&&rowHeight<=1005-this.contentTop-headingHeight) { this.cvPage(); y = this.cvHeading(title, this.contentTop); }
+          const start = y, periodEnd=this.text(v.period, 68, y, 151.2, 12.27, false, muted);
           y = this.cvFlow(clean(v.institution || v.organization).toUpperCase(), 234.3, y, 491.7, 13.33, true);
           if (v.degree || v.position) y = this.cvFlow(v.degree || v.position, 234.3, y, 491.7, 12.27);
           if (v.location) y = this.cvFlow(v.location, 234.3, y, 491.7, 12.27, false, true);
-          y = Math.max(y, start + 17.8);
+          y = Math.max(y, start + 17.8, periodEnd);
           if (v.description) y = this.cvFlow(v.description, 68, y + 5.7, 658, 12.27);
           y += section === "education" ? 18.9 : 20.8;
         }
@@ -679,27 +719,19 @@ export class MinimalPdfPages {
     const second = data.skills || data.programs || ["exhibitions", "awards", "certificates", "publications"].some(key => (data as any)[key].some((row: any) => Object.values(row.values).some(Boolean)));
     if (!second) return;
     if (!first) this.cvPage();
-    // Keep a short CV on one page. Only start a second page when the
-    // remaining blocks, measured with the actual PDF font, do not fit.
-    const headingHeight = 15.33 * 1.45 + (this.editorial ? 8.7 : 0) + 13.2;
-    const height = (value: string | undefined, width: number, size: number, bold = false) => this.lines(clean(value), width, size, bold).length * size * 1.45;
-    let needed = 0;
-    if (data.skills || data.programs) needed += Math.max(...(["skills", "programs"] as const).map(key => {
+    // Fit each remaining block independently; never move the whole tail of
+    // a CV to a new page merely because its combined height is too large.
+    const skillsHeight = Math.max(...(["skills", "programs"] as const).map(key => {
       if (!data[key]) return 0; const items = data[key].split(/[,\r\n\u2028\u2029]/).map(clean).filter(Boolean); let h = headingHeight;
       for (let i = 0; i < items.length; i += 2) h += Math.max(...items.slice(i,i+2).map(item => height(item,126,12.53))) + 6.8;
       return h - 6.8;
     })) + 22.7;
-    for (const section of ["exhibitions","awards"] as const) {
-      const rows = data[section].filter(row => Object.values(row.values).some(Boolean)); if(!rows.length) continue;
-      needed += headingHeight + 11.3;
-      for (const {values:v} of rows) needed += height(joined(v.title,section === "exhibitions" ? v.location : "").toUpperCase(),491.7,13.33,true) + height(section === "exhibitions" ? v.type : joined(v.category,v.location),491.7,12.27) + 9.8;
-    }
-    needed += Math.max(...(["certificates","publications"] as const).map(section => {
+    const certificatesHeight = Math.max(...(["certificates","publications"] as const).map(section => {
       const rows=data[section].filter(row=>Object.values(row.values).some(Boolean)); if(!rows.length)return 0;
       return headingHeight + rows.reduce((h,{values:v})=>h+height(clean(v.title).toUpperCase(),312,11.33,true)+[v.field,v.issuer,v.link].filter(Boolean).reduce((n,value)=>n+height(value,312,12.27),0)+10.6,0);
     }));
-    if (first && y + needed > 1005) { this.cvPage(); y = this.contentTop; }
     if (data.skills || data.programs) {
+      if(y>this.contentTop&&y+skillsHeight>1005){this.cvPage();y=this.contentTop;}
       let end = y;
       for (const [index, key] of (["skills", "programs"] as const).entries()) {
         if (!data[key]) continue;
@@ -717,17 +749,21 @@ export class MinimalPdfPages {
       y = end + 22.7;
     }
     for (const section of ["exhibitions", "awards"] as const) {
-      if (!data[section].some(row => Object.values(row.values).some(Boolean))) continue;
-      y = this.cvHeading(section === "exhibitions" ? this.label("Izložbe", "Exhibitions") : this.label("Nagrade", "Awards"), y);
+      const rows=data[section].filter(row=>Object.values(row.values).some(Boolean));if(!rows.length)continue;
+      const title=section === "exhibitions" ? this.label("Izložbe", "Exhibitions") : this.label("Nagrade", "Awards");
+      const rowHeight=(v:Record<string,string>)=>Math.max(height(v.year,151.2,12.27),height(joined(v.title,section==="exhibitions"?v.location:"").toUpperCase(),491.7,13.33,true)+height(section==="exhibitions"?v.type:joined(v.category,v.location),491.7,12.27));
+      if(y+headingHeight+rowHeight(rows[0]!.values)>1005){this.cvPage();y=this.contentTop;}
+      y = this.cvHeading(title, y);
       for (const { values: v } of data[section]) {
         if (!Object.values(v).some(Boolean)) continue;
-        if (y > 935) { this.cvPage(); y = this.contentTop; }
-        this.text(v.year, 68, y, 151.2, 12.27, false, muted);
+        if (y+rowHeight(v)>1005) { this.cvPage(); y = this.cvHeading(title,this.contentTop); }
+        const periodEnd=this.text(v.year, 68, y, 151.2, 12.27, false, muted);
         y = this.cvFlow(joined(v.title, section === "exhibitions" ? v.location : "").toUpperCase(), 234.3, y, 491.7, 13.33, true);
-        y = this.cvFlow(section === "exhibitions" ? v.type : joined(v.category, v.location), 234.3, y, 491.7, 12.27) + 9.8;
+        y = Math.max(periodEnd,this.cvFlow(section === "exhibitions" ? v.type : joined(v.category, v.location), 234.3, y, 491.7, 12.27)) + 9.8;
       }
       y += 11.3;
     }
+    if(certificatesHeight&&y>this.contentTop&&y+certificatesHeight>1005){this.cvPage();y=this.contentTop;}
     const top = y; let bottom = y;
     for (const [index, section] of (["certificates", "publications"] as const).entries()) {
       if (!data[section].some(row => Object.values(row.values).some(Boolean))) continue;
@@ -746,13 +782,14 @@ export class MinimalPdfPages {
   }
   private cvPage() { this.serial++; this.page(`CV – ${this.serial}`); }
   private cvHeading(title: string, y: number, x = 68, width = 658) {
+    this.cvSection=title;
     if (y + 65 > 1005) { this.cvPage(); y = this.contentTop; }
     const end = this.text(title.toUpperCase(), x, y, width, 15.33, true);
     if (this.editorial) this.rule(x, end + 8.15, width);
     return end + (this.editorial ? 8.7 : 0) + 13.2;
   }
   private cvFlow(value: unknown, x: number, y: number, width: number, size: number, bold = false, italic = false) {
-    for (const line of this.lines(clean(value), width, size, bold)) { if (y + size * 1.45 > 1005) { this.cvPage(); y = this.contentTop; } this.text(line, x, y, width, size, bold, muted, 1.45, "left", undefined, italic); y += size * 1.45; }
+    for (const line of this.lines(clean(value), width, size, bold)) { if (y + size * 1.45 > 1005) { this.cvPage(); y = this.cvHeading(this.cvSection,this.contentTop); } this.text(line, x, y, width, size, bold, muted, 1.45, "left", undefined, italic); y += size * 1.45; }
     return y;
   }
 }

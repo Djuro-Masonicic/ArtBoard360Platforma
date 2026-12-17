@@ -259,6 +259,9 @@
   color: white;
 }
 
+/* Keep the shared CTA gradient behaviour without its contrasting border. */
+:global(html[data-artboard-ui]) .studio button.gradientButton { border-color:transparent !important; }
+
 .outlineButton:hover,
 .gradientButton:hover,
 .sidebarPreviewButton:hover,
@@ -2180,3 +2183,32 @@
   .mobilePreviewActions p { color:var(--studio-muted); font-size:12px; }
 }
 .previewUpdating { margin:0; color:var(--studio-muted); font-size:12px; line-height:1.4; min-height:17px; }
+
+/* Reposition the existing preview for Export; keep the component and loaded pages. */
+.workspaceLayout[data-export-layout] { display:grid; grid-template-columns:clamp(210px,18vw,280px) minmax(0,1.5fr) minmax(300px,1fr); gap:24px; align-items:start; }
+.workspaceLayout[data-export-layout] > .sidebar { grid-column:1; grid-row:1 / span 3; }
+.exportHeading { grid-column:2 / 4; grid-row:1; min-width:0; }
+.workspaceLayout[data-export-layout] > .editorColumn { grid-column:3; grid-row:2; width:100%; min-width:0; max-width:none; overflow:visible; }
+.workspaceLayout[data-export-layout] > .previewPanel { grid-column:2; grid-row:2; position:static; width:100%; max-width:none; max-height:none; }
+.previewPanel[data-preview-presentation="export"] .previewScroll { overflow:visible; flex:none; padding:22px 24px 24px; }
+.previewPanel[data-preview-presentation="export"] .mobilePreviewStyle { display:inline; }
+.previewPanel[data-preview-presentation="export"] .mobilePreviewActions { display:flex; flex-direction:column; gap:10px; padding:16px 20px; border-top:1px solid var(--studio-border); }
+.previewPanel[data-preview-presentation="export"] .mobilePreviewActions > div { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.35fr); gap:8px; }
+.previewPanel[data-preview-presentation="export"] .mobilePreviewActions button { min-width:0; min-height:38px; padding:8px 10px; font-size:11px; text-transform:uppercase; letter-spacing:.03em; }
+.previewPanel[data-preview-presentation="export"] .mobilePreviewActions p { color:var(--studio-muted); font-size:12px; }
+.studio .previewPanel[data-preview-presentation="export"] .gradientButton { background:var(--studio-text); color:var(--studio-bg); }
+.studio .previewPanel[data-preview-presentation="export"] .gradientButton:hover:not(:disabled) { background:linear-gradient(100deg,#1673f2,#783cff,#e21b6b); color:#fff; }
+@media(min-width:1280px) { .workspaceLayout[data-export-layout] .mobileSteps { display:none; } }
+@media(min-width:851px) and (max-width:1279px) {
+  .workspaceLayout[data-export-layout] { display:grid; max-width:none; grid-template-columns:minmax(0,1.5fr) minmax(280px,1fr); }
+  .workspaceLayout[data-export-layout] .exportHeading { grid-column:1 / -1; }
+  .workspaceLayout[data-export-layout] > .previewPanel { display:flex; grid-column:1; }
+  .workspaceLayout[data-export-layout] > .editorColumn { grid-column:2; }
+}
+@media(max-width:850px) {
+  .workspaceLayout[data-export-layout] { display:flex; flex-direction:column; align-items:stretch; gap:20px; }
+  .workspaceLayout[data-export-layout] > .exportHeading { order:1; }
+  .workspaceLayout[data-export-layout] > .editorColumn { order:2; }
+  .workspaceLayout[data-export-layout] > .previewPanel { display:flex; order:3; }
+  .workspaceLayout[data-export-layout] > .sidebar { order:0; }
+}

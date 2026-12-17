@@ -40,16 +40,26 @@ export async function loadPreviewImage(src:string,signal:AbortSignal) {
 /** Each observer sees the actual viewport, including nested scroll clipping.
  * One short margin preloads the next page, never the whole document/gallery. */
 export function observePreviewImages(root:Element,onExpired?:()=>void) {
-  const controllers=new Set<AbortController>();let live=true,expired=false;
+  const controllers=new Map<HTMLImageElement,AbortController>(),observed=new Set<HTMLImageElement>();let live=true,expired=false;
   const load=async(img:HTMLImageElement)=>{
-    const src=img.dataset.previewUrl!;if(img.dataset.previewLoaded===src)return;
-    const controller=new AbortController();controllers.add(controller);img.dataset.previewBusy="true";
+    if(!live||(root!==img&&!root.contains(img)))return;
+    const src=img.dataset.previewUrl!;if(img.dataset.previewLoaded===src||controllers.has(img))return;
+    const controller=new AbortController();controllers.set(img,controller);img.dataset.previewBusy="true";
     try{const url=await loadPreviewImage(src,controller.signal);if(live&&!controller.signal.aborted){img.src=url;img.dataset.previewLoaded=src;delete img.dataset.previewError;}}
     catch(e){if(live&&!controller.signal.aborted){img.dataset.previewError="true";if((e as Error&{expired?:boolean}).expired&&!expired){expired=true;onExpired?.();}}}
-    finally{controllers.delete(controller);delete img.dataset.previewBusy;}
+    finally{if(controllers.get(img)===controller){controllers.delete(img);delete img.dataset.previewBusy;}}
   };
-  const observer=typeof IntersectionObserver!=="undefined"?new IntersectionObserver(entries=>{for(const item of entries)if(item.isIntersecting){observer!.unobserve(item.target);void load(item.target as HTMLImageElement);}},{rootMargin:"200px",threshold:0}):null;
-  const nodes=root instanceof HTMLImageElement?[root]:root.querySelectorAll<HTMLImageElement>("img[data-preview-url]");
-  for(const img of nodes)if(img.dataset.previewLoaded!==img.dataset.previewUrl){if(observer)observer.observe(img);else void load(img);}
-  return()=>{live=false;observer?.disconnect();for(const c of controllers)c.abort();};
+  const observer=typeof IntersectionObserver!=="undefined"?new IntersectionObserver(entries=>{for(const item of entries)if(item.isIntersecting){const img=item.target as HTMLImageElement;observer!.unobserve(img);observed.delete(img);void load(img);}},{rootMargin:"200px",threshold:0}):null;
+  const refresh=()=>{
+    if(!live)return;
+    expired=false;
+    const nodes=new Set(root instanceof HTMLImageElement?[root]:root.querySelectorAll<HTMLImageElement>("img[data-preview-url]"));
+    for(const img of observed)if(!nodes.has(img)){observer?.unobserve(img);observed.delete(img);}
+    for(const [img,c]of controllers)if(!nodes.has(img)){c.abort();controllers.delete(img);delete img.dataset.previewBusy;}
+    for(const img of nodes)if(img.dataset.previewLoaded!==img.dataset.previewUrl&&!controllers.has(img)&&!observed.has(img)){
+      if(observer){observed.add(img);observer.observe(img);}else void load(img);
+    }
+  };
+  refresh();
+  return Object.assign(()=>{live=false;observer?.disconnect();observed.clear();for(const c of controllers.values())c.abort();controllers.clear();},{refresh});
 }

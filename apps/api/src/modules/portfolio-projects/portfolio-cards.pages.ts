@@ -25,6 +25,7 @@ const joined = (...v: unknown[]) => v.map(clean).filter(Boolean).join(", ");
 
 class Card {
   commands: Command[] = [];
+  headingAnchors: Array<{from:number;to:number}> = [];
   height = 0;
   constructor(private readonly k: CardsPageKit) {}
   add(y: number, height: number, draw: Command["draw"], text = false) { this.commands.push({ y, height, draw, text }); this.height = Math.max(this.height, y + height); }
@@ -36,7 +37,7 @@ class Card {
     }
     return y;
   }
-  heading(value: string, y = 0, x = 0, width = contentWidth) { return this.text(value.toUpperCase(), x, y, width, 15.33, true, ink) + 13.2; }
+  heading(value: string, y = 0, x = 0, width = contentWidth) { const end=this.text(value.toUpperCase(), x, y, width, 15.33, true, ink)+13.2;this.headingAnchors.push({from:y,to:end+22.7});return end; }
   caption(prefix: unknown, suffix: unknown, y: number, separator = ", ") {
     const tail = clean(suffix).toUpperCase(), head = clean(prefix).toUpperCase() + (tail ? separator : ""), width = this.k.width(head, 17.33, true) + Math.max(0, head.length - 1) * .1733;
     if (width + this.k.width(tail, 17.33) <= contentWidth) {
@@ -61,28 +62,31 @@ export class CardsPdfPages {
   private page(title: string) { this.title = title; this.k.page(title); this.y = 136.1; }
   private continuation() { this.page(this.title.startsWith("CV – ") ? `CV – ${++this.cvSerial}` : this.title); }
   private cvPage() { this.page(`CV – ${++this.cvSerial}`); }
-  private async put(card: Card, split = false) {
+  private async put(card: Card, split = false, continuationContent?: (top: number) => Promise<void>) {
     if (!card.commands.length) return;
     // Measure before painting. Images stay atomic; each text line belongs to
     // the page containing its top. The 22.7px bottom padding fits the complete
     // ink height of these <=21.33px fonts even when column baselines differ.
     if (!split && card.height + 45.4 <= 884.9 && this.y + card.height + 45.4 > 1021) this.continuation();
-    let offset = 0;
+    let offset = 0, continued = false;
     while (offset < card.height) {
-      if (this.y + 75 > 1021) this.continuation();
-      let end = Math.min(card.height, offset + 1021 - this.y - 45.4);
+      if (this.y + 75 > 1021) { this.continuation(); continued = true; }
+      const bottom = continued && continuationContent ? 753 : 1021;
+      let end = Math.min(card.height, offset + bottom - this.y - 45.4);
       for (;;) {
         const crossing = card.commands.filter(c => !c.text && c.y < end - .01 && c.y + c.height > end + .01);
-        const cut = crossing.length ? Math.min(...crossing.map(c => c.y)) : end;
+        const anchors=card.headingAnchors.filter(anchor=>end<card.height-.01&&anchor.from<end-.01&&anchor.to>end+.01);
+        const cut = Math.min(end,...crossing.map(c=>c.y),...anchors.map(anchor=>anchor.from));
         if (cut >= end - .01) break; end = cut;
       }
-      if (end <= offset + .01) { this.continuation(); continue; }
+      if (end <= offset + .01) { this.continuation(); continued = true; continue; }
       this.k.rect(68, this.y, 658, end - offset + 45.4, "#ffffff", 15.1);
       for (const c of card.commands) if (c.y >= offset - .01 && (c.text ? c.y < end - .01 : c.y + c.height <= end + .01)) await c.draw(this.y + 22.7 - offset, 90.7);
       this.y += end - offset + 60.5; offset = end;
+      if (continued && continuationContent) await continuationContent(this.y);
       if (offset < card.height) {
         if (!card.commands.some(c => c.y >= offset - .01)) break;
-        this.continuation();
+        this.continuation(); continued = true;
       }
     }
   }
@@ -126,7 +130,17 @@ export class CardsPdfPages {
     for (const [i, a] of rest.entries()) await this.k.image(a.imageUrl, 516.73, this.y + i * 343.95, 209.27, rest.length === 1 ? 672.8 : 328.85, "cover", .5, 15.1);
     this.y += 703;
     const c = new Card(this.k), end = c.caption(collection?.title || this.p.collectionName, collection?.year || this.p.collectionYear, 0, " ");
-    c.paragraphs(collection?.description || this.p.collectionDescription, end, 14, contentWidth, 0, muted, 15.1); await this.put(c, true);
+    c.paragraphs(collection?.description || this.p.collectionDescription, end, 14, contentWidth, 0, muted, 15.1);
+    await this.put(c, true, main || rest.length ? async top => {
+      const height = Math.min(672.8, 1021 - top);
+      if (height <= 0) return;
+      await this.k.image(main, 68, top, rest.length ? 433.63 : 658, height, "cover", .5, 15.1);
+      for (const [i, work] of rest.entries()) {
+        const tileHeight = rest.length === 1 ? height : (height - 15.1) / 2;
+        await this.k.image(work.imageUrl, 516.73, top + i * (tileHeight + 15.1), 209.27, tileHeight, "cover", .5, 15.1);
+      }
+      this.y = top + height + 15.1;
+    } : undefined);
   }
   private async artwork(a: any, collection: any, index: number, count: number) {
     this.page(collection ? this.label("Kolekcija", "Collection") : this.label("Umjetnički radovi", "Artworks"));
@@ -181,7 +195,8 @@ export class CardsPdfPages {
       const blocks = portfolioCvBlocks(this.p.cvSections, this.p.language); if (!blocks.length) return;
       this.cvPage(); for (const block of blocks) { const c = new Card(this.k); let y = c.heading(block.title); for (const item of block.items) y = c.text(item, 0, y, contentWidth, 12.27) + 18.9; await this.put(c); } return;
     }
-    if ([...data.education, ...data.experience].some(row => Object.values(row.values).some(Boolean))) {
+    const first=[...data.education, ...data.experience].some(row => Object.values(row.values).some(Boolean));
+    if (first) {
       this.cvPage();
       for (const section of ["education", "experience"] as const) {
         const rows = data[section].filter(row => Object.values(row.values).some(Boolean)); if (!rows.length) continue;
@@ -197,7 +212,7 @@ export class CardsPdfPages {
       }
     }
     if (!(data.skills || data.programs || [data.exhibitions, data.awards, data.certificates, data.publications].some(rows => rows.some(row => Object.values(row.values).some(Boolean))))) return;
-    this.cvPage();
+    if(!first)this.cvPage();
     if (data.skills || data.programs) {
       const c = new Card(this.k);
       for (const [index, key] of (["skills", "programs"] as const).entries()) if (data[key]) {

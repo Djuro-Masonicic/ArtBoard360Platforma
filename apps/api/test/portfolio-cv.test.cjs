@@ -20,6 +20,28 @@ async function pdf(project, watermark = true) {
     return pages;
   } finally { await task.destroy(); }
 }
+
+test('CV uses remaining space section by section instead of moving its entire tail to another page',async()=>{
+ const data=cv();data.education=[{id:'edu',values:{institution:'ACADEMY',degree:'Degree',location:'Podgorica'}}];
+ data.experience=[{id:'work',values:{organization:'ORGANIZATION',position:'Artist',location:'Podgorica',description:'Work description. '.repeat(30)}}];
+ data.skills='SKILL_MARKER';data.programs='PROGRAM_MARKER';
+ data.exhibitions=Array.from({length:3},(_,i)=>({id:'exh-'+i,values:{year:'2026',title:'EXHIBITION_'+i,location:'Gallery',type:'Solo'}}));
+ data.awards=Array.from({length:3},(_,i)=>({id:'award-'+i,values:{year:'2026',title:'AWARD_'+i,category:'Art',location:'Podgorica'}}));
+ data.certificates=Array.from({length:3},(_,i)=>({id:'cert-'+i,values:{title:'CERTIFICATE_'+i,field:'Design',issuer:'School'}}));
+ data.publications=Array.from({length:3},(_,i)=>({id:'pub-'+i,values:{title:'PUBLICATION_'+i,issuer:'Publisher',link:'https://example.invalid/'+i}}));
+ for(const style of ['MINIMAL','ROUNDED','GRADIENT','EDITORIAL','CARDS','BLOCKS']){
+  const p=project(data);p.designConfig={minimal:{version:1,cover:'A',style},documentSelection:{...defaultDocumentSelection(true),scope:'CV'}};
+  const pages=await pdf(p);assert(pages[0].includes('SKILL_MARKER'),style+' fills available space with the next fitting section');
+  assert(pages.join(' ').includes('PUBLICATION_2'));assert(pages.join(' ').includes('CERTIFICATE_2'));
+ }
+});
+
+test('long CV experience continuations repeat their section heading and preserve all row tails',async()=>{
+ const data=cv();data.experience=Array.from({length:8},(_,i)=>({id:'job-'+i,values:{organization:'ORG_'+i,description:'Long experience. '.repeat(65)+' TAIL_'+i}}));
+ const p=project(data);p.designConfig={documentSelection:{...defaultDocumentSelection(true),scope:'CV'}};
+ const pages=await pdf(p);assert(pages.length>1);assert(pages.every(page=>page.includes('RADNO ISKUSTVO')));
+ for(let i=0;i<8;i++)assert(pages.join(' ').includes('TAIL_'+i));
+});
 test('versioned CV trims known text while retaining IDs, row order and all sections', () => {
   const data = cv(); data.education = [{ id: 'a', values: { institution: '  Academy  ' } }, { id: 'b', values: { degree: 'Master' } }]; data.skills = '  Drawing  ';
   const saved = parsePortfolioCv(data);

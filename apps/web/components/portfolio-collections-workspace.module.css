@@ -23,6 +23,9 @@
 .copy { flex:1 1 auto; min-width:0; display:flex; flex-direction:column; gap:4px; }
 .title { font-size:18px; line-height:1.25; font-weight: var(--ab-type-heading-weight, 700); letter-spacing:-.02em; overflow-wrap:anywhere; }
 .description { font-size:13px; line-height:1.5; font-weight:500; color:var(--collection-muted); overflow-wrap:anywhere; }
+.cardHeader .description { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; overflow:hidden; }
+.workspace .descriptionToggle { display:block; width:100%; min-width:0; padding:0; margin:0; border:0; border-radius:4px; box-shadow:none; background:transparent; color:inherit; font:inherit; text-align:left; cursor:pointer; }
+.descriptionToggle:focus-visible { outline:2px solid #1673f2; outline-offset:4px; }.descriptionToggle:hover .description { color:var(--collection-ink); }.cardHeader .description[data-expanded=true] { display:block; -webkit-line-clamp:unset; overflow:visible; }
 .badge { flex:0 0 auto; display:inline-flex; align-items:center; min-height:26px; padding:0 10px; border-radius:999px; box-shadow:0 0 0 1px var(--collection-line) inset; font-size:11.5px; font-weight: var(--ab-type-heading-weight, 700); }
 .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(104px,1fr)); gap:12px; }
 .tile { border:0; cursor:pointer; padding:0; background:transparent; display:flex; flex-direction:column; gap:6px; text-align:left; transition:opacity .2s; color:inherit; min-width:0; }
@@ -38,20 +41,26 @@
 .menu > div { display:none; }
 .menu[open] > div { position:absolute; z-index:20; top:30px; right:0; min-width:220px; max-width:75vw; border-radius:14px; padding:8px; border:1px solid var(--collection-line); background:var(--collection-card); box-shadow:0 12px 30px #11131826; display:flex; flex-direction:column; gap:4px; }
 .menu button { background:transparent; border:0; text-align:left; color:inherit; padding:9px; border-radius:8px; cursor:pointer; }
+.menu button { transition:background .18s ease,color .18s ease; }
+.menu button:not(:disabled):is(:hover,:focus-visible) { background:var(--collection-field); color:var(--collection-ink); }
+.menu button:focus-visible { outline:2px solid #1677ff; outline-offset:-2px; }
 .workspace button:disabled, .dialog button:disabled { opacity:.45; cursor:not-allowed; }
 .error { padding:12px 16px; border-radius:14px; background:#fff0f2; color:#aa1932; overflow-wrap:anywhere; }
 .notice { padding:14px 18px; border-radius:14px; background:var(--collection-card); border:1px solid var(--collection-line); font-size:13px; line-height:1.6; }
-.dialog { width:100vw; max-width:none; height:100dvh; max-height:none; overflow:hidden; border:0; border-radius:0; padding:0; margin:0; background:var(--collection-card); color:var(--collection-ink); }
-.dialog[open] { display:flex; flex-direction:column; }
-.dialogHeader { display:flex; flex-shrink:0; align-items:center; justify-content:space-between; gap:20px; padding:24px clamp(20px,4vw,72px); border-bottom:1px solid var(--collection-line); }
-.dialogHeader h2 { margin:0; }
+.dialog { width:min(1180px,calc(100vw - 48px)); max-width:none; height:min(860px,calc(100dvh - 48px)); max-height:none; overflow:hidden; border:1px solid var(--collection-line); border-radius:26px; padding:0; margin:auto; background:var(--collection-card); color:var(--collection-ink); box-shadow:0 28px 90px #11131838; }
+.dialog[open] { display:flex; flex-direction:column; animation:collectionDialogEnter .24s cubic-bezier(.2,.7,.2,1) both; }
+.dialogHeader { position:relative; display:flex; flex-shrink:0; align-items:center; justify-content:space-between; gap:20px; padding:24px clamp(20px,3vw,32px); border-bottom:1px solid var(--collection-line); background:linear-gradient(110deg,#1673f20a,#783cff06 50%,#ec2a300a); }
+.dialogHeader::before { content:""; position:absolute; inset:0 0 auto; height:3px; background:linear-gradient(90deg,#1673f2,#783cff,#ec2a30,#ffd12e); }
+.dialog .dialogHeader h2 { margin:0; }
+.dialogBrand { display:flex; flex-wrap:wrap; align-items:center; gap:14px 24px; min-width:0; }.dialogBrand img { flex-shrink:0; width:120px; height:26px; }.dialogBrand h2 { padding-left:24px; border-left:1px solid var(--collection-line); }
 .closeDialog { width:40px; height:40px; border:0; border-radius:50%; background:var(--collection-field); color:inherit; font-size:28px; cursor:pointer; }
 .dialogBody { display:flex; flex-direction:column; flex:1; min-height:0; overflow:auto; }
 .dialogBody > .dialogForm { flex:1; min-height:0; overflow:hidden; gap:0; }
-.dialogBody > .dialogForm:not(form) { overflow:auto; padding:24px clamp(20px,4vw,72px); gap:16px; }
-.dialogScroll { flex:1; min-height:0; overflow:auto; padding:24px clamp(20px,4vw,72px); overscroll-behavior:contain; }
-.dialogFooter { display:flex; flex-shrink:0; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:16px; padding:16px clamp(20px,4vw,72px); background:var(--collection-card); border-top:1px solid var(--collection-line); font-size:13px; }
-.pickerSearch { padding:20px clamp(20px,4vw,72px) 0; flex-shrink:0; }
+.dialogBody > .dialogForm:not(form) { overflow:auto; padding:24px clamp(20px,3vw,32px); gap:16px; }
+.dialogScroll { flex:1; min-height:0; overflow:auto; padding:24px clamp(20px,3vw,32px); overscroll-behavior:contain; }
+.dialogFooter { position:relative; display:flex; flex-shrink:0; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:16px; padding:16px clamp(20px,3vw,32px); background:var(--collection-card); border-top:0; font-size:13px; }
+.dialogFooter::before { content:""; position:absolute; inset:0 0 auto; height:2px; background:linear-gradient(90deg,#1673f2,#783cff,#ec2a30,#ffd12e); }
+.pickerSearch { padding:20px clamp(20px,3vw,32px) 0; flex-shrink:0; }
 .pickerSearch p { margin:12px 0 0; }
 .pickerGrid { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr)); gap:14px; }
 .pickerGroup { margin-bottom:28px; }.pickerGroup h3 { margin:0 0 16px; }
@@ -62,7 +71,10 @@
 .coverTile { border:0; border-radius:14px; padding:8px; background:var(--collection-field); color:inherit; cursor:pointer; display:flex; flex-direction:column; gap:8px; min-width:0; text-align:left; }
 .coverTile img,.coverTile>span:first-child { display:grid; place-items:center; width:100%; aspect-ratio:4/5; object-fit:cover; border-radius:9px; }.coverTile>span:last-child { font-size:12px; overflow-wrap:anywhere; }.coverTile[aria-pressed=true] { box-shadow:0 0 0 2px #1673f2; }
 .groupToolbar { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; }
-.dialog::backdrop { background:#11131888; }
+.dialog::backdrop { background:#11131880; backdrop-filter:blur(3px); animation:collectionBackdropEnter .24s ease-out both; }
+@keyframes collectionDialogEnter { from { opacity:0; transform:translateY(14px) scale(.99); } to { opacity:1; transform:none; } }
+@keyframes collectionBackdropEnter { from { opacity:0; } to { opacity:1; } }
+@media(prefers-reduced-motion:reduce) { .dialog[open],.dialog::backdrop { animation:none; } }
 .dialog h2 { margin:0 0 16px; font-size:23px; font-weight: var(--ab-type-heading-weight, 700); }
 .dialog p { line-height:1.6; }
 .dialogForm { display:flex; flex-direction:column; gap:14px; }
@@ -97,7 +109,8 @@
   .menu { margin:0; }
   .workTitle { font-size:11px; }
   .add { align-self:start; min-width:0; font-size:11px; }
-  .dialog { width:100vw; height:100dvh; max-height:none; padding:0; }.dialogHeader{padding:18px 20px}.dialogHeader h2{font-size:21px}.collectionFields{grid-template-columns:minmax(0,1fr)}.dialogFooter .primary{width:100%}
+  .dialog { width:calc(100vw - 24px); height:calc(100dvh - 24px); border-radius:20px; padding:0; }.dialogHeader{padding:18px 20px}.dialogHeader h2{font-size:21px}.collectionFields{grid-template-columns:minmax(0,1fr)}.dialogFooter .primary{width:100%}
+  .dialogBrand { flex-direction:column; align-items:flex-start; gap:8px; }.dialogBrand img { width:104px; height:auto; }.dialogBrand h2 { border:0; padding:0; }.dialogHeader { align-items:flex-start; }
   .pickerLabel { min-width:0; overflow-wrap:anywhere; }
   .row select { max-width:100%; }
 }

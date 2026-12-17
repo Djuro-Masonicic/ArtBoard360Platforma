@@ -7,6 +7,16 @@ const{portfolioScreenPreview}=require('../src/modules/portfolio-projects/portfol
 const{portfolioPagedPreview,portfolioPreviewPage}=require('../src/modules/portfolio-projects/portfolio-paged-preview');
 const manifest=async(p,scope='owner',detail=true)=>JSON.parse((await portfolioPagedPreview(p,scope,detail)).buffer);
 const token=p=>new URL(p.src,'http://local').searchParams.get('token')??p.src.split('/').at(-1);
+
+test('PDF section changes retain unchanged page URLs and returning to an earlier selection reuses its manifest',async()=>{
+ const p=await minimalFixture(),before=await manifest(p,'section-selection',false);
+ const changed=structuredClone(p);changed.includeCv=false;
+ const without=await manifest(changed,'section-selection',false);
+ assert(!without.pageKinds.includes('cv'));assert(without.pageCount<before.pageCount);
+ for(let i=1;i<before.pageKinds.indexOf('cv');i++)assert.equal(without.pages[i].src,before.pages[i].src,'unchanged page '+i+' keeps its image URL');
+ assert.notEqual(without.pages.at(-1).src,before.pages.at(-1).src,'contact footer reflects its new physical page number');
+ const restored=await manifest(p,'section-selection',false);assert.deepEqual(restored.pages,before.pages);
+});
 test('all six styles: segmented physical pages, page numbers and overflow exactly match the full PDF',async()=>{
  const p=await minimalFixture();
  for(const style of ['MINIMAL','ROUNDED','GRADIENT','EDITORIAL','CARDS','BLOCKS']){
@@ -24,6 +34,9 @@ test('cover/work/CV dependencies invalidate affected pages; cached image URLs an
  const p=await minimalFixture();const before=await manifest(p,'dependencies');
  let changed=structuredClone(p);changed.designConfig.minimal.cover='C';let after=await manifest(changed,'dependencies');
  assert.notEqual(before.pages[0].src,after.pages[0].src);assert.deepEqual(before.pages.slice(1),after.pages.slice(1));
+ changed=structuredClone(p);changed.biography=changed.biography.replace('Tijana','Tamara');after=await manifest(changed,'dependencies');
+ assert.equal(after.pageCount,before.pageCount);assert(after.pages.some((page,i)=>page.src!==before.pages[i].src));
+ for(let i=0;i<before.pages.length;i++)if(before.pageKinds[i]!=='profile')assert.equal(after.pages[i].src,before.pages[i].src,'biography text does not invalidate cover/contact or unrelated pages');
  changed=structuredClone(p);changed.artworks[1].title='Novi naslov rada';after=await manifest(changed,'dependencies');
  const differences=after.pages.map((page,i)=>page.src!==before.pages[i].src?i:-1).filter(i=>i>=0);assert.equal(differences.length,1);assert.equal(after.pageKinds[differences[0]],'artwork');
  changed=structuredClone(p);changed.cvSections.publications[0].values.link='https://example.invalid/new-link';after=await manifest(changed,'dependencies');

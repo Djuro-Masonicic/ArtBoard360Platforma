@@ -8,8 +8,10 @@ import { PortfolioExportPdfPages } from "./portfolio-export-pdf-pages";
 import studio from "./portfolio-builder-editor-shell.module.css";
 import styles from "./portfolio-collections-workspace.module.css";
 import {cachedPreview,cachePreview,forgetPreview,parsePreviewDocument} from "@/lib/portfolio-preview-pages";
+import {Eye} from "lucide-react";
 
-export function PortfolioLivePdfPreview({ project, draft, valid, onPageCount, renderDocument, onSave, onOpenPreview, isSaving, saveStatus }: { project: PortfolioProject;
+export function PortfolioLivePdfPreview({ project, draft, valid, onPageCount, renderDocument, onSave, onOpenPreview, isSaving, saveStatus, presentation="editor" }: { project: PortfolioProject;
+  presentation?: "editor" | "export";
   draft: UpdatePortfolioProjectPayload; valid: boolean; onPageCount: (count: number) => void;
   onSave?: () => void; onOpenPreview?: () => void; isSaving?: boolean; saveStatus?: string;
   renderDocument?: (project: PortfolioProject, draft: UpdatePortfolioProjectPayload, signal: AbortSignal) => Promise<Response> }) {
@@ -64,17 +66,17 @@ export function PortfolioLivePdfPreview({ project, draft, valid, onPageCount, re
     return () => { active = false; window.clearTimeout(timer); };
   }, [signature, project.id, valid, onPageCount, renderDocument,retry]);
   useEffect(()=>{if(!expiresAt)return;const timer=setTimeout(()=>{forgetPreview(`live:${signature}`);setRetry(v=>v+1);},Math.max(0,expiresAt-Date.now()-100));return()=>clearTimeout(timer);},[expiresAt,signature]);
-  return <aside className={studio.previewPanel} aria-label="PDF pregled uživo"><div className={studio.previewHeader}>
+  return <aside className={studio.previewPanel} data-preview-presentation={presentation} aria-label="PDF pregled uživo"><div className={studio.previewHeader}>
     <div className={studio.previewLabel}>Pregled uživo</div><p><span className={studio.mobilePreviewStyle}>{previewProject.template === "INSTITUTIONAL_MINIMAL" ? getMinimalDesignLabel(previewProject) : previewProject.template === "ARTBOARD_EDITORIAL" ? "Editorial" : "Sales / Pro"} · </span>{previewProject.pageFormat === "US_LETTER" ? "Letter" : "A4"} · {pages || plan.pageCount} strana · {watermarked ? "watermark" : "bez vodenog žiga"}</p></div>
     <div className={studio.previewScroll}>
-      {busy && url ? <p className={studio.previewUpdating} role="status">Osvježavanje pregleda…</p> : null}
+      <p className={studio.previewUpdating} role="status">{busy && url ? "Osvježavanje pregleda…" : ""}</p>
       {!valid ? <p role="status">Unesi ispravan datum rođenja za novi PDF pregled.</p> : busy && !url ? <UiLoader label={url ? "Osvježavamo pregled" : "Pripremamo PDF pregled"} detail="Izmjene će se prikazati čim stranice budu spremne." /> : null}
       {error ? <p role="alert" className={styles.error}>{error}{url ? " Prikazan je prethodni uspješan pregled." : ""}</p> : null}
-      {url ? <PortfolioExportPdfPages src={url} revision={url} onPageCount={onPageCount} documentLayout
+      {url ? <PortfolioExportPdfPages src={url} revision={url} onPageCount={onPageCount} documentLayout={presentation!=="export"}
           labels={renderedLabels} cvOnly={renderedCvOnly} onPreviewExpired={()=>{forgetPreview(`live:${signature}`);setRetry(v=>v+1);}} /> : null}
     </div><div className={studio.mobilePreviewActions}>
       <div>{onSave ? <button className={studio.outlineButton} type="button" disabled={isSaving} onClick={onSave}>{isSaving ? "Čuvanje…" : "Sačuvaj draft"}</button> : null}
-        <button className={studio.gradientButton} type="button" disabled={!onOpenPreview} onClick={onOpenPreview}>Detaljni pregled</button></div>
+        <button className={studio.gradientButton} type="button" disabled={!onOpenPreview} onClick={onOpenPreview}><Eye size={15} aria-hidden="true"/>Detaljni pregled</button></div>
       <p>{saveStatus}</p>
     </div></aside>;
 }

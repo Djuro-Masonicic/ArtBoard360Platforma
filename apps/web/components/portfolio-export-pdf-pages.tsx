@@ -6,6 +6,7 @@ import type { PDFDocumentLoadingTask, RenderTask } from "pdfjs-dist";
 import styles from "./portfolio-export-pdf-pages.module.css";
 import {parsePreviewDocument,observePreviewImages} from "@/lib/portfolio-preview-pages";
 import imageStyles from "./portfolio-preview-image.module.css";
+import {createPortfolioPageSkeleton} from "./portfolio-page-skeleton";
 
 /** Screen previews contain pixels only; older watermarked PDF previews remain compatible. */
 export function PortfolioExportPdfPages({ src, revision, onPageCount, labels = [], cvOnly = false, loadDocument, documentLayout = false, onPreviewExpired }: {
@@ -17,6 +18,9 @@ export function PortfolioExportPdfPages({ src, revision, onPageCount, labels = [
 }) {
   const container = useRef<HTMLDivElement>(null);
   const expired=useRef(onPreviewExpired);expired.current=onPreviewExpired;
+  const previewImages=useRef<ReturnType<typeof observePreviewImages> | null>(null);
+  const inlinePageUrls=useRef(new Map<Element,string>());
+  useEffect(()=>()=>{previewImages.current?.();previewImages.current=null;for(const url of inlinePageUrls.current.values())URL.revokeObjectURL(url);inlinePageUrls.current.clear();},[]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(true);
   const [hasPages, setHasPages] = useState(false);
@@ -25,9 +29,7 @@ export function PortfolioExportPdfPages({ src, revision, onPageCount, labels = [
     const names = JSON.parse(labelSignature) as string[];
     const controller = new AbortController();
     let active = true, allocated = "", task: PDFDocumentLoadingTask | undefined;
-    const imageUrls: string[] = [];
     let timer: ReturnType<typeof setTimeout> | undefined, observer: ResizeObserver | undefined;
-    let stopImages:(()=>void)|undefined;
     let renders: RenderTask[] = [], generation = 0;
     const root = container.current;
     setBusy(true); setError("");
@@ -41,33 +43,43 @@ export function PortfolioExportPdfPages({ src, revision, onPageCount, labels = [
         const preview = parsePreviewDocument(await response.json());
         if (!active || !root) return;
         onPageCount(preview.pageCount);
-        const fragment = document.createDocumentFragment();
+        const groups: HTMLElement[] = [];
         const existing=new Map(Array.from(root.children).map(group=>[(group as HTMLElement).dataset.pageKey,group]));
         const limit = documentLayout ? 120 : 10;
         for (const [index, page] of preview.pages.slice(0, limit).entries()) {
-          if(preview.version===2 && existing.has(page.src)){fragment.append(existing.get(page.src)!);continue;}
+          const pageKey=preview.version===2?page.src:`v1:${index}:${page.src}`;
+          if(existing.has(pageKey)){groups.push(existing.get(pageKey)! as HTMLElement);continue;}
           const group = document.createElement("div"); group.className = (index === 0 ? styles.cover : styles.page)!;
-          group.dataset.pageKey=page.src;
+          group.dataset.pageKey=pageKey;
           const label = document.createElement("div"); label.className = styles.label!;
           const text = document.createElement("span"); text.textContent = `${String(index + 1).padStart(2, "0")} · ${cvOnly ? "CV" : names[index] || "Strana"}`; label.append(text);
           const image = document.createElement("img"); image.width = page.width; image.height = page.height;
           image.alt = `PDF strana ${index + 1} sa vodenim žigom`; image.loading = "eager";
           let imageUrl=page.src;
           if(preview.version===2)image.dataset.previewUrl=page.src;
-          else {image.src=page.src;const bytes=Uint8Array.from(atob(page.src.split(",")[1]!),value=>value.charCodeAt(0));imageUrl=URL.createObjectURL(new Blob([bytes],{type:"image/jpeg"}));imageUrls.push(imageUrl);}
+          else {image.src=page.src;const bytes=Uint8Array.from(atob(page.src.split(",")[1]!),value=>value.charCodeAt(0));imageUrl=URL.createObjectURL(new Blob([bytes],{type:"image/jpeg"}));inlinePageUrls.current.set(group,imageUrl);}
           const zoom = document.createElement("a"); zoom.textContent = "Uvećaj"; zoom.href = imageUrl; zoom.target = "_blank"; zoom.rel = "noopener noreferrer"; label.append(zoom);
           if(preview.version===2){
             const frame=document.createElement("div");frame.className=imageStyles.frame!;frame.style.setProperty("--preview-ratio",`${page.width}/${page.height}`);frame.dataset.previewFrame="";
-            const overlay=document.createElement("div");overlay.className=imageStyles.overlay!;overlay.setAttribute("role","status");
-            const text=document.createElement("span");text.className=imageStyles.loading!;text.textContent="Pripremamo stranicu…";
-            const retry=document.createElement("button");retry.className=imageStyles.retry!;retry.type="button";retry.textContent="Pokušaj ponovo";retry.onclick=()=>{stopImages?.();stopImages=observePreviewImages(root,()=>expired.current?.());};
+            const overlay=document.createElement("div");overlay.className=imageStyles.overlay!;overlay.setAttribute("role","status");overlay.setAttribute("aria-label","Učitavanje stranice pregleda");
+            const text=document.createElement("div");text.className=imageStyles.loading!;text.append(createPortfolioPageSkeleton(document));
+            const retry=document.createElement("button");retry.className=imageStyles.retry!;retry.type="button";retry.textContent="Pokušaj ponovo";retry.onclick=()=>previewImages.current?.refresh();
             overlay.append(text,retry);frame.append(image,overlay);group.append(label,frame);
           }else group.append(label,image);
-          fragment.append(group);
+          groups.push(group);
         }
-        if (preview.pageCount > limit) { const more = document.createElement("p"); more.className = styles.more!; more.textContent = `+ još ${preview.pageCount - limit} strana`; fragment.append(more); }
-        root.replaceChildren(fragment);stopImages=observePreviewImages(root,()=>expired.current?.());setHasPages(true);setBusy(false);return;
+        if (preview.pageCount > limit) { const more = document.createElement("p"); more.className = styles.more!; more.textContent = `+ još ${preview.pageCount - limit} strana`; groups.push(more); }
+        // Keep unaffected page nodes attached. Reparenting them through a fragment
+        // needlessly invalidates layout and can disturb scroll anchoring.
+        const retained=new Set<Element>(groups);
+        for(const child of Array.from(root.children))if(!retained.has(child)){const url=inlinePageUrls.current.get(child);if(url){URL.revokeObjectURL(url);inlinePageUrls.current.delete(child);}child.remove();}
+        let cursor=root.firstChild;
+        for(const group of groups){if(group===cursor)cursor=cursor.nextSibling;else root.insertBefore(group,cursor);}
+        if(previewImages.current)previewImages.current.refresh();
+        else previewImages.current=observePreviewImages(root,()=>expired.current?.());
+        setHasPages(true);setBusy(false);return;
       }
+      previewImages.current?.();previewImages.current=null;
       const data = await response.arrayBuffer();
       if (!active) return;
       allocated = URL.createObjectURL(new Blob([data], { type: "application/pdf" }));
@@ -133,10 +145,8 @@ export function PortfolioExportPdfPages({ src, revision, onPageCount, labels = [
     });
     return () => {
       active = false; generation++; controller.abort(); clearTimeout(timer); observer?.disconnect();
-      stopImages?.();
       renders.forEach(render => render.cancel()); void task?.destroy();
       if (allocated) URL.revokeObjectURL(allocated);
-      imageUrls.forEach(url => URL.revokeObjectURL(url));
     };
   }, [src, revision, onPageCount, labelSignature, cvOnly, loadDocument, documentLayout]);
   return <div>{busy && !hasPages ? <UiLoader label="Učitavamo PDF pregled" detail="Pripremamo stranice portfolija." /> : null}

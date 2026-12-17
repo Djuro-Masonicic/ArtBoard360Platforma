@@ -46,11 +46,14 @@ function dependency(project: Project, plan: Plan, logical: number, scope: string
   if (p.template !== "INSTITUTIONAL_MINIMAL" || p.designConfig?.mode === "CUSTOM") return { common, page, project };
   const group = plan.groups.find(g=>page.kind==="collection" ? (g.collection?.id ?? null)===page.collectionId : page.kind==="artwork" && g.artworks.some(w=>w.id===page.artworkId));
   const legacy = pick(p,["collectionName","collectionDescription","collectionYear","collectionCoverUrl"]);
-  if (page.kind==="cover") return { common, kind:page.kind, minimal, ...pick(p,profileKeys), selection:plan.documentSelection,
+  if (page.kind==="cover") return { common, kind:page.kind, minimal,
+    ...pick(p,["discipline","profileImageUrl","coverImageUrl","artboardProfileUrl","websiteUrl","behanceUrl","instagramUrl"]),
+    profileSummary:[Boolean(p.biography?.trim()),Boolean(p.motto?.trim()),Boolean(p.artistStatement?.trim())],selection:plan.documentSelection,
     first:plan.selectedArtworks[0]?.imageUrl, artworks:plan.artworkCount, collections:plan.collectionCount, cv:plan.pages.some(p=>p.kind==="cv") };
   if (page.kind==="profile") return { common, kind:page.kind, ...pick(p,profileKeys) };
   if (page.kind==="cv") return { common, kind:page.kind, cv:p.cvSections };
-  if (page.kind==="contact") return { common, kind:page.kind, ...pick(p,profileKeys), qr:minimal.qrUrl, first:plan.selectedArtworks[0]?.imageUrl };
+  if (page.kind==="contact") return { common, kind:page.kind,
+    ...pick(p,["email","phone","websiteUrl","instagramUrl","behanceUrl","artboardProfileUrl","profileImageUrl","coverImageUrl"]), qr:minimal.qrUrl, first:plan.selectedArtworks[0]?.imageUrl };
   if (page.kind==="featured") return { common, kind:page.kind, images:plan.selectedArtworks.map(w=>({id:w.id,imageUrl:(w as any).imageUrl})) };
   if (page.kind==="collection") return { common, kind:page.kind, legacy, collection:group?.collection, count:group?.artworks.length,
     images:group?.artworks.slice(0,3).map(w=>({id:w.id,imageUrl:(w as any).imageUrl})) };

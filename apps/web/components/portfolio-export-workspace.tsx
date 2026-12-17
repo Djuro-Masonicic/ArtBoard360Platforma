@@ -1,23 +1,27 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, Download, Eye, FileText } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Check, Download, FileText } from "lucide-react";
 import { buildPortfolioDocumentPlan, defaultDocumentSelection, DOCUMENT_SECTIONS, portfolioCvBlocks, getMinimalDesignLabel, type DocumentSelection } from "@artboard/portfolio-document-plan";
 import type { PortfolioProject } from "@/types/api";
-import { createPortfolioShareLink, revokePortfolioShareLink, getPortfolioVersions, getPortfolioLivePreviewUrl } from "@/services/portfolio-projects";
+import { createPortfolioShareLink, revokePortfolioShareLink, getPortfolioVersions } from "@/services/portfolio-projects";
 import styles from "./portfolio-export-workspace.module.css";
-import { PortfolioExportPdfPages } from "./portfolio-export-pdf-pages";
 import { UiLoader } from "./ui-loader";
 import { PortfolioGuestCheckout } from "./portfolio-guest-checkout";
 import type { GuestPortfolioMemoryAdapter } from "@/lib/guest-portfolio-memory";
-import { editorRequest } from "@/lib/portfolio-profile-memory";
 import { PortfolioAccountPurchase } from "./portfolio-account-purchase";
+import { UsageMeter } from "./usage-meter";
 
 const templateNames = { INSTITUTIONAL_MINIMAL: "Minimal", ARTBOARD_EDITORIAL: "Editorial", SALES_PRO: "Sales / Pro" };
 const date = (value: string) => new Intl.DateTimeFormat("sr-Latn-ME", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
 
+export function PortfolioExportHeading({totalSteps}:{totalSteps:number}) {
+  return <header className={styles.header}><div className={styles.headerCopy}><span className={styles.eyebrow}>Korak {totalSteps} od {totalSteps}</span><h1 className={styles.heading}>Izvoz i dijeljenje</h1><p className={styles.subtitle}>Izaberi strane, generiši PDF i podijeli portfolio linkom.</p></div></header>;
+}
+
 export function PortfolioExportWorkspace({ previewPageCount, project, collectionsMode, isMemoryGuest, isGeneratingPdf, isSaving, hasUnsavedChanges,
-  temporaryContent, guestAdapter, isMemoryProfile = false, onTestExport, onPageCount, onIncludeCvChange, onDocumentSelectionChange, onGeneratePdf, onOpenCleanPdf, onOpenPayment, onOpenPreview, onSave, onPrevious, onValidate, totalSteps = collectionsMode ? 5 : 4 }: {
+  temporaryContent, guestAdapter, isMemoryProfile = false, onTestExport, onPageCount, onIncludeCvChange, onDocumentSelectionChange, onGeneratePdf, onOpenCleanPdf, onOpenPayment, onOpenPreview, onSave, onPrevious, onValidate, showHeader=true, totalSteps = collectionsMode ? 5 : 4 }: {
+  showHeader?: boolean;
   previewPageCount?: number | null;
   onValidate?: () => boolean;
   totalSteps?: number;
@@ -31,9 +35,6 @@ export function PortfolioExportWorkspace({ previewPageCount, project, collection
   onGeneratePdf: () => void; onOpenCleanPdf: () => void; onOpenPayment: () => void; onOpenPreview: () => void;
   onSave: () => void; onPrevious: () => void;
 }) {
-  const memoryDocument = isMemoryProfile ? JSON.stringify(project) : "";
-  const loadMemoryDocument = useMemo(() => memoryDocument
-    ? (signal: AbortSignal) => editorRequest("live-preview", JSON.parse(memoryDocument), signal) : undefined, [memoryDocument]);
   const [copied, setCopied] = useState(false), [copying, setCopying] = useState(false), [shareError, setShareError] = useState("");
   const [revoked, setRevoked] = useState(false);
   const [history, setHistory] = useState(project.versions), [nextPage, setNextPage] = useState(1), [loadingHistory, setLoadingHistory] = useState(false), [historyError, setHistoryError] = useState("");
@@ -51,7 +52,8 @@ export function PortfolioExportWorkspace({ previewPageCount, project, collection
   const pageLabels = { cover: labels.cover, profile: labels.profile, featured: labels.featured, collection: labels.collections, artwork: labels.artworks, cv: labels.cv, contact: labels.contact };
   const composition = [...new Set(plan.pages.map(page => pageLabels[page.kind]))];
   const selection = plan.documentSelection, hasCv = portfolioCvBlocks(project.cvSections).length > 0;
-  const presets: DocumentSelection[] = [true, false].map(include => { const preset = defaultDocumentSelection(include); preset.sections.featured = true; return preset; });
+  // Featured works are an optional addition, independent of including the CV.
+  const presets: DocumentSelection[] = [true, false].map(include => { const preset = defaultDocumentSelection(include); preset.sections.featured = selection.sections.featured; return preset; });
   const selectedPreset = (index: number) => index === 2 ? selection.scope === "CV" : selection.scope === "PORTFOLIO" && DOCUMENT_SECTIONS.every(key => selection.sections[key] === presets[index]!.sections[key]);
 
   async function copyLink() {
@@ -84,24 +86,21 @@ export function PortfolioExportWorkspace({ previewPageCount, project, collection
   }
 
   return <div className={styles.workspace}>
-    <header className={styles.header}><div className={styles.headerCopy}>
-      <span className={styles.eyebrow}>Korak {totalSteps} od {totalSteps}</span>
-      <h1 className={styles.heading}>Izvoz i dijeljenje</h1>
-      <p className={styles.subtitle}>Izaberi strane, generiši PDF i podijeli portfolio linkom.</p>
-    </div></header>
+    {showHeader&&<PortfolioExportHeading totalSteps={totalSteps}/>}
     <div className={styles.columns}>
       <div className={styles.panel}>
         {guestPreview ? <a href={guestPreview} target="_blank" rel="noopener noreferrer">Otvori PDF pregled</a> : null}
         {isMemoryGuest && guestAdapter ? <PortfolioGuestCheckout project={project} adapter={guestAdapter} onPreview={setGuestPreview} onValidate={onValidate} disabled={isSaving || (!onValidate && hasUnsavedChanges)} /> : <section className={styles.card} aria-label="Izvoz PDF-a">
           <div className={styles.entitlement}><span className={styles.membership}><Check size={15} className={styles.gradientCheck} />{premium ? "Premium članstvo" : canExport ? "PDF je otključan" : "PDF izvoz"}</span>
             <strong className={styles.allowance}>{quota ? `${quota.used} od ${quota.limit} iskorišćeno` : canExport ? "PDF je uključen" : "Otključaj svoj PDF"}</strong>
-            <p className={styles.muted}>{isMemoryGuest ? "Checkout čeka narednu funkcionalnu fazu." : canExport ? "Čist PDF bez vodenog žiga." : "Pregled je dostupan sa ArtBoard vodenim žigom."}</p></div>
+            {quota&&<UsageMeter used={quota.used} limit={quota.limit} label={`PDF izvozi: ${quota.used} od ${quota.limit} iskorišćeno`}/>}
+            <p className={styles.muted}>{premium&&quota ? `${quota.periodEnd?`Obnova ${new Intl.DateTimeFormat("sr-Latn-ME",{dateStyle:"medium"}).format(new Date(quota.periodEnd))} · `:""}Preostalo: ${quota.remaining} izvoza${quota.reserved?` · U obradi: ${quota.reserved}`:""}.` : canExport ? "Čist PDF bez vodenog žiga." : "Pregled je dostupan sa ArtBoard vodenim žigom."}</p></div>
           <button className={styles.primary} disabled={isGeneratingPdf || isSaving || isMemoryGuest || (!canExport && quota?.checkoutAvailable === false) || (canExport && ((!onValidate && hasUnsavedChanges) || project.access.privatePdfStorageReady === false))} onClick={canExport ? onGeneratePdf : onOpenPayment} type="button"><Download size={15} />{isGeneratingPdf ? "Generišem…" : canExport ? (selection.scope === "CV" ? "Generiši CV PDF" : "Generiši portfolio PDF") : quota?.checkoutAvailable ? "Plati dodatni izvoz · 4,90 €" : "Dodatni izvoz · 4,90 € · uskoro"}</button>
           {project.access.localTestExportAvailable && onTestExport ? <>
             <button className={styles.outline} disabled={isGeneratingPdf || isSaving} onClick={onTestExport} type="button"><Download size={15} />Preuzmi testni PDF</button>
             <p className={styles.help}>Razvojni izvoz bez vodenog žiga. Ne čuva draft i ne troši kvotu.</p>
           </> : null}
-          {isMemoryProfile ? <p className={styles.help}>Sačuvaj draft prije redovnog izvoza ili dijeljenja. Testni izvoz ne zahtijeva čuvanje.</p> : null}
+          {isMemoryProfile ? <p className={styles.help}>Generisanje automatski čuva draft i preuzima PDF.</p> : null}
           {canExport && project.access.privatePdfStorageReady === false ? <p className={styles.help} role="status">Generisanje novog PDF-a trenutno nije dostupno. Sačuvaj draft; pregled i postojeće verzije ostaju dostupni.</p> : null}
           <div className={styles.planDetails}>
             <div><span>Tvoj plan uključuje</span><p>{premium ? "Pet izvoza po mjesečnom periodu pretplate, bez prenosa." : "Jedan besplatan izvoz po nalogu ukupno."}{quota ? ` Preostalo: ${quota.remaining}. U obradi: ${quota.reserved}.` : ""}{quota?.periodEnd ? ` Period do ${date(quota.periodEnd)}.` : ""}</p></div>

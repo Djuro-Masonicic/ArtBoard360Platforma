@@ -56,3 +56,15 @@ Prvi manifest nema keš dokumenta, ali u ovom poređenju slijedi poslije prethod
 Završno: 35 postojećih PDF dizajn testova, 5 novih testova segmentacije/keša, 14 CV/policy provjera i izolovani HTTP test prolaze. Browser provjere prolaze: 6 za nove stranice, 11 za Detaljni pregled, 13 za Builder i 12 za zajednički prikaz. Web TypeScript i API build prolaze.
 
 Nijesu rađeni produkcioni deployment, naplata, slanje mailova ili git push.
+
+## Dodatna provjera osvježavanja
+
+Proširena browser provjera je prije ispravke pokazala da se poslije izmjene jednog rada 15 neizmijenjenih stranica privremeno uklanja iz DOM-a pa vraća preko DocumentFragment-a. HTTP zahtjeva, novih `src` vrijednosti i `load` događaja za te slike nije bilo, ali je ponovno povezivanje moglo remetiti raspored i scroll anchoring.
+
+Prikaz sada zadržava iste čvorove na istom mjestu i mijenja samo potrebne stranice. Observer ostaje aktivan između manifesta: učitavanja neizmijenjenih slika koja su u toku nastavljaju se, a prekidaju se samo zahtjevi uklonjenih stranica. Poruka o osvježavanju ima rezervisano mjesto da njeno prikazivanje ne pomjera dokument.
+
+Zavisnosti naslovne i kontakta više ne uključuju kompletan tekst biografije. Naslovna i dalje prati prisustvo biografije/mota/opisa rada zbog sadržaja magazinske naslovne; duži tekst koji doda fizičke stranice i dalje mijenja numeraciju narednih stranica.
+
+Rezultat browser testa za 15 neizmijenjenih stranica: **0 DOM uklanjanja, 0 promjena `src`, 0 `load` događaja i 0 novih zahtjeva za slike**. Posebno prolaze promjena naslovne u Detaljnom pregledu i izmjena dok se prethodne slike još učitavaju. Ukupno osam proširenih browser provjera, 12 provjera zajedničkog prikaza, 11 Detaljnog pregleda i web TypeScript prolaze.
+
+Stvarni lokalni API sa sedam stranica: promjena rada, CV teksta, naslovne ili kratke biografije mijenja po jednu stranicu; promjena internog naziva drafta ne mijenja nijednu; ime umjetnika koje se nalazi i u footeru i izbor drugog stila mijenjaju svih sedam. Za promjenu se provjerava manifest cijelog dokumenta; neizmijenjene slike se ne preuzimaju ponovo. Rezultati su u `.tmp/preview-paging/refresh-api-results.json` i `.tmp/preview-paging-refresh-regression.log`.

@@ -12,22 +12,18 @@ import { getPortfolioPreview, openPortfolioPreview, persistPortfolioPreview, ret
 import { useAccountTheme } from "@/lib/use-account-theme";
 import { UiLoader } from "./ui-loader";
 import {PortfolioPreviewImage} from "./portfolio-preview-image";
+import { PortfolioCoverOption } from "./portfolio-cover-option";
 import {cachedPreview,cachePreview,forgetPreview,parsePreviewDocument,type PreviewDocument} from "@/lib/portfolio-preview-pages";
 import styles from "./portfolio-detailed-preview.module.css";
+import { portfolioStylePresets, recommendedPortfolioCover } from "@/lib/portfolio-style-presets";
 
 type PrintStyle = NonNullable<MinimalDesign["style"]>;
-export const detailedStyles: { id: PrintStyle; label: string; description: string; recommended: MinimalDesign["cover"] }[] = [
-  { id: "MINIMAL", label: "Minimal", description: "Čista tipografija i prostor za tvoj rad.", recommended: "A" },
-  { id: "ROUNDED", label: "Tačke", description: "Meki oblici i naglašeni detalji.", recommended: "B" },
-  { id: "GRADIENT", label: "Gradijent", description: "ArtBoard boje i izražajna prezentacija.", recommended: "C" },
-  { id: "EDITORIAL", label: "Editorijal", description: "Urednički raspored i snažna tipografija.", recommended: "G" },
-  { id: "CARDS", label: "Kartice", description: "Pregledan raspored u karticama.", recommended: "D" },
-  { id: "BLOCKS", label: "Blok", description: "Jasne cjeline i kontrastni blokovi.", recommended: "B" },
-];
+export const detailedStyles = portfolioStylePresets;
 const coverNames = { A: "Velika slika", B: "Ime gore", C: "Centrirano", D: "Portret", E: "Vertikalno", F: "QR kartica", G: "Magazin" };
 type Screen = PreviewDocument;
 export function withDetailedDesign(project: PortfolioProject, patch: Partial<MinimalDesign>): PortfolioProject {
-  return { ...project, template: "INSTITUTIONAL_MINIMAL", designConfig: { ...project.designConfig!, mode: "PRESET", pages: Object.fromEntries(["cover","profile","collection","artwork","contact"].map(k=>[k,"INSTITUTIONAL_MINIMAL"])) as any, footer: "MINIMAL", minimal: { ...getMinimalDesign(project), ...patch } } };
+  const previous = getMinimalDesign(project), changedStyle = patch.style && patch.style !== (previous.style ?? "MINIMAL");
+  return { ...project, template: "INSTITUTIONAL_MINIMAL", designConfig: { ...project.designConfig!, mode: "PRESET", pages: Object.fromEntries(["cover","profile","collection","artwork","contact"].map(k=>[k,"INSTITUTIONAL_MINIMAL"])) as any, footer: "MINIMAL", minimal: { ...previous, ...(changedStyle ? { cover: recommendedPortfolioCover(patch.style) } : {}), ...patch } } };
 }
 export function toggleDetailedWork(project: PortfolioProject, id: string): PortfolioProject {
   const work = project.artworks.find(w => w.id === id); if (!work) return project;
@@ -151,7 +147,7 @@ function DetailedDocument({ entry, navigate }: { entry: PreviewSession; navigate
         <section><h1>Pregled portfolija</h1><p>Ovako izgleda tvoj PDF, sa ArtBoard vodenim žigom. Ovdje biraš stil, naslovnu stranu, strane i radove, a tekst uređuješ u builderu.</p></section>
         <section><h2>Profil</h2><div className={styles.profile}>{project.profileImageUrl ? <img src={project.profileImageUrl} alt=""/> : <span><UserRound size={24}/></span>}<strong>{project.artistName || "Tvoj portfolio"}</strong></div></section>
         <section><h2>Stil</h2><div className={styles.styleGrid}>{detailedStyles.map(s=><button type="button" key={s.id} aria-pressed={style===s.id} onClick={()=>design({style:s.id})}>{s.label}</button>)}</div></section>
-        <section><h2>Naslovna strana</h2><p className={styles.coverHelp}>Naslovna strana {minimal.cover} · {coverNames[minimal.cover]}. Preporuka za stil {selectedStyle.label}: {selectedStyle.recommended}.</p><div className={styles.covers}>{MINIMAL_COVERS.map(cover=><button type="button" title={coverNames[cover]} aria-label={`Naslovna ${cover}: ${coverNames[cover]}`} key={cover} aria-pressed={minimal.cover===cover} onClick={()=>design({cover})}>{cover}</button>)}</div></section>
+        <section><h2>Naslovna strana</h2><p className={styles.coverHelp}>Naslovna strana {minimal.cover} · {coverNames[minimal.cover]}. Preporuka za stil {selectedStyle.label}: {selectedStyle.recommended}.</p><div className={styles.covers}>{MINIMAL_COVERS.map(cover=><PortfolioCoverOption key={cover} cover={cover} name={coverNames[cover]} selected={minimal.cover===cover} project={project} printStyle={style} onChoose={()=>design({cover})}/>)}</div></section>
         <section><h2>Ime na naslovnoj strani</h2><div className={styles.nameGrid}>{(["BOLD","MIXED"] as const).map(value=><button type="button" key={value} aria-pressed={(minimal.nameStyle ?? (["MINIMAL","EDITORIAL"].includes(style)?"MIXED":"BOLD"))===value} onClick={()=>design({nameStyle:value})}>{value==="BOLD" ? "Podebljano" : "Podebljano + obično"}</button>)}</div></section>
         <section><h2>Strane</h2><div className={styles.checks}>{sections.map(s=><label key={s.key}><span>{s.label}</span><input type="checkbox" checked={selection.scope==="CV" ? s.key==="cv" && project.includeCv : selection.sections[s.key]} onChange={()=>toggleSection(s.key)}/></label>)}</div></section>
         <section><h2>Radovi</h2>{outside.length ? thumbnails(outside,"outside") : <p>{project.artworks.length ? "Radovi su raspoređeni u kolekcije ispod." : "Nema dodatih radova."} Nove radove dodaješ u Builderu.</p>}<p className={styles.helper}>Redoslijed izbora je redoslijed u PDF-u. Svaki izabrani rad dobija svoju stranu.</p></section>

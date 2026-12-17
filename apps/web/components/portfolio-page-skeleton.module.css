@@ -1,0 +1,7 @@
+.skeleton { position:relative; display:grid; grid-template-rows:3% 49% 1fr 2%; gap:5%; width:100%; height:100%; padding:9% 8%; overflow:hidden; background:#fff; }
+.heading,.artwork,.footer,.lines span { display:block; background:#eceef3; border-radius:4px; }
+.heading { width:38%; }.artwork { width:100%; }.footer { width:26%; align-self:end; }
+.lines { display:flex; flex-direction:column; gap:9%; }.lines span { height:9%; min-height:3px; }.lines span:nth-child(2){width:88%}.lines span:nth-child(3){width:96%}.lines span:last-child{width:62%}
+.skeleton::after { content:""; position:absolute; inset:0; background:linear-gradient(100deg,transparent 25%,#ffffffa6 48%,transparent 71%); transform:translateX(-100%); animation:pageSkeletonShimmer 1.8s ease-in-out infinite; }
+@keyframes pageSkeletonShimmer { to { transform:translateX(100%); } }
+@media(prefers-reduced-motion:reduce) { .skeleton::after { animation:none; display:none; } }

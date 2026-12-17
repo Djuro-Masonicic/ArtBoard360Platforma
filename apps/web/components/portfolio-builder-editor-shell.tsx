@@ -5,7 +5,7 @@ import { useAccountTheme } from "@/lib/use-account-theme";
 
 import Image from "next/image";
 import { editorRequest, profileMemoryPreview, type ProfileMemoryAdapter } from "@/lib/portfolio-profile-memory";
-import { PortfolioExportWorkspace } from "./portfolio-export-workspace";
+import { PortfolioExportWorkspace, PortfolioExportHeading } from "./portfolio-export-workspace";
 import { useEditorValidation } from "./editor-validation-notice";
 import { EditorFeedbackNotice } from "./editor-feedback-notice";
 import { portfolioCheckoutIssues } from "@/lib/editor-validation";
@@ -282,7 +282,7 @@ export function PortfolioBuilderEditorShell({ project: suppliedProject, adapter 
     bio, artistStatement, birthDateInput, behanceUrl, motto, mottoAuthor, selectedTemplate, pageFormat, language, fontStyle, includeBranding, designConfig, includeCv, cvDraft, cvEdited]);
 
   const artworksWithDrafts = useMemo(() => currentProject.artworks.map(artwork => ({ ...artwork, ...artworkDrafts[artwork.id] })), [currentProject.artworks, artworkDrafts]);
-  const documentPlan = useMemo(() => buildPortfolioDocumentPlan({ ...currentProject, artworks: artworksWithDrafts }), [currentProject, artworksWithDrafts]);
+  const documentPlan = useMemo(() => buildPortfolioDocumentPlan({ ...currentProject, includeCv, ...(cvEdited ? { cvSections: cvDraft } : {}), artworks: artworksWithDrafts }), [currentProject, includeCv, cvEdited, cvDraft, artworksWithDrafts]);
   const selectedArtworks = documentPlan.selectedArtworks;
   const collectionsMode = !isMemoryGuest && Boolean(currentProject.collectionsAvailable || currentProject.collectionSchemaVersion === 2);
   const liveDraft: UpdatePortfolioProjectPayload = { artistName, discipline, email, phone, location, websiteUrl, instagramUrl,
@@ -652,10 +652,22 @@ export function PortfolioBuilderEditorShell({ project: suppliedProject, adapter 
   }
 
   function changeDocumentSelection(payload: UpdatePortfolioProjectPayload) {
+    const before = getDocumentSelection({ ...currentProject, includeCv });
+    const after = getDocumentSelection({ ...currentProject, includeCv, ...payload });
+    if (comparableJson(before) === comparableJson(after)) return;
     if (payload.includeCv !== undefined) setIncludeCv(payload.includeCv);
     if (isMemoryEditor) void adapter.updateProject(currentProject.id, payload).then(setCurrentProject)
       .catch(error => setSaveError(error instanceof Error ? error.message : "Izbor nije primijenjen."));
     else void saveProject(payload);
+  }
+
+  function changeCvInclusion(value: boolean) {
+    setIncludeCv(value);
+    setRestoredUnsaved(true);
+    setCurrentProject(current => {
+      const selection = getDocumentSelection(current);
+      return { ...current, documentSelection: { ...selection, scope: "PORTFOLIO", sections: { ...selection.sections, cv: value } } };
+    });
   }
 
   function openPreviewPage() {
@@ -686,21 +698,22 @@ export function PortfolioBuilderEditorShell({ project: suppliedProject, adapter 
       <StudioTopbar isMemoryGuest={isMemoryGuest} onThemeChange={changeStudioTheme} project={currentProject}
         template={selectedTemplate} designLabel={selectedTemplate === "INSTITUTIONAL_MINIMAL" ? getMinimalDesignLabel({ designConfig }) : templateLabels[selectedTemplate]} theme={studioTheme} />
 
-      <div className={styles.workspaceLayout}>
+      <div className={styles.workspaceLayout} data-export-layout={activeStep==="export"||undefined}>
         <StudioSidebar
           activeStep={activeStep}
           project={currentProject}
           selectedArtworks={activeStep === "export" && !documentPlan.pages.some(page => ["artwork", "featured", "collection"].includes(page.kind)) ? 0 : selectedArtworks.length}
-          actualPages={currentProject.collectionSchemaVersion === 2 ? pdfPageCount ?? undefined : undefined}
-          plannedPages={currentProject.collectionSchemaVersion === 2 ? documentPlan.pageCount : undefined}
+          actualPages={pdfPageCount ?? undefined}
+          plannedPages={documentPlan.pageCount}
           setActiveStep={setActiveStep}
         />
 
+        {activeStep==="export"&&<div className={styles.exportHeading}><MobileSteps activeStep={activeStep} setActiveStep={setActiveStep} project={currentProject}/><PortfolioExportHeading totalSteps={getBuilderSteps(currentProject).length}/></div>}
         <section className={styles.editorColumn}>
-          <MobileSteps activeStep={activeStep} setActiveStep={setActiveStep} project={currentProject} />
+          {activeStep!=="export"&&<MobileSteps activeStep={activeStep} setActiveStep={setActiveStep} project={currentProject}/>}
 
           <div className={`${styles.editorContent} ${activeStep !== "export" ? styles.profileEditorContent : ""}`}>
-            {<div className={styles.editorToolbar} aria-label="Radnje portfolija">
+            {activeStep!=="export"&&<div className={styles.editorToolbar} aria-label="Radnje portfolija">
               <span className={styles.savedBadge}>{isMemoryGuest ? "Privremeni portfolio" : isSaving ? "Čuvanje…" : isMemoryProfile || hasUnsavedMetadata ? "Nesačuvane izmjene" : "Draft je sačuvan"}</span>
               <div className={styles.editorToolbarActions}>
                 {!isMemoryGuest && <button className={styles.outlineButton} disabled={isSaving} onClick={() => void saveProject()} type="button">{isSaving ? "Čuvam…" : "Sačuvaj draft"}</button>}
@@ -777,7 +790,7 @@ export function PortfolioBuilderEditorShell({ project: suppliedProject, adapter 
               totalSteps={getBuilderSteps(currentProject).length}
               onChange={value => { cvEditVersion.current++; setCvDraft(value); setCvEdited(true); setSaveMessage(null); }}
               previousCv={currentProject.cvSections}
-              includeInPdf={includeCv} onIncludeChange={setIncludeCv} isMemoryGuest={isMemoryGuest}
+              includeInPdf={includeCv} onIncludeChange={changeCvInclusion} isMemoryGuest={isMemoryGuest}
               isBusy={isSaving}
               replaceLegacy={replaceLegacyCv} onReplaceLegacy={setReplaceLegacyCv}
               onPrevious={() => setActiveStep("works")} onNext={() => setActiveStep("design")} /> : null}
@@ -800,6 +813,7 @@ export function PortfolioBuilderEditorShell({ project: suppliedProject, adapter 
 
             {activeStep === "export" ? (
               <PortfolioExportWorkspace
+                showHeader={false}
                 previewPageCount={pdfPageCount}
                 totalSteps={getBuilderSteps(currentProject).length}
                 onValidate={validateCheckout}
@@ -821,7 +835,7 @@ export function PortfolioBuilderEditorShell({ project: suppliedProject, adapter 
                 onOpenCleanPdf={() => void generateAndOpenCleanPdf()}
                 onOpenPayment={openPaymentPage}
                 onOpenPreview={openPreviewPage}
-                project={isMemoryEditor ? { ...currentProject, ...liveDraft, artworks: artworksWithDrafts } as PortfolioProject : currentProject}
+                project={{ ...currentProject, ...liveDraft, artworks: artworksWithDrafts } as PortfolioProject}
               />
             ) : null}
 
@@ -830,6 +844,7 @@ export function PortfolioBuilderEditorShell({ project: suppliedProject, adapter 
         </section>
 
         {<PortfolioLivePdfPreview renderDocument={isMemoryGuest ? renderGuestPreview : isMemoryProfile ? profileMemoryPreview : undefined}
+          presentation={activeStep==="export"?"export":"editor"}
           project={{ ...currentProject, artworks: artworksWithDrafts }} draft={previewDraft} valid={parseBirthDateInput(birthDateInput) !== null} onPageCount={setPdfPageCount}
           onSave={isMemoryGuest ? undefined : () => void saveProject()} onOpenPreview={openPreviewPage} isSaving={isSaving}
           saveStatus={saveMessage ?? (isMemoryGuest ? "Izmjene su privremene do kupovine." : isMemoryProfile ? "Portfolio nije sačuvan." : hasUnsavedMetadata ? "Imaš nesačuvane izmjene." : "Draft je sačuvan.")} />}

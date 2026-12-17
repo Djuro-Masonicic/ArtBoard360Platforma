@@ -1,6 +1,6 @@
 "use client";
 import { UiLoader } from "./ui-loader";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { buildPortfolioDocumentPlan } from "@artboard/portfolio-document-plan";
 import type { PortfolioCollection, PortfolioProject } from "@/types/api";
 import { ApiError } from "@/services/api";
@@ -12,7 +12,7 @@ export function CollectionDialog({ title, theme, onClose, children }: { title: s
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => { const previous = document.body.style.overflow; document.body.style.overflow = "hidden"; ref.current?.showModal(); return () => { ref.current?.close(); document.body.style.overflow = previous; }; }, []);
   return <dialog ref={ref} className={styles.dialog} data-theme={theme} aria-label={title} onCancel={(event) => { event.preventDefault(); onClose(); }}>
-    <header className={styles.dialogHeader}><h2>{title}</h2><button type="button" className={styles.closeDialog} aria-label="Zatvori" onClick={onClose}>×</button></header>
+    <header className={styles.dialogHeader}><div className={styles.dialogBrand}><img src={`/artboard-logo/ArtBoard-Horizontal-Gradient-Mark-${theme==="dark"?"White":"Black"}-Text.svg`} alt="ArtBoard" width="120" height="26"/><h2>{title}</h2></div><button type="button" className={styles.closeDialog} aria-label="Zatvori" onClick={onClose}>×</button></header>
     <div className={styles.dialogBody}>{children}</div>
   </dialog>;
 }
@@ -52,7 +52,7 @@ export function PortfolioCollectionsWorkspace({ project, onProject, theme, embed
           aria-label={`Uključi ${collection ? "kolekciju " : "grupu "}${title} u portfolio`} disabled={busy}
           onClick={() => void command({ action: collection ? "toggle" : "toggleOutside", collectionId: collection?.id, included: !included })}>{included ? <Tick /> : null}</button>
         <div className={styles.copy}><span className={styles.title}>{title}</span>
-          {(collection?.description || !collection) ? <span className={styles.description}>{collection?.description ?? "Radovi koji nisu ni u jednoj kolekciji ovog portfolija."}</span> : null}</div>
+          {collection?.description ? <CollectionDescription text={collection.description}/> : !collection ? <span className={styles.description}>Radovi koji nisu ni u jednoj kolekciji ovog portfolija.</span> : null}</div>
         <span className={styles.badge}>{included ? `${selected} od ${works.length} u PDF-u` : "Nije u portfoliju"}</span>
         {collection ? <details className={styles.menu}><summary aria-label={`Opcije kolekcije ${title}`}>⋯</summary><div onClick={event => event.currentTarget.parentElement?.removeAttribute("open")}>
           <button disabled={busy} onClick={() => setDialog({ kind: "edit", id: collection.id })}>Uredi kolekciju i radove</button>
@@ -94,6 +94,11 @@ export function PortfolioCollectionsWorkspace({ project, onProject, theme, embed
 }
 
 function Tick() { return <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.2 4.2L19 7" /></svg>; }
+
+function CollectionDescription({text}:{text:string}) {
+  const [expanded,setExpanded]=useState(false),id=useId();
+  return <button className={styles.descriptionToggle} type="button" aria-expanded={expanded} aria-controls={id} aria-label={expanded?"Skrati opis kolekcije":"Prikaži puni opis kolekcije"} onClick={()=>setExpanded(value=>!value)}><span id={id} className={styles.description} data-expanded={expanded} title={text}>{text}</span></button>;
+}
 
 function normalized(value: string) { return value.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase(); }
 function CollectionForm({ project, collection, busy, onSubmit, onCommand, onUpload }: { project: PortfolioProject; collection?: PortfolioCollection; busy: boolean;
