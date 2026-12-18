@@ -105,7 +105,7 @@ test("All six supplied designs are final", () => {
   assert.equal(cardTemplates.length, 6);
   assert(cardTemplates.every((t) => !t.provisional));
 });
-test("All five preceding designs retain their approved SVG outputs", () => {
+test("Standard designs retain their approved layouts with solid logo wordmarks", () => {
   const expected = require("./fixtures/qr-unchanged-render-hashes.json"),
     base = {
       name: "Renderer regression",

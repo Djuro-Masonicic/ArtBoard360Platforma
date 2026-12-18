@@ -2,7 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import type { FormEvent, ReactNode } from "react";
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
+import { Check, X } from "lucide-react";
 
 import {
   createOpportunity,
@@ -17,13 +18,14 @@ import {
 } from "@/services/opportunities";
 
 import { OpportunityDetailsFields, initialOpportunityDetails, opportunityDetailsPayload } from "./opportunity-details-fields";
+import styles from "./admin-opportunity-editor.module.css";
 
 const opportunityTypes: Array<{ value: OpportunityType; label: string }> = [
   { value: "OPEN_CALL", label: "Open call" },
   { value: "JOB", label: "Posao" },
   { value: "FREELANCE", label: "Honorarni angažman" },
   { value: "RESIDENCY", label: "Rezidencija" },
-  { value: "EXHIBITION", label: "Izlozba" },
+  { value: "EXHIBITION", label: "Izložba" },
   { value: "COLLABORATION", label: "Saradnja" },
   { value: "GRANT", label: "Grant" },
   { value: "SCHOLARSHIP", label: "Stipendija" },
@@ -56,6 +58,9 @@ export function AdminOpportunityEditor({ initialOpportunity }: AdminOpportunityE
   const [isPending, startTransition] = useTransition();
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [persisted, setPersisted] = useState(initialOpportunity);
+  const inFlight = useRef(false), feedback = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (error) { feedback.current?.focus(); feedback.current?.scrollIntoView({ block: "center", behavior: "smooth" }); } }, [error]);
 
   const [details, setDetails] = useState(() => initialOpportunityDetails(initialOpportunity));
   const [title, setTitle] = useState(initialOpportunity?.title ?? "");
@@ -84,7 +89,7 @@ export function AdminOpportunityEditor({ initialOpportunity }: AdminOpportunityE
   const [isArchived, setIsArchived] = useState(initialOpportunity?.isArchived ?? false);
   const [isDraft, setIsDraft] = useState(initialOpportunity?.isDraft ?? false);
 
-  function buildPayload(): OpportunityMutationPayload {
+  function buildPayload(decision?: OpportunitySubmissionStatus): OpportunityMutationPayload {
     return {
       ...opportunityDetailsPayload(details),
       title,
@@ -96,7 +101,7 @@ export function AdminOpportunityEditor({ initialOpportunity }: AdminOpportunityE
       description,
       applyUrl,
       contactEmail,
-      deadlineAt,
+      deadlineAt: isOpenEnded ? null : deadlineAt || null,
       conditions,
       compensation,
       countryCode,
@@ -106,40 +111,53 @@ export function AdminOpportunityEditor({ initialOpportunity }: AdminOpportunityE
       applyEmail,
       additionalInformation,
       organizerType: organizerType || undefined,
-      submissionStatus,
+      submissionStatus: decision ?? submissionStatus,
       reviewNotes,
       isPaid,
       isFeatured,
-      isArchived,
-      isDraft,
+      isArchived: decision === "APPROVED" ? false : isArchived,
+      isDraft: decision ? decision !== "APPROVED" : isDraft,
     };
   }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (inFlight.current) return;
+    const submitter = (event.nativeEvent as SubmitEvent).submitter;
+    const requested = submitter?.getAttribute("data-decision");
+    const decision = requested === "APPROVED" || requested === "REJECTED" ? requested : undefined;
     setError(null);
     setMessage(null);
+    if (!title.trim() || !description.trim()) { setError("Unesi naslov i detaljan opis oglasa."); return; }
+    if (decision !== "REJECTED" && !isOpenEnded && !deadlineAt) { setError("Unesi rok za prijavu ili uključi „Otvoreno do popunjavanja”."); return; }
+    inFlight.current = true;
 
     startTransition(async () => {
       try {
         const savedOpportunity = initialOpportunity
-          ? await updateOpportunity(initialOpportunity.id, buildPayload())
-          : await createOpportunity(buildPayload());
+          ? await updateOpportunity(initialOpportunity.id, buildPayload(decision))
+          : await createOpportunity(buildPayload(decision));
 
-        setMessage("Oglas je sacuvan.");
+        setSubmissionStatus(savedOpportunity.submissionStatus);
+        setPersisted(savedOpportunity);
+        setIsDraft(savedOpportunity.isDraft);
+        setIsArchived(savedOpportunity.isArchived);
+        const published = savedOpportunity.submissionStatus === "APPROVED" && !savedOpportunity.isDraft && !savedOpportunity.isArchived;
+        setMessage((published ? "Oglas je odobren i objavljen na javnoj stranici." : savedOpportunity.submissionStatus === "REJECTED" ? "Prijava je odbijena. Oglas nije javno vidljiv." : "Izmjene oglasa su sačuvane.")
+          + (savedOpportunity.reviewNotificationSent === false ? " Email obavještenje nije poslato; odluka je sačuvana." : savedOpportunity.reviewNotificationSent === true ? " Email obavještenje je poslato organizatoru." : ""));
         router.refresh();
 
         if (!initialOpportunity) {
           router.push(`/admin/opportunities/${savedOpportunity.id}`);
         }
       } catch (requestError) {
-        setError(requestError instanceof Error ? requestError.message : "Oglas nije sacuvan.");
-      }
+        setError(requestError instanceof Error ? requestError.message : "Oglas nije sačuvan.");
+      } finally { inFlight.current = false; }
     });
   }
 
   function handleDelete() {
-    if (!initialOpportunity) {
+    if (!initialOpportunity || inFlight.current) {
       return;
     }
 
@@ -151,6 +169,7 @@ export function AdminOpportunityEditor({ initialOpportunity }: AdminOpportunityE
 
     setError(null);
     setMessage(null);
+    inFlight.current = true;
 
     startTransition(async () => {
       try {
@@ -159,14 +178,17 @@ export function AdminOpportunityEditor({ initialOpportunity }: AdminOpportunityE
         router.refresh();
       } catch (requestError) {
         setError(requestError instanceof Error ? requestError.message : "Oglas nije obrisan.");
-      }
+      } finally { inFlight.current = false; }
     });
   }
 
   return (
-    <form className="grid gap-6" onSubmit={handleSubmit}>
+    <form className={styles.editor} onSubmit={handleSubmit} aria-busy={isPending}>
       {(message || error) && (
         <div
+          ref={feedback}
+          role={error ? "alert" : "status"}
+          tabIndex={-1}
           className={`rounded-[20px] border px-5 py-4 text-[15px] font-medium ${
             error
               ? "border-[#ffd0d7] bg-[#fff6f7] text-[#b10f28]"
@@ -176,6 +198,11 @@ export function AdminOpportunityEditor({ initialOpportunity }: AdminOpportunityE
           {error || message}
         </div>
       )}
+
+      {persisted ? <div className={styles.summary}>
+        <span className={styles.status}>{persisted.submissionStatus === "PENDING" ? "Čeka provjeru" : persisted.submissionStatus === "APPROVED" ? "Odobreno" : "Odbijeno"}</span>
+        <p>{persisted.submissionStatus === "APPROVED" && !persisted.isDraft && !persisted.isArchived ? "Oglas je javno objavljen." : "Oglas trenutno nije javno vidljiv. Dugme „Odobri i objavi” čuva izmjene i objavljuje ga."}</p>
+      </div> : null}
 
       <section className="rounded-[28px] border border-[#dde4ef] bg-white/95 p-6 shadow-[0_16px_44px_rgba(31,46,86,0.05)]">
         <p className="text-[13px] font-bold uppercase tracking-[0.24em] text-[#7f8794]">
@@ -214,11 +241,12 @@ export function AdminOpportunityEditor({ initialOpportunity }: AdminOpportunityE
               ))}
             </select>
           </Field>
-          <Field label="Deadline">
+          <Field label="Rok za prijavu">
             <input
               className={inputClassName}
               onChange={(event) => setDeadlineAt(event.target.value)}
               type="date"
+              disabled={isOpenEnded}
               value={deadlineAt}
             />
           </Field>
@@ -281,14 +309,14 @@ export function AdminOpportunityEditor({ initialOpportunity }: AdminOpportunityE
         </div>
         {initialOpportunity?.coverImageUrl ? (
           <div className="mt-5 overflow-hidden rounded-[20px] border border-[#dde4ef] bg-[#f8fbff]">
-            <img alt="Naslovna slika oglasa" className="max-h-[360px] w-full object-cover" src={initialOpportunity.coverImageUrl} />
+            <img alt="Naslovna slika oglasa" className="max-h-[360px] w-full object-contain" src={initialOpportunity.coverImageUrl} />
           </div>
         ) : null}
       </section>
 
       <section className="rounded-[28px] border border-[#dde4ef] bg-white/95 p-6 shadow-[0_16px_44px_rgba(31,46,86,0.05)]">
         <p className="text-[13px] font-bold uppercase tracking-[0.24em] text-[#7f8794]">
-          Sadrzaj
+          Sadržaj
         </p>
         <div className="mt-5 grid gap-5">
           <Field label="Kratak opis">
@@ -343,37 +371,41 @@ export function AdminOpportunityEditor({ initialOpportunity }: AdminOpportunityE
         </div>
         {initialOpportunity?.consentAcceptedAt ? (
           <p className="mt-4 text-[14px] text-[#5f6772]">
-            Uslovi i politika privatnosti prihvaćeni: {new Intl.DateTimeFormat("sr-Latn-ME", { dateStyle: "medium", timeStyle: "short" }).format(new Date(initialOpportunity.consentAcceptedAt))}
+            Uslovi i politika privatnosti prihvaćeni: {new Intl.DateTimeFormat("sr-Latn-ME", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Podgorica" }).format(new Date(initialOpportunity.consentAcceptedAt))}
           </p>
         ) : null}
         <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <Toggle label="Placeno" value={isPaid} onChange={setIsPaid} />
+          <Toggle label="Plaćeno" value={isPaid} onChange={setIsPaid} />
           <Toggle label="Istaknuto" value={isFeatured} onChange={setIsFeatured} />
           <Toggle label="Arhivirano" value={isArchived} onChange={setIsArchived} />
-          <Toggle label="Draft" value={isDraft} onChange={setIsDraft} />
+          <Toggle label="Sačuvaj kao nacrt" value={isDraft} onChange={setIsDraft} />
         </div>
       </section>
 
-      <div className="flex flex-wrap justify-between gap-3">
+      <div className={styles.actions}>
         {initialOpportunity ? (
           <button
-            className="inline-flex h-12 items-center justify-center rounded-full border border-[#ffd0d7] px-6 text-[16px] font-bold text-[#dc1735] transition hover:bg-[#fff1f4]"
+            className={styles.danger}
             disabled={isPending}
             onClick={handleDelete}
             type="button"
           >
-            Obrisi oglas
+            Obriši oglas
           </button>
         ) : (
           <span />
         )}
+        <div className={styles.decisions}>
+        {initialOpportunity && submissionStatus !== "REJECTED" ? <button className={styles.secondary} disabled={isPending} type="submit" data-decision="REJECTED"><X size={15} aria-hidden="true"/>Odbij prijavu</button> : null}
         <button
-          className="inline-flex h-12 items-center justify-center rounded-full bg-[#182fc7] px-7 text-[16px] font-bold text-white transition hover:bg-[#1326a8] disabled:cursor-not-allowed disabled:opacity-60"
+          className={styles.secondary}
           disabled={isPending}
           type="submit"
         >
-          {isPending ? "Cuvam..." : "Sacuvaj oglas"}
+          {isPending ? "Čuvam…" : "Sačuvaj izmjene"}
         </button>
+        {(!persisted || persisted.submissionStatus !== "APPROVED" || persisted.isDraft || persisted.isArchived) ? <button className={styles.primary} disabled={isPending} type="submit" data-decision="APPROVED"><Check size={16} aria-hidden="true"/>Odobri i objavi</button> : null}
+        </div>
       </div>
     </form>
   );
@@ -399,9 +431,12 @@ function Toggle({
 }) {
   return (
     <button
+      role="switch"
+      aria-label={label}
+      aria-checked={value}
       className={`flex h-14 items-center justify-between rounded-[18px] border px-4 text-left text-[15px] font-bold transition ${
         value
-          ? "border-[#182fc7] bg-[#eef2ff] text-[#182fc7]"
+          ? "border-[#282a2f] bg-[#eceef3] text-[#282a2f]"
           : "border-[#d7dee9] bg-[#f8fbff] text-[#4f5762]"
       }`}
       onClick={() => onChange(!value)}

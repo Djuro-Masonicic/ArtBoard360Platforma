@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query, Req, UploadedFile, UseGuards, UseInterceptors } from "@nestjs/common";
+import { Body, Controller, Get, Header, Param, ParseUUIDPipe, Patch, Post, Query, Req, UploadedFile, UseGuards, UseInterceptors } from "@nestjs/common";
 import { FileInterceptor } from "@nestjs/platform-express";
 import { memoryStorage } from "multer";
 
@@ -58,5 +58,17 @@ export class ArtistsController {
     @UploadedFile() file: Express.Multer.File | undefined,
   ) {
     return this.artistsService.uploadProfileImage(id, file, request.artistUser!.artistId);
+  }
+}
+
+@UseGuards(AdminAuthGuard)
+@Controller("admin/artists")
+export class AdminArtistsController {
+  constructor(private readonly artistsService: ArtistsService) {}
+
+  @Get()
+  @Header("Cache-Control", "private, no-store")
+  list(@Query() query: ListArtistsQueryDto) {
+    return this.artistsService.listForAdmin(query);
   }
 }

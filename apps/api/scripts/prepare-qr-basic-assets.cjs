@@ -37,7 +37,7 @@ fs.writeFileSync(
 );
 const logos = {};
 for (const [tone, name] of [
-  ["light", "ArtBoard-Horizontal-Gradient.svg"],
+  ["light", "ArtBoard-Horizontal-Gradient-Mark-Black-Text.svg"],
   ["dark", "ArtBoard-Horizontal-Gradient-Mark-White-Text.svg"],
 ]) {
   logos[tone] = fs

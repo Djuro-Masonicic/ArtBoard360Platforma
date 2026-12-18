@@ -15,7 +15,7 @@ import { AdminActivityList, adminOverviewHref, parseAdminActivityPage } from "@/
 import styles from "@/components/admin-activity-list.module.css";
 import { requireAdminSession } from "@/lib/admin-session";
 import { getArtistSubmissions } from "@/services/artist-submissions";
-import { getArtists } from "@/services/artists";
+import { getAdminArtists } from "@/services/artists";
 import { getAdminOpportunities } from "@/services/opportunities";
 import { getAdminPortfolioProjects } from "@/services/portfolio-projects";
 import type { Opportunity } from "@/services/opportunities";
@@ -70,7 +70,7 @@ export default async function AdminDashboardPage({ searchParams }: { searchParam
   const portfoliosPage = parseAdminActivityPage(query.portfoliosPage);
 
   const [artists, submissions, portfolios, opportunities] = await Promise.all([
-    safeLoad(() => getArtists({ page: 1, pageSize: 6, includeNsfw: true }), emptyArtists),
+    safeLoad(() => getAdminArtists(token, { page: 1, pageSize: 6, includeNsfw: true }), emptyArtists),
     safeLoad(() => getArtistSubmissions({ page: admissionsPage, pageSize: 4 }, token), emptySubmissions),
     safeLoad(() => getAdminPortfolioProjects(token, { page: portfoliosPage, pageSize: 4 }), emptyPortfolios),
     safeLoad(

@@ -21,6 +21,8 @@ import {
 } from "lucide-react";
 import {
   cardTemplates,
+  cardFormats,
+  cardDimensions,
   hasNativeBleed,
   usesCover,
   supportsBranded,
@@ -70,10 +72,11 @@ function Card({
   side: "front" | "back";
   bleed?: boolean;
 }) {
+  const dimensions = cardDimensions(model.config.format);
   return (
     <div
       className={s.cardArt}
-      style={bleed ? { aspectRatio: "91 / 61" } : undefined}
+      style={{ aspectRatio: bleed ? `${dimensions.printWidthMm} / ${dimensions.printHeightMm}` : `${dimensions.widthMm} / ${dimensions.heightMm}` }}
       role="img"
       aria-label={
         side === "front"
@@ -149,6 +152,7 @@ export function QrCardEditor({ initial }: { initial: QrCardState }) {
     noCover = isNoCover(config.templateId),
     selectedChoice = noCover ? "no-cover" : config.templateId,
     right = data.entitlement;
+  const dimensions = cardDimensions(config.format);
   const coverUrl = data.choices.find((i) => i.id === config.imageId)?.url;
   const [imageSize, setImageSize] = useState<{ url: string; width: number; height: number } | null>(null);
   const coverSize = imageSize?.url === coverUrl ? imageSize : null;
@@ -539,7 +543,7 @@ export function QrCardEditor({ initial }: { initial: QrCardState }) {
           </nav>
           <div className={s.stats}>
             <div>
-              <strong>85×55</strong>
+              <strong>{dimensions.widthMm}×{dimensions.heightMm}</strong>
               <small>mm, format kartice</small>
             </div>
             <div>
@@ -776,6 +780,20 @@ export function QrCardEditor({ initial }: { initial: QrCardState }) {
           ) : null}
           {step === 1 ? (
             <>
+              <section className={s.panel}>
+                <h2>Format kartice</h2>
+                <fieldset>
+                  <legend>Dimenzije vizit karte</legend>
+                  <div className={s.segment} role="group" aria-label="Format vizit karte">
+                    {cardFormats.map(format => <button type="button" key={format.id}
+                      aria-pressed={(config.format ?? "standard") === format.id}
+                      onClick={() => edit("format", format.id)}>
+                      {format.label} · {format.widthMm} × {format.heightMm} mm
+                    </button>)}
+                  </div>
+                </fieldset>
+                <p className={s.helper}>Format važi za svaki šablon, prednju i zadnju stranu, pregled i izvoz.</p>
+              </section>
               <div
                 className={s.templateGrid}
                 role="group"
@@ -962,8 +980,8 @@ export function QrCardEditor({ initial }: { initial: QrCardState }) {
                     data-back={back}
                     style={
                       hasNativeBleed(config.templateId) && bleed
-                        ? { aspectRatio: "91 / 61" }
-                        : undefined
+                        ? { aspectRatio: `${dimensions.printWidthMm} / ${dimensions.printHeightMm}` }
+                        : { aspectRatio: `${dimensions.widthMm} / ${dimensions.heightMm}` }
                     }
                   >
                     <div className={s.front}>
@@ -986,13 +1004,13 @@ export function QrCardEditor({ initial }: { initial: QrCardState }) {
               <div className={s.infoGrid}>
                 <section className={s.panel}>
                   <h2>Format kartice</h2>
-                  <strong>85 × 55 mm</strong>
+                  <strong>{dimensions.widthMm} × {dimensions.heightMm} mm</strong>
                   <p>Prednja i zadnja strana.</p>
                 </section>
                 <section className={s.panel}>
                   <h2>Bleed za štampu</h2>
                   <strong>3 mm sa svake strane</strong>
-                  <p>PDF: 91 × 61 mm, sa linijama reza.</p>
+                  <p>PDF: {dimensions.printWidthMm} × {dimensions.printHeightMm} mm, sa linijama reza.</p>
                 </section>
                 <section className={s.panel}>
                   <h2>QR link</h2>
@@ -1050,14 +1068,14 @@ export function QrCardEditor({ initial }: { initial: QrCardState }) {
                     <Download />
                     <span>
                       <strong>PDF za štampu</strong>
-                      <small>91 × 61 mm · prednja i zadnja</small>
+                      <small>{dimensions.printWidthMm} × {dimensions.printHeightMm} mm · prednja i zadnja</small>
                     </span>
                   </div>
                   <div>
                     <ImageIcon />
                     <span>
                       <strong>PNG za dijeljenje</strong>
-                      <small>2 slike · 1004 × 650 px · 300 dpi</small>
+                      <small>2 slike · {dimensions.pngWidth} × {dimensions.pngHeight} px · 300 dpi</small>
                     </span>
                   </div>
                 </div>
@@ -1113,6 +1131,7 @@ export function QrCardEditor({ initial }: { initial: QrCardState }) {
                           }
                         </strong>
                         <small>
+                          {cardDimensions(v.config.format).widthMm} × {cardDimensions(v.config.format).heightMm} mm ·{" "}
                           {new Date(v.createdAt).toLocaleDateString(
                             "sr-Latn-ME",
                             { timeZone: "Europe/Podgorica" },
@@ -1213,7 +1232,7 @@ export function QrCardEditor({ initial }: { initial: QrCardState }) {
             </strong>
             <p>
               {template.label} ·{" "}
-              {config.cardColor === "light" ? "Svijetla" : "Tamna"} · 85 × 55 mm
+              {config.cardColor === "light" ? "Svijetla" : "Tamna"} · {dimensions.widthMm} × {dimensions.heightMm} mm
             </p>
           </div>
           <div className={s.liveBody}>

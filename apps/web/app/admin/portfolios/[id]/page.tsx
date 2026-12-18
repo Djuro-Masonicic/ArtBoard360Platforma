@@ -3,9 +3,11 @@ import { notFound, redirect } from "next/navigation";
 import type { ReactNode } from "react";
 
 import { NavigationButton } from "@/components/navigation-button";
-import { PortfolioPdfPreview } from "@/components/portfolio-pdf-preview";
+import { PortfolioPdfCanvasViewer } from "@/components/portfolio-pdf-canvas-viewer";
+import styles from "@/components/admin-opportunities.module.css";
 import { getAdminSessionToken } from "@/lib/admin-session";
 import { getAdminPortfolioProject } from "@/services/portfolio-projects";
+import { ApiError } from "@/services/api";
 import type { PortfolioPayment, PortfolioProject, PortfolioVersion } from "@/types/api";
 
 type AdminPortfolioDetailPageProps = {
@@ -22,19 +24,21 @@ export default async function AdminPortfolioDetailPage({ params }: AdminPortfoli
   }
 
   const { id } = await params;
+  if (!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(id)) notFound();
   let project: PortfolioProject;
 
   try {
     project = await getAdminPortfolioProject(token, id);
-  } catch {
-    notFound();
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) notFound();
+    throw error;
   }
 
   const latestPayment = project.payments[0];
   const latestVersion = project.versions[0];
 
   return (
-    <main className="mx-auto flex w-full max-w-[1440px] flex-col gap-8 px-[2vw] pb-20 pt-[14vh]">
+    <main className={`${styles.page} mx-auto w-full max-w-[1440px] pb-20`}>
       <section className="rounded-[34px] border border-[#dce4ef] bg-white/95 p-6 shadow-[0_22px_70px_rgba(31,46,86,0.08)] sm:p-8">
         <div className="flex flex-col gap-6 lg:flex-row lg:items-start lg:justify-between">
           <div className="max-w-[780px]">
@@ -129,31 +133,18 @@ export default async function AdminPortfolioDetailPage({ params }: AdminPortfoli
               <h2 className="mt-1 text-[26px] font-bold text-[#2f3138]">PDF pregled</h2>
             </div>
             <div className="flex flex-wrap gap-2">
-              {project.latestPdfUrl ? (
-                <NavigationButton
-                  className="inline-flex h-10 items-center justify-center rounded-full border border-[#ffc41d] bg-[#fff7d9] px-4 text-[14px] font-semibold text-[#8a5c00] transition hover:bg-[#ffc41d]"
-                  href={project.latestPdfUrl}
-                >
-                  Otvori zadnji PDF
-                </NavigationButton>
-              ) : null}
               <NavigationButton
-                className="ab-cta-secondary inline-flex h-10 items-center justify-center rounded-full border border-[#d7dee9] bg-white px-4 text-[14px] font-semibold text-[#4f5762] transition hover:border-[#182fc7] hover:text-[#182fc7]"
-                href={`/portfolio-builder/${project.id}/preview`}
+                className={styles.secondary}
+                href={`/api/admin/portfolios/${project.id}/preview-pdf`}
               >
                 Otvori preview
-              </NavigationButton>
-              <NavigationButton
-                className="inline-flex h-10 items-center justify-center rounded-full border border-[#182fc7] bg-[#182fc7] px-4 text-[14px] font-semibold text-white transition hover:bg-[#1225a3]"
-                href={`/portfolio-builder/${project.id}`}
-              >
-                Otvori builder
               </NavigationButton>
             </div>
           </div>
           <div className="max-h-[760px] overflow-auto px-4 py-6">
-            <div className="origin-top scale-[0.72] sm:scale-[0.82] lg:scale-[0.72] xl:scale-[0.78] 2xl:scale-[0.84]">
-              <PortfolioPdfPreview mode="preview" project={project} />
+            <div className="mx-auto w-full max-w-[760px]">
+              <p className="mb-4 text-sm text-[#737c8e]">Admin pregled sa vodenim žigom. Ne troši izvoze vlasnika portfolija.</p>
+              <PortfolioPdfCanvasViewer src={`/api/admin/portfolios/${project.id}/preview-pdf`} maxPages={7} showPageLabels />
             </div>
           </div>
         </section>
@@ -175,7 +166,7 @@ export default async function AdminPortfolioDetailPage({ params }: AdminPortfoli
                     <div className="aspect-[4/3] bg-[#eef3f9]">
                       <img
                         alt={artwork.title ?? "Portfolio artwork"}
-                        className="h-full w-full object-cover"
+                        className="h-full w-full object-contain"
                         src={artwork.imageUrl}
                       />
                     </div>
@@ -291,14 +282,7 @@ function VersionTimelineItem({ version }: { version: PortfolioVersion }) {
         <span className="text-[13px] font-semibold text-[#6a7280]">{version.language}</span>
       </div>
       <p className="mt-2 text-[13px] text-[#6a7280]">{formatEnum(version.template)}</p>
-      <a
-        className="mt-3 inline-flex text-[13px] font-bold text-[#182fc7] underline underline-offset-4"
-        href={version.pdfUrl}
-        rel="noreferrer"
-        target="_blank"
-      >
-        Otvori PDF fajl
-      </a>
+      <p className="mt-3 text-xs text-[#737c8e]">Generisano {formatDate(version.createdAt)}</p>
     </div>
   );
 }
@@ -341,5 +325,6 @@ function formatDate(value: string) {
   return new Intl.DateTimeFormat("sr-Latn-ME", {
     dateStyle: "medium",
     timeStyle: "short",
+    timeZone: "Europe/Podgorica",
   }).format(new Date(value));
 }

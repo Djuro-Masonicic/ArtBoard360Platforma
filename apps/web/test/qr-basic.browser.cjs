@@ -51,7 +51,7 @@ const check = (name, condition = true) => {
         .readFileSync(
           path.join(
             root,
-            "apps/web/public/artboard-logo/ArtBoard-Horizontal-Gradient.svg",
+            "apps/web/public/artboard-logo/ArtBoard-Horizontal-Gradient-Mark-Black-Text.svg",
           ),
         )
         .toString("base64"),

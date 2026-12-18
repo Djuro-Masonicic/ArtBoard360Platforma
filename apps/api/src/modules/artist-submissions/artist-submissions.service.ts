@@ -479,10 +479,13 @@ export class ArtistSubmissionsService {
       throw new NotFoundException(`Submission with id "${id}" was not found after update.`);
     }
 
+    let accountSetupEmailSent: boolean | undefined;
     if (artistSetupInvite) {
       try {
         await this.resendMailService.sendArtistAccountSetupEmail(artistSetupInvite);
+        accountSetupEmailSent = true;
       } catch (error) {
+        accountSetupEmailSent = false;
         console.error("Artist profile was created, but the account setup email failed.", error);
       }
     }
@@ -504,7 +507,8 @@ export class ArtistSubmissionsService {
     }
 
     const revisions = await this.revisionSummaries([id]);
-    return { ...this.serializeSubmission(hydratedSubmission), revisionRequest: revisions.get(id) ?? null };
+    return { ...this.serializeSubmission(hydratedSubmission), revisionRequest: revisions.get(id) ?? null,
+      ...(accountSetupEmailSent !== undefined ? { accountSetupEmailSent } : {}) };
   }
 
   private async revisionSummaries(ids: string[]) {

@@ -251,7 +251,7 @@ export class OpportunitiesService {
         applyUrl: this.nullableString(dto.applyUrl),
         applyEmail: this.nullableString(dto.applyEmail),
         contactEmail: this.nullableString(dto.contactEmail),
-        deadlineAt: this.nullableDate(dto.deadlineAt),
+        deadlineAt: dto.isOpenEnded ? null : this.nullableDate(dto.deadlineAt),
         isOpenEnded: dto.isOpenEnded ?? false,
         organizerType: dto.organizerType ?? null,
         submissionStatus: dto.submissionStatus ?? OpportunitySubmissionStatus.APPROVED,
@@ -259,12 +259,12 @@ export class OpportunitiesService {
         isPaid: dto.isPaid ?? false,
         isFeatured: dto.isFeatured ?? false,
         isArchived: dto.isArchived ?? false,
-        isDraft: dto.isDraft ?? false,
+        isDraft: (dto.submissionStatus ?? OpportunitySubmissionStatus.APPROVED) !== OpportunitySubmissionStatus.APPROVED || (dto.isDraft ?? false),
       },
     });
   }
 
-  async updateOpportunity(id: string, dto: UpdateOpportunityDto): Promise<Opportunity> {
+  async updateOpportunity(id: string, dto: UpdateOpportunityDto): Promise<Opportunity & { reviewNotificationSent?: boolean }> {
     const existing = await this.getOpportunityById(id);
     const data: Prisma.OpportunityUpdateInput = this.detailsData(dto);
 
@@ -316,16 +316,18 @@ export class OpportunitiesService {
     if (dto.applicationMethod !== undefined) data.applicationMethod = dto.applicationMethod;
     if (dto.organizerType !== undefined) data.organizerType = dto.organizerType;
     if (dto.isOpenEnded !== undefined) data.isOpenEnded = dto.isOpenEnded;
+    if (dto.isOpenEnded ?? existing.isOpenEnded) data.deadlineAt = null;
     if (dto.reviewNotes !== undefined) data.reviewNotes = this.nullableString(dto.reviewNotes);
     if (dto.submissionStatus !== undefined) {
       data.submissionStatus = dto.submissionStatus;
-      data.reviewedAt = new Date();
+      if (dto.submissionStatus !== existing.submissionStatus || !existing.reviewedAt) data.reviewedAt = new Date();
       data.isDraft = dto.submissionStatus !== OpportunitySubmissionStatus.APPROVED;
     }
     if (dto.isPaid !== undefined) data.isPaid = dto.isPaid;
     if (dto.isFeatured !== undefined) data.isFeatured = dto.isFeatured;
     if (dto.isArchived !== undefined) data.isArchived = dto.isArchived;
     if (dto.isDraft !== undefined) data.isDraft = dto.isDraft;
+    if ((dto.submissionStatus ?? existing.submissionStatus) !== OpportunitySubmissionStatus.APPROVED) data.isDraft = true;
 
     const updated = await this.prisma.opportunity.update({
       where: {
@@ -338,6 +340,7 @@ export class OpportunitiesService {
       dto.submissionStatus !== undefined &&
       dto.submissionStatus !== existing.submissionStatus &&
       dto.submissionStatus !== OpportunitySubmissionStatus.PENDING;
+    let reviewNotificationSent: boolean | undefined;
     if (decisionChanged && updated.contactEmail) {
       try {
         await this.mailService.sendOpportunityReviewNotification({
@@ -346,12 +349,14 @@ export class OpportunitiesService {
           approved: updated.submissionStatus === OpportunitySubmissionStatus.APPROVED,
           reviewNotes: updated.reviewNotes,
         });
+        reviewNotificationSent = true;
       } catch (error) {
+        reviewNotificationSent = false;
         console.error("Opportunity status was saved, but the submitter notification failed.", error);
       }
     }
 
-    return updated;
+    return { ...updated, ...(reviewNotificationSent !== undefined ? { reviewNotificationSent } : {}) };
   }
 
   async deleteOpportunity(id: string): Promise<{ id: string; deleted: true }> {
@@ -564,7 +569,7 @@ export class OpportunitiesService {
     return trimmed ? trimmed : null;
   }
 
-  private nullableDate(value: string | undefined): Date | null {
+  private nullableDate(value: string | null | undefined): Date | null {
     if (!value) {
       return null;
     }

@@ -5,6 +5,8 @@ const { renderClassic } = require("./classic.cjs");
 const { renderClean } = require("./clean.cjs");
 const { renderPortret } = require("./portret.cjs");
 const { normalizeCardSocialContact } = require("./contacts.cjs");
+const { cardFormats, cardDimensions } = require("./formats.cjs");
+const { renderWide } = require("./wide.cjs");
 const renderers = {
   basic: renderBasic,
   artboard: renderArtboard,
@@ -32,7 +34,9 @@ const cardTemplates = Object.freeze(
 function renderCard(model, side, options = {}) {
   if (!Object.hasOwn(renderers, model.config.templateId))
     throw new Error("Unknown QR card template.");
-  return renderers[model.config.templateId](model, side, options);
+  if (model.config.format !== undefined && !cardFormats.some(format => format.id === model.config.format))
+    throw new Error("Unknown QR card format.");
+  return model.config.format === "wide" ? renderWide(model, side, options) : renderers[model.config.templateId](model, side, options);
 }
 module.exports = {
   normalizeCardSocialContact,
@@ -42,4 +46,6 @@ module.exports = {
   usesCover,
   usesAvatar,
   supportsBranded,
+  cardFormats,
+  cardDimensions,
 };

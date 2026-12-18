@@ -4,6 +4,8 @@ import type { ReactNode } from "react";
 import { NavigationButton } from "@/components/navigation-button";
 import { getAdminSessionToken } from "@/lib/admin-session";
 import { getAdminPortfolioProjects } from "@/services/portfolio-projects";
+import { AdminPagination, adminPageHref, adminPageNumber } from "@/components/admin-pagination";
+import styles from "@/components/admin-opportunities.module.css";
 
 type AdminPortfoliosPageProps = {
   searchParams?: Promise<{
@@ -20,23 +22,23 @@ export default async function AdminPortfoliosPage({ searchParams }: AdminPortfol
   }
 
   const resolvedSearchParams = (await searchParams) ?? {};
-  const page = Number(resolvedSearchParams.page ?? "1");
-  const safePage = Number.isFinite(page) && page > 0 ? page : 1;
+  const safePage = adminPageNumber(resolvedSearchParams.page);
   const search = resolvedSearchParams.search?.trim() ?? "";
   const response = await getAdminPortfolioProjects(token, {
     page: safePage,
     pageSize: 24,
     search: search || undefined,
   });
+  if (safePage > response.meta.totalPages) redirect(adminPageHref("/admin/portfolios", response.meta.totalPages, { search }));
 
   return (
-    <main className="mx-auto flex w-full max-w-[1320px] flex-col gap-8 px-[2vw] pb-16 pt-[14vh]">
+    <main className={`${styles.page} mx-auto w-full max-w-[1320px] pb-16`}>
       <section className="rounded-[32px] border border-[#dde4ef] bg-white/90 px-7 py-7 shadow-[0_18px_56px_rgba(31,46,86,0.06)] sm:px-9">
         <p className="text-[13px] font-medium uppercase tracking-[0.28em] text-[#7f8794]">
           Portfolio Builder
         </p>
         <h1 className="mt-4 text-[40px] font-bold leading-[0.95] text-[#2f3138] sm:text-[56px]">
-          Generisani portfoliji
+          Portfolio projekti
         </h1>
         <p className="mt-4 max-w-[760px] text-[19px] leading-[1.45] text-[#4f5762]">
           Admin pregled svih portfolio draftova, placanja i preview linkova. Ovdje mozes brzo
@@ -51,14 +53,15 @@ export default async function AdminPortfoliosPage({ searchParams }: AdminPortfol
             className="h-12 rounded-full border border-[#d7dee9] bg-white px-5 text-[16px] text-[#2f3138] outline-none transition focus:border-[#182fc7]"
             defaultValue={search}
             name="search"
-            placeholder="Pretrazi ime umjetnika, email ili naziv portfolija..."
+            placeholder="Pretraži ime umjetnika, e-mail ili naziv portfolija..."
+            aria-label="Pretraga portfolija"
             type="text"
           />
           <button
-            className="inline-flex h-12 items-center justify-center rounded-full bg-[#182fc7] px-6 text-[16px] font-medium text-white transition hover:bg-[#1326a8]"
+            className={styles.primary}
             type="submit"
           >
-            Pretrazi
+            Pretraži
           </button>
         </form>
       </section>
@@ -132,7 +135,7 @@ export default async function AdminPortfoliosPage({ searchParams }: AdminPortfol
                       <div className="flex justify-end gap-2">
                         <NavigationButton
                           className="inline-flex h-9 items-center justify-center rounded-full border border-[#d7dee9] px-4 text-[14px] font-medium text-[#4f5762] transition hover:border-[#182fc7] hover:text-[#182fc7]"
-                          href={`/portfolio-builder/${project.id}/preview`}
+                          href={`/api/admin/portfolios/${project.id}/preview-pdf`}
                         >
                           Preview
                         </NavigationButton>
@@ -150,6 +153,7 @@ export default async function AdminPortfoliosPage({ searchParams }: AdminPortfol
             </tbody>
           </table>
         </div>
+        <AdminPagination page={safePage} totalPages={response.meta.totalPages} total={response.meta.total} path="/admin/portfolios" filters={{ search }}/>
       </section>
     </main>
   );

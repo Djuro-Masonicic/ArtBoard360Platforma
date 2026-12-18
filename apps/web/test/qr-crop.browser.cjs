@@ -43,5 +43,32 @@ let browser,server;const checks=[],errors=[];
    await page.keyboard.press('Escape');await expect(dialog).toHaveCount(0);await expect(open).toBeFocused();
  }
  checks.push('Real enlarged QR screenshots decode to the exact profile URL on desktop/mobile in both themes; Escape restores focus');
+ await page.setViewportSize({width:1440,height:1050});
+ await page.getByRole('navigation',{name:'Koraci vizit karte'}).getByRole('button',{name:/Šablon/}).click();
+ const formats=page.getByRole('group',{name:'Format vizit karte'});
+ await formats.getByRole('button',{name:'Izduženi · 90 × 50 mm',exact:true}).click();
+ await expect(formats.getByRole('button',{name:/Izduženi/})).toHaveAttribute('aria-pressed','true');
+ assert.equal(await frame.locator('svg').first().getAttribute('viewBox'),'30 30 900 500');
+ for(const template of ['Basic','ArtBoard','Classic','No Cover','Portret']){
+   await page.getByRole('group',{name:'Šablon vizit karte'}).getByRole('button',{name:template,exact:true}).click();
+   assert.equal(await frame.locator('svg').first().getAttribute('viewBox'),'30 30 900 500');
+ }
+ await page.getByRole('group',{name:'Šablon vizit karte'}).getByRole('button',{name:'No Cover',exact:true}).click();
+ await page.getByRole('button',{name:'Profilna',exact:true}).click();
+ assert.equal(await frame.locator('svg').first().getAttribute('viewBox'),'30 30 900 500');
+ await page.getByRole('button',{name:'Sačuvaj draft',exact:true}).last().click();
+ await expect.poll(()=>page.evaluate(()=>window.__calls.filter(c=>c.path==='/draft').length)).toBe(1);
+ assert.equal(await page.evaluate(()=>window.__calls.find(c=>c.path==='/draft').body.config.format),'wide');
+ await page.reload();
+ assert.equal(await frame.locator('svg').first().getAttribute('viewBox'),'30 30 900 500');
+ await page.getByRole('navigation',{name:'Koraci vizit karte'}).getByRole('button',{name:/Pregled/}).click();
+ await page.getByRole('button',{name:'Bleed i linija reza',exact:true}).click();
+ const proof=page.getByRole('main').getByRole('img',{name:'Prednja strana vizit karte',exact:true});
+ assert.equal(await proof.locator('svg').first().getAttribute('viewBox'),'0 0 960 560');
+ assert.equal(await proof.evaluate(el=>getComputedStyle(el.parentElement.parentElement).aspectRatio),'96 / 56');
+ await page.screenshot({path:path.join(out,'wide-desktop.png')});
+ await page.setViewportSize({width:390,height:844});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ await page.screenshot({path:path.join(out,'wide-mobile.png')});
+ checks.push('All templates support wide format; selection survives save/reload and changes proof dimensions without mobile overflow');
  assert.deepEqual(errors,[]);console.log(JSON.stringify({passed:checks.length,checks,errors},null,2));
 }catch(error){console.error(error);process.exitCode=1}finally{await browser?.close();if(server)await new Promise(r=>server.close(r))}})();

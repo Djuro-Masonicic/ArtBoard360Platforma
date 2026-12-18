@@ -32,6 +32,9 @@ function transformBoolean(value: unknown): boolean | undefined {
   return String(value).toLowerCase() === "true";
 }
 
+// An empty optional date means "no deadline", including JSON admin edits.
+const optionalDate = ({ value }: { value: unknown }) => typeof value === "string" ? value.trim() || null : value;
+
 export class CreatePublicOpportunitySubmissionDto extends OpportunityDetailsDto {
   @IsString()
   @MinLength(10)
@@ -61,8 +64,9 @@ export class CreatePublicOpportunitySubmissionDto extends OpportunityDetailsDto 
   city!: string;
 
   @IsOptional()
+  @Transform(optionalDate)
   @IsDateString()
-  deadlineAt?: string;
+  deadlineAt?: string | null;
 
   @Transform(({ value }) => transformBoolean(value))
   @IsBoolean()
@@ -164,8 +168,9 @@ export class CreateOpportunityDto extends OpportunityDetailsDto {
   contactEmail?: string;
 
   @IsOptional()
+  @Transform(optionalDate)
   @IsDateString()
-  deadlineAt?: string;
+  deadlineAt?: string | null;
 
   @IsOptional()
   @IsString()
@@ -272,8 +277,9 @@ export class UpdateOpportunityDto extends OpportunityDetailsDto {
   contactEmail?: string;
 
   @IsOptional()
+  @Transform(optionalDate)
   @IsDateString()
-  deadlineAt?: string;
+  deadlineAt?: string | null;
 
   @IsOptional()
   @IsString()

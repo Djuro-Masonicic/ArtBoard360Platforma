@@ -4,6 +4,7 @@ import {
   usesCover,
   usesAvatar,
   renderCard,
+  cardDimensions,
   type CardRenderModel,
 } from "@artboard/qr-card-renderer";
 import PDFDocument from "pdfkit";
@@ -16,6 +17,7 @@ import { cardTextOutlines } from "./qr-card.text";
 export class QrCardGenerator {
   constructor(private readonly storage: R2StorageService) {}
   async generate(input: Omit<CardRenderModel, "qrSvg">) {
+    const dimensions = cardDimensions(input.config.format);
     const [avatar, cover] = await Promise.all([
       input.avatar && usesAvatar(input.config.templateId)
         ? this.storage.readQrSourceImage(input.avatar)
@@ -39,7 +41,7 @@ export class QrCardGenerator {
         sharp(Buffer.from(cardTextOutlines(renderCard(model, side))), {
           density: 144,
         })
-          .resize(1004, 650)
+          .resize(dimensions.pngWidth, dimensions.pngHeight)
           .withMetadata({ density: 300 })
           .png()
           .toBuffer(),
@@ -61,9 +63,11 @@ export class QrCardGenerator {
       doc.on("error", reject);
     });
     for (const [index, png] of pngs.entries()) {
-      doc.addPage({ size: [91 * mm, 61 * mm], margin: 0 });
-      // Approved templates have a native 91×61 mm reference canvas. Provisional
-      // templates keep edge-extension bleed. Cut guides never become artwork.
+      const { widthMm, heightMm, printWidthMm, printHeightMm, bleedMm } = dimensions;
+      const trimRight = bleedMm + widthMm, trimBottom = bleedMm + heightMm;
+      doc.addPage({ size: [printWidthMm * mm, printHeightMm * mm], margin: 0 });
+      // Render native bleed at the selected physical format. Cut guides remain
+      // outside the trim and never appear in downloadable PNG artwork.
       const bleed = hasNativeBleed(input.config.templateId)
         ? await sharp(
             Buffer.from(
@@ -75,45 +79,45 @@ export class QrCardGenerator {
             ),
             { density: 144 },
           )
-            .resize(1075, 720)
+            .resize(dimensions.printPngWidth, dimensions.printPngHeight)
             .png()
             .toBuffer()
         : await sharp(png)
             .extend({
-              top: 35,
-              bottom: 35,
-              left: 35,
-              right: 35,
+              top: Math.floor((dimensions.printPngHeight - dimensions.pngHeight) / 2),
+              bottom: Math.ceil((dimensions.printPngHeight - dimensions.pngHeight) / 2),
+              left: Math.floor((dimensions.printPngWidth - dimensions.pngWidth) / 2),
+              right: Math.ceil((dimensions.printPngWidth - dimensions.pngWidth) / 2),
               extendWith: "copy",
             })
             .png()
             .toBuffer();
-      doc.image(bleed, 0, 0, { width: 91 * mm, height: 61 * mm });
+      doc.image(bleed, 0, 0, { width: printWidthMm * mm, height: printHeightMm * mm });
       const page = doc.page as any;
-      page.dictionary.data.TrimBox = [3 * mm, 3 * mm, 88 * mm, 58 * mm];
-      page.dictionary.data.BleedBox = [0, 0, 91 * mm, 61 * mm];
+      page.dictionary.data.TrimBox = [bleedMm * mm, bleedMm * mm, trimRight * mm, trimBottom * mm];
+      page.dictionary.data.BleedBox = [0, 0, printWidthMm * mm, printHeightMm * mm];
       doc.strokeColor("#666666").lineWidth(0.25);
-      for (const x of [3, 88]) {
+      for (const x of [bleedMm, trimRight]) {
         doc
           .moveTo(x * mm, 0.5 * mm)
           .lineTo(x * mm, 2.5 * mm)
           .stroke();
         doc
-          .moveTo(x * mm, 58.5 * mm)
-          .lineTo(x * mm, 60.5 * mm)
+          .moveTo(x * mm, (trimBottom + .5) * mm)
+          .lineTo(x * mm, (printHeightMm - .5) * mm)
           .stroke();
       }
-      for (const y of [3, 58]) {
+      for (const y of [bleedMm, trimBottom]) {
         doc
           .moveTo(0.5 * mm, y * mm)
           .lineTo(2.5 * mm, y * mm)
           .stroke();
         doc
-          .moveTo(88.5 * mm, y * mm)
-          .lineTo(90.5 * mm, y * mm)
+          .moveTo((trimRight + .5) * mm, y * mm)
+          .lineTo((printWidthMm - .5) * mm, y * mm)
           .stroke();
       }
-      doc.link(3 * mm, 3 * mm, 85 * mm, 55 * mm, input.profileUrl);
+      doc.link(bleedMm * mm, bleedMm * mm, widthMm * mm, heightMm * mm, input.profileUrl);
     }
     doc.end();
     return { pdf: await result, front: pngs[0]!, back: pngs[1]! };

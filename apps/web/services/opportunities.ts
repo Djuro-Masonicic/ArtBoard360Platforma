@@ -80,6 +80,7 @@ export type Opportunity = {
   submissionStatus: OpportunitySubmissionStatus;
   reviewedAt?: string | null;
   reviewNotes?: string | null;
+  reviewNotificationSent?: boolean;
   isPaid: boolean;
   isFeatured: boolean;
   isArchived: boolean;
@@ -117,7 +118,7 @@ export type OpportunityMutationPayload = OpportunityDetailsPayload & {
   description: string;
   applyUrl?: string;
   contactEmail?: string;
-  deadlineAt?: string;
+  deadlineAt?: string | null;
   conditions?: string;
   compensation?: string;
   countryCode?: string;
@@ -233,7 +234,9 @@ async function parseOpportunityMutationResponse(response: Response) {
   const payload = await response.json().catch(() => null);
 
   if (!response.ok) {
-    throw new Error(payload?.message || "Oglas nije mogao biti sacuvan.");
+    if (response.status === 401) throw new Error("Admin sesija je istekla. Prijavi se ponovo pa sačuvaj izmjene.");
+    const message = Array.isArray(payload?.message) ? payload.message.filter((value: unknown) => typeof value === "string").join(" · ") : payload?.message;
+    throw new Error(message || "Oglas nije mogao biti sačuvan.");
   }
 
   return payload as Opportunity;

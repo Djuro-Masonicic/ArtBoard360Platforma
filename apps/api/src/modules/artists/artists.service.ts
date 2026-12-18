@@ -100,17 +100,23 @@ export class ArtistsService {
   ) {}
 
   async listArtists(query: ListArtistsQueryDto): Promise<PaginatedResponse<unknown>> {
-    const where = this.buildListWhere(query);
+    return this.findArtists(query, false);
+  }
+
+  async listForAdmin(query: ListArtistsQueryDto): Promise<PaginatedResponse<unknown>> {
+    return this.findArtists({ ...query, includeNsfw: true }, true);
+  }
+
+  private async findArtists(query: ListArtistsQueryDto, admin: boolean): Promise<PaginatedResponse<unknown>> {
+    const where = this.buildListWhere(query, admin);
     const page = query.page;
     const pageSize = query.pageSize;
 
     const [items, total] = await this.prisma.$transaction([
       this.prisma.artist.findMany({
         where,
-        include: artistListInclude,
-        orderBy: {
-          name: "asc",
-        },
+        include: { ...artistListInclude, account: admin ? { select: { email: true } } : false },
+        orderBy: [{ name: "asc" }, { id: "asc" }],
         skip: (page - 1) * pageSize,
         take: pageSize,
       }),
@@ -118,7 +124,7 @@ export class ArtistsService {
     ]);
 
     return {
-      items: items.map((artist) => this.serializeArtist(artist)),
+      items: items.map((artist) => ({ ...this.serializeArtist(artist), ...(admin ? { email: artist.account?.email ?? artist.email } : {}) })),
       meta: {
         page,
         pageSize,
@@ -309,8 +315,8 @@ export class ArtistsService {
     return this.serializeArtist(hydratedArtist);
   }
 
-  private buildListWhere(query: ListArtistsQueryDto): Prisma.ArtistWhereInput {
-    const andFilters: Prisma.ArtistWhereInput[] = [
+  private buildListWhere(query: ListArtistsQueryDto, admin = false): Prisma.ArtistWhereInput {
+    const andFilters: Prisma.ArtistWhereInput[] = admin ? [] : [
       {
         isArchived: false,
       },
@@ -328,6 +334,11 @@ export class ArtistsService {
     if (query.search) {
       andFilters.push({
         OR: [
+          ...(admin ? [
+            { email: { contains: query.search, mode: "insensitive" as const } },
+            { account: { email: { contains: query.search, mode: "insensitive" as const } } },
+            { disciplines: { some: { discipline: { name: { contains: query.search, mode: "insensitive" as const } } } } },
+          ] : []),
           {
             name: {
               contains: query.search,

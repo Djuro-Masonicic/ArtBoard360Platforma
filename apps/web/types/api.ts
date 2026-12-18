@@ -377,6 +377,7 @@ export interface ArtistSetupTokenPreview {
 export type ArtistSubmissionStatus = "PENDING" | "APPROVED" | "REJECTED";
 
 export interface ArtistSubmissionListItem {
+  accountSetupEmailSent?: boolean;
   revisionRequest?: {
     id: string; message: string; artworkIds: string[]; createdAt: string; expiresAt: string;
     notifiedAt: string | null; completedAt: string | null; reply: string | null;

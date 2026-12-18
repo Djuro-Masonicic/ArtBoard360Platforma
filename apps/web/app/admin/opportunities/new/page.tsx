@@ -1,9 +1,10 @@
 import { NavigationButton } from "@/components/navigation-button";
 import { AdminOpportunityEditor } from "@/components/admin-opportunity-editor";
+import styles from "@/components/admin-opportunities.module.css";
 
 export default function NewAdminOpportunityPage() {
   return (
-    <main className="mx-auto flex w-full max-w-[1080px] flex-col gap-8 px-[2vw] pb-16 pt-[14vh]">
+    <main className={`${styles.page} mx-auto w-full max-w-[1080px] px-[2vw] pb-16`}>
       <section className="rounded-[32px] border border-[#dde4ef] bg-white/90 px-7 py-7 shadow-[0_18px_56px_rgba(31,46,86,0.06)] sm:px-9">
         <div className="flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
           <div>
@@ -18,7 +19,7 @@ export default function NewAdminOpportunityPage() {
             </p>
           </div>
           <NavigationButton
-            className="inline-flex h-11 items-center justify-center rounded-full border border-[#d7dee9] px-5 text-[15px] font-bold text-[#4f5762] transition hover:border-[#182fc7] hover:text-[#182fc7]"
+            className={styles.secondary}
             href="/admin/opportunities"
           >
             Nazad na listu

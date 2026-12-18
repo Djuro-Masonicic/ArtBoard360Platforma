@@ -1,6 +1,10 @@
 import { NavigationButton } from "@/components/navigation-button";
 import { requireAdminSession } from "@/lib/admin-session";
-import { getArtists } from "@/services/artists";
+import { getAdminArtists } from "@/services/artists";
+import { redirect } from "next/navigation";
+import { AdminPagination, adminPageHref, adminPageNumber } from "@/components/admin-pagination";
+import styles from "@/components/admin-opportunities.module.css";
+import { AdminArtistAvatar } from "@/components/admin-artist-avatar";
 
 type AdminArtistsPageProps = {
   searchParams?: Promise<{
@@ -9,31 +13,24 @@ type AdminArtistsPageProps = {
   }>;
 };
 
-/**
- * Admin artist index.
- *
- * For now this uses the existing public artists endpoint, because the backend
- * already returns the data the admin needs for a simple overview. If we later
- * need hidden/draft artists, bulk moderation, or private account data, this
- * page can be switched to a dedicated admin-only API.
- */
+/** Admin-only artist index, including hidden profiles and account-email search. */
 export default async function AdminArtistsPage({ searchParams }: AdminArtistsPageProps) {
-  await requireAdminSession();
+  const { token } = await requireAdminSession();
 
   const resolvedSearchParams = (await searchParams) ?? {};
-  const page = Number(resolvedSearchParams.page ?? "1");
-  const safePage = Number.isFinite(page) && page > 0 ? page : 1;
+  const safePage = adminPageNumber(resolvedSearchParams.page);
   const search = resolvedSearchParams.search?.trim() ?? "";
 
-  const response = await getArtists({
+  const response = await getAdminArtists(token, {
     page: safePage,
     pageSize: 30,
     search: search || undefined,
     includeNsfw: true,
   });
+  if (safePage > response.meta.totalPages) redirect(adminPageHref("/admin/artists", response.meta.totalPages, { search }));
 
   return (
-    <main className="mx-auto flex w-full max-w-[1320px] flex-col gap-8 px-[2vw] pb-16 pt-[14vh]">
+    <main className={`${styles.page} mx-auto w-full max-w-[1320px] pb-16`}>
       <section className="rounded-[32px] border border-[#dde4ef] bg-white/90 px-7 py-7 shadow-[0_18px_56px_rgba(31,46,86,0.06)] sm:px-9">
         <p className="text-[13px] font-bold uppercase tracking-[0.28em] text-[#7f8794]">
           Admin
@@ -42,7 +39,7 @@ export default async function AdminArtistsPage({ searchParams }: AdminArtistsPag
           Umjetnici
         </h1>
         <p className="mt-4 max-w-[780px] text-[19px] leading-[1.45] text-[#4f5762]">
-          Pregled postojecih artist profila. Odavde admin brzo provjerava javni profil,
+          Pregled svih profila, uključujući nacrte i arhivu. Odavde admin provjerava javni profil,
           discipline, broj radova i osnovne kontakt podatke.
         </p>
       </section>
@@ -53,14 +50,15 @@ export default async function AdminArtistsPage({ searchParams }: AdminArtistsPag
             className="h-12 rounded-full border border-[#d7dee9] bg-white px-5 text-[16px] text-[#2f3138] outline-none transition focus:border-[#182fc7]"
             defaultValue={search}
             name="search"
-            placeholder="Pretrazi umjetnike po imenu, emailu ili disciplini..."
+            aria-label="Pretraga umjetnika"
+            placeholder="Pretraži ime, e-mail ili disciplinu..."
             type="text"
           />
           <button
-            className="inline-flex h-12 items-center justify-center rounded-full bg-[#182fc7] px-6 text-[16px] font-bold text-white transition hover:bg-[#1326a8]"
+            className={styles.primary}
             type="submit"
           >
-            Pretrazi
+            Pretraži
           </button>
         </form>
       </section>
@@ -99,16 +97,11 @@ export default async function AdminArtistsPage({ searchParams }: AdminArtistsPag
                   <tr className="border-b border-[#edf1f6] last:border-b-0" key={artist.id}>
                     <td className="px-6 py-4 align-middle">
                       <div className="flex items-center gap-4">
-                        <img
-                          alt=""
-                          className="h-14 w-14 rounded-full bg-[#eef2f7] object-cover"
-                          src={
+                        <AdminArtistAvatar src={
                             artist.profileThumbnailUrl ||
                             artist.profileImageUrl ||
-                            artist.thumbnailUrl ||
-                            "/placeholder-artist.svg"
-                          }
-                        />
+                            artist.thumbnailUrl
+                          }/>
                         <div className="min-w-0">
                           <div className="truncate text-[17px] font-bold text-[#2f3138]">
                             {artist.name}
@@ -116,6 +109,7 @@ export default async function AdminArtistsPage({ searchParams }: AdminArtistsPag
                           <div className="mt-1 truncate text-[14px] text-[#66707d]">
                             {artist.email || `/${artist.slug}`}
                           </div>
+                          {artist.isArchived || artist.isDraft ? <small className="text-xs text-[#737c8e]">{artist.isArchived ? "Arhiviran profil" : "Nacrt · nije javno objavljen"}</small> : null}
                         </div>
                       </div>
                     </td>
@@ -133,12 +127,12 @@ export default async function AdminArtistsPage({ searchParams }: AdminArtistsPag
                       {formatDate(artist.updatedAt)}
                     </td>
                     <td className="px-6 py-4 text-right align-middle">
-                      <NavigationButton
-                        className="inline-flex h-10 items-center justify-center rounded-full border border-[#d7dee9] px-5 text-[14px] font-bold text-[#2f3138] transition hover:border-[#182fc7] hover:text-[#182fc7]"
-                        href={`/artists/${artist.slug}`}
+                      {!artist.isDraft && !artist.isArchived ? <NavigationButton
+                        className={styles.secondary}
+                        href={`/umjetnik/${artist.slug}`}
                       >
                         Otvori profil
-                      </NavigationButton>
+                      </NavigationButton> : <span className="text-xs text-[#737c8e]">Nije javno</span>}
                     </td>
                   </tr>
                 ))
@@ -146,6 +140,7 @@ export default async function AdminArtistsPage({ searchParams }: AdminArtistsPag
             </tbody>
           </table>
         </div>
+        <AdminPagination page={safePage} totalPages={response.meta.totalPages} total={response.meta.total} path="/admin/artists" filters={{ search }}/>
       </section>
     </main>
   );
@@ -156,5 +151,6 @@ function formatDate(value: string) {
     day: "2-digit",
     month: "2-digit",
     year: "numeric",
+    timeZone: "Europe/Podgorica",
   }).format(new Date(value));
 }

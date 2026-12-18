@@ -8,11 +8,13 @@ import { requireAdminSession } from "@/lib/admin-session";
  * clear product placeholder instead of fake data. When the contact forms start
  * saving messages, this route can become the real inbox.
  */
+import styles from "@/components/admin-opportunities.module.css";
+
 export default async function AdminMessagesPage() {
   await requireAdminSession();
 
   return (
-    <main className="mx-auto flex w-full max-w-[1180px] flex-col gap-8 px-[2vw] pb-16 pt-[14vh]">
+    <main className={styles.page}>
       <section className="rounded-[34px] border border-[#dbe3ef] bg-white px-7 py-8 shadow-[0_24px_70px_rgba(31,46,86,0.08)] sm:px-10">
         <p className="text-[13px] font-bold uppercase tracking-[0.3em] text-[#7f8794]">
           Admin / U pripremi
@@ -26,7 +28,7 @@ export default async function AdminMessagesPage() {
         </p>
         <div className="mt-8">
           <NavigationButton
-            className="inline-flex h-12 items-center justify-center rounded-full bg-[#182fc7] px-7 text-[16px] font-bold text-white transition hover:bg-[#1326a8]"
+            className={styles.primary}
             href="/admin"
           >
             Nazad na admin panel

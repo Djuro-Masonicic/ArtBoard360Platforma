@@ -1,0 +1,22 @@
+.editor { display:grid;gap:24px;color:#282a2f; }
+.editor :is(input,textarea,select,button) { font-family:inherit;letter-spacing:normal; }
+.editor :is(input,textarea,select) { border-color:#e0e3ec;border-radius:14px;background:#f7f7f9;font-size:14px;font-weight:400; }
+.editor :is(input,textarea,select):focus { outline:2px solid #1877f2;outline-offset:2px; }
+.editor input:disabled { opacity:.55;cursor:not-allowed; }
+.editor :is(label,legend) { font-size:13px;font-weight:600;color:#4f5668; }
+.editor > section { border-color:#e5e7ed;border-radius:24px;background:white;box-shadow:0 10px 32px #171c3005; }
+.editor > section > p:first-child { font-size:11px;font-weight:700;letter-spacing:.09em;color:#747c8e; }
+.summary { display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding:16px 20px;border:1px solid #e0e3ec;border-radius:18px;background:#fff; }
+.summary p { margin:0;flex:1 1 240px;font-size:13px;line-height:1.6;color:#666f81; }
+.status { display:inline-flex;align-items:center;padding:6px 11px;border-radius:999px;background:#eceef3;font-size:11px;font-weight:700; }
+.actions { display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;position:sticky;bottom:14px;z-index:5;padding:14px 16px;border:1px solid #e3e5ec;border-radius:20px;background:#fffffff5;box-shadow:0 10px 36px #161b3115;backdrop-filter:blur(12px); }
+.decisions { display:flex;gap:9px;flex-wrap:wrap;justify-content:flex-end; }
+.primary { composes: ab-cta-primary from global; }
+.secondary { composes: ab-cta-secondary from global; }
+.primary,.secondary,.danger { display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:42px;padding:10px 17px;border-radius:999px;font-size:12px;font-weight:700;letter-spacing:.3px!important;cursor:pointer;text-decoration:none; }
+.primary { background:#282a2f;color:#fff;border:0; }
+.secondary { background:#fff;color:#282a2f;border:1px solid #d6d9e2; }
+.danger { color:#bd2143;background:transparent;border:0; }
+.danger:hover { background:#fff1f4; }
+.primary:disabled,.secondary:disabled,.danger:disabled { opacity:.5;cursor:not-allowed; }
+@media(max-width:600px) { .editor > section { padding:20px 16px; }.actions{bottom:8px;padding:12px}.decisions{width:100%;display:grid;grid-template-columns:1fr 1fr}.primary{grid-column:1/-1}.summary{padding:14px}.editor>section>div{min-width:0}.editor input,.editor select,.editor textarea{min-width:0} }

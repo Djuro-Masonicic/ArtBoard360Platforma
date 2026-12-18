@@ -163,6 +163,8 @@ function renderQr(model, { id, x = 90, y = 240, size = 240, bg, fg }) {
 }
 function renderPhysical(model, side, options, layout) {
   const id = layout.id;
+  const canvasWidth = layout.canvas?.width ?? 910, canvasHeight = layout.canvas?.height ?? 610;
+  const trimWidth = canvasWidth - 60, trimHeight = canvasHeight - 60;
   const label = (
     value,
     x,
@@ -222,7 +224,7 @@ function renderPhysical(model, side, options, layout) {
     const width = size.width * scale, height = size.height * scale;
     return `<svg data-qr-cover-crop="true" x="${x}" y="${y}" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" overflow="hidden"><image x="${(w - width) * px}" y="${(h - height) * py}" width="${width}" height="${height}" href="${safeImage(value)}" preserveAspectRatio="none"/></svg>`;
   };
-  let body = `<rect width="910" height="610" fill="${bg}"/>`;
+  let body = `<rect width="${canvasWidth}" height="${canvasHeight}" fill="${bg}"/>`;
   if (side === "front") {
     body += layout.front({
       c,
@@ -300,7 +302,7 @@ function renderPhysical(model, side, options, layout) {
     body += renderContacts(c, { id, x, muted, contact });
   }
   if (options.guides)
-    body += `<rect data-${id}="trim-guide" x="31.323" y="31.323" width="847.354" height="547.354" fill="none" stroke="${dark ? "rgba(255,255,255,.45)" : "rgba(10,12,20,.35)"}" stroke-width="2.646" stroke-dasharray="7.94 7.94"/>`;
+    body += `<rect data-${id}="trim-guide" x="31.323" y="31.323" width="${trimWidth - 2.646}" height="${trimHeight - 2.646}" fill="none" stroke="${dark ? "rgba(255,255,255,.45)" : "rgba(10,12,20,.35)"}" stroke-width="2.646" stroke-dasharray="7.94 7.94"/>`;
   const bleed = options.mode === "bleed";
   const horizontalGradient = (id, y, h) => {
     const length = 910 * Math.sin((Math.PI * 2) / 3) + h * 0.5,
@@ -308,7 +310,7 @@ function renderPhysical(model, side, options, layout) {
       dy = length * 0.5;
     return `<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${(910 - dx) / 2}" y1="${y + (h - dy) / 2}" x2="${(910 + dx) / 2}" y2="${y + (h + dy) / 2}"><stop stop-color="#0d74ff"/><stop offset=".35" stop-color="#783cff"/><stop offset=".65" stop-color="#fe171d"/><stop offset="1" stop-color="#ffd31b"/></linearGradient>`;
   };
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${bleed ? 910 : 850}" height="${bleed ? 610 : 550}" viewBox="${bleed ? "0 0 910 610" : "30 30 850 550"}" data-${id}-side="${side}"><defs><style>text{font-family:inherit}</style><clipPath id="basic-avatar"><circle cx="155" cy="365" r="65"/></clipPath>${horizontalGradient("basic-front-horizontal", 359, 6)}${horizontalGradient("basic-back-horizontal", 564, 46)}<linearGradient id="basic-vertical" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#0d74ff"/><stop offset=".35" stop-color="#783cff"/><stop offset=".68" stop-color="#fe171d"/><stop offset="1" stop-color="#ffd31b"/></linearGradient>${layout.defs || ""}</defs>${body}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${bleed ? canvasWidth : trimWidth}" height="${bleed ? canvasHeight : trimHeight}" viewBox="${bleed ? `0 0 ${canvasWidth} ${canvasHeight}` : `30 30 ${trimWidth} ${trimHeight}`}" data-${id}-side="${side}"><defs><style>text{font-family:inherit}</style><clipPath id="basic-avatar"><circle cx="155" cy="365" r="65"/></clipPath>${horizontalGradient("basic-front-horizontal", 359, 6)}${horizontalGradient("basic-back-horizontal", 564, 46)}<linearGradient id="basic-vertical" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#0d74ff"/><stop offset=".35" stop-color="#783cff"/><stop offset=".68" stop-color="#fe171d"/><stop offset="1" stop-color="#ffd31b"/></linearGradient>${layout.defs || ""}</defs>${body}</svg>`;
 }
 module.exports = {
   renderPhysical,

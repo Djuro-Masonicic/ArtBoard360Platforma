@@ -11,7 +11,6 @@ import QRCode from "qrcode";
 import { isEmail } from "class-validator";
 import { Prisma, type QrCardExport } from "@prisma/client";
 import {
-  hasNativeBleed,
   normalizeCardSocialContact,
   usesCover,
   type CardConfig,
@@ -122,6 +121,8 @@ export class QrCardsService {
     s: Awaited<ReturnType<QrCardsService["source"]>>,
     final = false,
   ) {
+    if (c.format !== undefined && !["standard", "wide"].includes(c.format))
+      throw new BadRequestException("Izaberi podržani format kartice.");
     if (
       !c.name.trim() ||
       /[\p{Cc}]/u.test(c.name) ||
@@ -259,7 +260,7 @@ export class QrCardsService {
         profileUrl: s.profileUrl,
         avatar: s.avatar,
         cover: s.choices.find((i) => i.id === config.imageId)?.url || null,
-        rendererVersion: hasNativeBleed(config.templateId) ? 4 : 1,
+        rendererVersion: 5,
       },
       hash = createHash("sha256")
         .update(JSON.stringify(snapshot))

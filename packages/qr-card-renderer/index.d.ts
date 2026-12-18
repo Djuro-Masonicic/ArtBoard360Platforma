@@ -8,6 +8,7 @@ export type CardConfig = {
   };
   selectedContacts: Array<"email" | "phone" | "instagram" | "behance">;
   imageId: string;
+  format?: "standard" | "wide";
   imageCrop?: { fit: "cover" | "contain"; zoom: number; x: number; y: number };
   templateId:
     | "basic"
@@ -39,6 +40,8 @@ export function usesCover(id: CardConfig["templateId"]): boolean;
 export function usesAvatar(id: CardConfig["templateId"]): boolean;
 export function supportsBranded(id: CardConfig["templateId"]): boolean;
 export function hasNativeBleed(id: CardConfig["templateId"]): boolean;
+export const cardFormats: ReadonlyArray<{ id: NonNullable<CardConfig["format"]>; label: string; widthMm: number; heightMm: number }>;
+export function cardDimensions(format?: CardConfig["format"]): { id: NonNullable<CardConfig["format"]>; label: string; widthMm: number; heightMm: number; bleedMm: number; printWidthMm: number; printHeightMm: number; pngWidth: number; pngHeight: number; printPngWidth: number; printPngHeight: number };
 export function normalizeCardSocialContact(platform: "instagram" | "behance", value: string): string | null;
 export function renderCard(
   model: CardRenderModel,

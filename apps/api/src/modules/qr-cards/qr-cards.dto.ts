@@ -40,6 +40,7 @@ export class CardConfigDto implements CardConfig {
   @IsIn(["email", "phone", "instagram", "behance"], { each: true })
   selectedContacts!: CardConfig["selectedContacts"];
   @IsString() @MaxLength(40) imageId!: string;
+  @IsOptional() @IsIn(["standard", "wide"]) format?: CardConfig["format"];
   @IsOptional() @IsObject() @ValidateNested() @Type(() => CardImageCropDto)
   imageCrop?: CardConfig["imageCrop"];
   @IsIn([

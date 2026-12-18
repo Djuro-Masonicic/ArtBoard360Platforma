@@ -63,12 +63,14 @@ export class ArtistSubmissionsController {
 
   @UseGuards(AdminAuthGuard)
   @Get()
+  @Header("Cache-Control", "private, no-store")
   listSubmissions(@Query() query: ListArtistSubmissionsQueryDto) {
     return this.artistSubmissionsService.listSubmissions(query);
   }
 
   @UseGuards(AdminAuthGuard)
   @Get(":id")
+  @Header("Cache-Control", "private, no-store")
   getSubmissionById(@Param("id", new ParseUUIDPipe({ version: "4" })) id: string) {
     return this.artistSubmissionsService.getSubmissionById(id);
   }
