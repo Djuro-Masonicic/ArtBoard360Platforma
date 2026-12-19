@@ -12,11 +12,25 @@ The render-smoke image adds only offline test code/jsQR to the exact API layers.
 Fixture images built with `.invalid` public origins are not the eventual public
 Web release; a production-origin Web rebuild gets its own image ID/scan/acceptance.
 
+The approved 85-file integration commit is
+`064a8d6dc35ce7becda05bfbcdce294f5d0c619b`. This follow-up changes only this
+operator document. Markdown is excluded by the existing source-fingerprint
+selection and Docker build allowlists; neither rule nor the receipt is changed.
+The verified fingerprint remains
+`e5855d1bfc2fbf296c48652251e18fae053cbf767c2e81793ffa16179f9efe33`.
+The guards below must still stop on any actual source/image mismatch.
+
 ## A. Local Windows PowerShell: offline image bundle
 
 No registry push. Run at the integration worktree; the script checks recorded
 image identities and source fingerprint before export. It does not read `.env`.
 These commands are instructions, not actions performed in this task.
+Archives are written outside OneDrive and the Git worktree, under
+`C:\Users\djuro\ArtBoard-Recovery\Native-Acceptance`. Existing archive/checksum
+or partial files cause a stop; nothing is overwritten or automatically deleted.
+The disk-space estimate conservatively counts both uncompressed image sizes,
+adds 25% archive overhead and reserves another 2 GiB. It is a preflight estimate,
+not a guarantee against another process consuming disk space during export.
 
 ```powershell
 $ErrorActionPreference = 'Stop'
@@ -29,21 +43,55 @@ if (@($receipt.images.PSObject.Properties.Value) -notcontains $apiId) { throw 'A
 if (@($receipt.images.PSObject.Properties.Value) -notcontains $smokeId) { throw 'Smoke receipt mismatch' }
 $sourceHash = node -e "process.stdout.write(require('./deployment/vps/test/source-fingerprint.cjs')(process.cwd()))"
 if ($LASTEXITCODE -ne 0 -or $sourceHash -ne $receipt.sourceHash) { throw 'Source changed: rebuild/review required' }
+$totalImageBytes = [long]0
 foreach ($imageId in @($apiId, $smokeId)) {
   $identity = docker image inspect $imageId --format '{{.Id}} {{.Os}} {{.Architecture}}'
   if ($LASTEXITCODE -ne 0 -or $identity -ne "$imageId linux amd64") { throw 'Image identity/architecture mismatch' }
+  $imageBytes = docker image inspect $imageId --format '{{.Size}}'
+  if ($LASTEXITCODE -ne 0 -or $imageBytes -notmatch '^\d+$') { throw 'Image size unavailable' }
+  $totalImageBytes += [long]$imageBytes
 }
-$bundleDir = Join-Path (Get-Location) 'deployment/vps/results/native-transfer'
+$bundleDir = [IO.Path]::GetFullPath('C:\Users\djuro\ArtBoard-Recovery\Native-Acceptance')
+$worktreeDir = [IO.Path]::GetFullPath((Get-Location).Path).TrimEnd('\')
+if ($bundleDir -match '(?i)(^|\\)OneDrive(?:[ -][^\\]*)?(\\|$)' -or
+    $bundleDir.Equals($worktreeDir, [StringComparison]::OrdinalIgnoreCase) -or
+    $bundleDir.StartsWith($worktreeDir + '\', [StringComparison]::OrdinalIgnoreCase)) { throw 'Archive directory must be outside OneDrive/worktree' }
+# Refuse junction/symlink redirection, including existing parent directories.
+$ancestor = $bundleDir
+while ($ancestor) {
+  if (Test-Path -LiteralPath $ancestor) {
+    $item = Get-Item -LiteralPath $ancestor -Force
+    if (-not $item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Unsafe archive directory or parent' }
+  }
+  $ancestor = [IO.Path]::GetDirectoryName($ancestor)
+}
 New-Item -ItemType Directory -Path $bundleDir -Force | Out-Null
 $archive = Join-Path $bundleDir 'artboard-native-corrected-p1.tar'
-if (Test-Path -LiteralPath $archive) { throw 'Bundle already exists: review it before replacing' }
-docker image save --output $archive $apiId $smokeId
-if ($LASTEXITCODE -ne 0) { throw 'Image save failed' }
-$archiveHash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
-[IO.File]::WriteAllText($archive + '.sha256', "$archiveHash  artboard-native-corrected-p1.tar`n", [Text.Encoding]::ASCII)
+$partial = $archive + '.partial'
+$checksum = $archive + '.sha256'
+foreach ($candidate in @($archive, $partial, $checksum)) {
+  if (Test-Path -LiteralPath $candidate) { throw "Existing bundle file: $candidate" }
+}
+$disk = [IO.DriveInfo]::new([IO.Path]::GetPathRoot($bundleDir))
+$requiredFree = [long][Math]::Ceiling($totalImageBytes * 1.25) + 2GB
+if (-not $disk.IsReady -or $disk.AvailableFreeSpace -lt $requiredFree) { throw 'Insufficient free space for safe image export' }
+Write-Host ('Free: {0:N2} GiB; required estimate: {1:N2} GiB' -f ($disk.AvailableFreeSpace / 1GB), ($requiredFree / 1GB))
+docker image save --output $partial $apiId $smokeId
+if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $partial)) { throw 'Image save failed; preserve any partial file for review' }
+if ((Get-Item -LiteralPath $partial).Length -le 0) { throw 'Empty image archive' }
+$archiveHash = (Get-FileHash -LiteralPath $partial -Algorithm SHA256).Hash.ToLowerInvariant()
+[IO.File]::Move($partial, $archive) # Refuses an existing destination.
+if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant() -ne $archiveHash) { throw 'Archive SHA256 changed after finalization' }
+$checksumStream = [IO.File]::Open($checksum, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::None)
+try {
+  $checksumBytes = [Text.Encoding]::ASCII.GetBytes("$archiveHash  artboard-native-corrected-p1.tar`n")
+  $checksumStream.Write($checksumBytes, 0, $checksumBytes.Length)
+} finally { $checksumStream.Dispose() }
+if ([IO.File]::ReadAllText($checksum).Trim() -ne "$archiveHash  artboard-native-corrected-p1.tar") { throw 'Checksum file verification failed' }
+Write-Host "Verified archive SHA256: $archiveHash"
 $target = Read-Host 'Approved deploy user@VPS hostname (SSH, not a public registry)'
 if ($target -notmatch '^[a-zA-Z0-9_.-]+@[a-zA-Z0-9_.-]+$') { throw 'Invalid SSH destination' }
-scp -- $archive ($archive + '.sha256') "${target}:~/"
+scp -- $archive $checksum "${target}:~/"
 if ($LASTEXITCODE -ne 0) { throw 'Transfer failed' }
 ```
 
@@ -56,6 +104,10 @@ This block performs three sequential offline tests. It samples Docker CPU/RAM/PI
 statistics and cgroup memory/PID peaks plus tmpfs/SHM usage while running. Sampling
 adds overhead and is not a production capacity benchmark. Synthetic fixtures are
 small; worst-case real-input capacity remains a separate measurement.
+The evidence directory remains mode 0700. Only the non-sensitive `images.json`
+inspection file becomes 0644 so UID 999 can read its individual read-only bind
+mount. Other evidence files retain umask 077 permissions; no directory is made
+traversable to other host users and no container security setting is changed.
 
 ```bash
 set -Eeuo pipefail
@@ -76,6 +128,7 @@ for IMAGE in "$API_ID" "$SMOKE_ID"; do
   test "$(sudo docker image inspect "$IMAGE" --format '{{.Id}} {{.Os}} {{.Architecture}}')" = "$IMAGE linux amd64"
 done
 EVIDENCE=$(mktemp -d "$HOME/artboard-native-p1.XXXXXXXX")
+test "$(stat -c '%a' "$EVIDENCE")" = 700
 TOKEN=${EVIDENCE##*/}
 OWN_LABEL="artboard.native-acceptance=$TOKEN"
 IDS=()
@@ -93,6 +146,10 @@ trap cleanup_containers EXIT
 sudo docker version --format '{{json .Server}}' > "$EVIDENCE/docker-server.json"
 printf '%s\n' "$HOST_SECURITY" > "$EVIDENCE/docker-security-options.json"
 sudo docker image inspect "$API_ID" "$SMOKE_ID" > "$EVIDENCE/images.json"
+# Non-sensitive image metadata only. Bind this file, never its protected parent.
+chmod 0644 -- "$EVIDENCE/images.json"
+test "$(stat -c '%a' "$EVIDENCE/images.json")" = 644
+test "$(stat -c '%a' "$EVIDENCE")" = 700
 # Verify the smoke image is the exact API rootfs plus test-only layers.
 sudo docker run --rm --network none --read-only --user 999:987 --cap-drop ALL \
   --security-opt no-new-privileges:true --security-opt apparmor=docker-default \
