@@ -1,17 +1,23 @@
 import { Type } from 'class-transformer';
 import { ArrayMaxSize, ArrayUnique, IsArray, IsIn, IsInt, IsNumber, IsOptional, IsString, IsUUID, Max, MaxLength, Min, ValidateNested } from 'class-validator';
 import type { PromotionConfig } from '@artboard/promotion-renderer';
-export class PanoramaCropDto {
-  @IsIn(['contain','cover']) fit!:'contain'|'cover';
+class CropPositionDto {
   @IsNumber() @Min(0.25) @Max(6) zoom!:number;
   @IsNumber() @Min(-100) @Max(200) x!:number;
   @IsNumber() @Min(-100) @Max(200) y!:number;
+}
+export class PanoramaCropDto extends CropPositionDto {
+  @IsIn(['contain','cover']) fit!:'contain'|'cover';
+}
+export class ArtworkCropDto extends CropPositionDto {
+  @IsIn(['layout','contain','cover']) fit!:'layout'|'contain'|'cover';
+  @IsOptional() @IsIn([1]) fitVersion?:1;
 }
 export class ArtworkEditDto {
   @IsUUID('4') artworkId!:string;
   @IsOptional() @IsString() @MaxLength(180) title?:string;
   @IsOptional() @IsString() @MaxLength(120) description?:string;
-  @IsOptional() @ValidateNested() @Type(()=>PanoramaCropDto) crop?:PanoramaCropDto;
+  @IsOptional() @ValidateNested() @Type(()=>ArtworkCropDto) crop?:ArtworkCropDto;
 }
 export class PromotionConfigDto implements PromotionConfig {
   @IsArray() @ArrayMaxSize(9) @ArrayUnique() @IsUUID('4',{each:true}) artworkIds!:string[];

@@ -72,13 +72,13 @@ export class PromotionsService implements OnModuleInit,OnModuleDestroy {
     if(!Array.isArray(edits)||edits.length>9||new Set(edits.map(e=>e.artworkId)).size!==edits.length||edits.some(e=>!c.artworkIds.includes(e.artworkId)))throw new BadRequestException('Provjeri radove za prilagođavanje.');
     for(const e of edits){
       if((e.title!==undefined&&(typeof e.title!=='string'||e.title.length>180))||(e.description!==undefined&&(typeof e.description!=='string'||e.description.length>120))||[e.title||'',e.description||''].some(t=>/[\p{Cc}]/u.test(t)))throw new BadRequestException('Provjeri tekst rada.');
-      const k=e.crop;if(k&&(!['cover','contain'].includes(k.fit)||!Number.isFinite(k.zoom)||k.zoom<0.25||k.zoom>6||[k.x,k.y].some(n=>!Number.isFinite(n)||n< -100||n>200)))throw new BadRequestException('Provjeri kadar rada.');
+      const k=e.crop;if(k&&(!['layout','cover','contain'].includes(k.fit)||(k.fitVersion!==undefined&&k.fitVersion!==1)||!Number.isFinite(k.zoom)||k.zoom<0.25||k.zoom>6||[k.x,k.y].some(n=>!Number.isFinite(n)||n< -100||n>200)))throw new BadRequestException('Provjeri kadar rada.');
     }
     if(c.collectionTitle!=null&&(typeof c.collectionTitle!=='string'||c.collectionTitle.length>180||/[\p{Cc}]/u.test(c.collectionTitle)))throw new BadRequestException('Provjeri naziv kolekcije.');
     if(final&&c.template===8&&!c.collectionTitle?.trim())throw new BadRequestException('Unesi naziv kolekcije za Grid Carousel.');
     const d=selected(c);
     if(final&&catalog.meta[d.code]![3]&&!source.avatar)throw new BadRequestException('Ovaj šablon koristi profilnu fotografiju. Dodaj je na profil ili izaberi drugi šablon.');
-    return {artworkIds:[...c.artworkIds],template:c.template,version:c.version,color:d.color as 'light'|'dark',language:c.language,name:c.name,instagram:c.instagram,title:c.title,...(c.publicationTitle?{publicationTitle:c.publicationTitle}:{}),...(edits.length?{artworkEdits:edits.map(e=>({artworkId:e.artworkId,...(e.title!==undefined?{title:e.title}:{}),...(e.description!==undefined?{description:e.description}:{}),...(e.crop?{crop:{fit:e.crop.fit,zoom:e.crop.zoom,x:e.crop.x,y:e.crop.y}}:{})})).sort((a,b)=>a.artworkId.localeCompare(b.artworkId))}:{}),...(c.collectionTitle?{collectionTitle:c.collectionTitle}:{}),...(c.sourceCollectionId?{sourceCollectionId:c.sourceCollectionId}:{}),...(c.template===9&&c.version===0?{panoramaCrop:crop||{fit:'cover' as const,zoom:1,x:50,y:50}}:{}),description:c.description,signature:c.signature};
+    return {artworkIds:[...c.artworkIds],template:c.template,version:c.version,color:d.color as 'light'|'dark',language:c.language,name:c.name,instagram:c.instagram,title:c.title,...(c.publicationTitle?{publicationTitle:c.publicationTitle}:{}),...(edits.length?{artworkEdits:edits.map(e=>({artworkId:e.artworkId,...(e.title!==undefined?{title:e.title}:{}),...(e.description!==undefined?{description:e.description}:{}),...(e.crop?{crop:{fit:e.crop.fit,zoom:e.crop.zoom,x:e.crop.x,y:e.crop.y,...(e.crop.fitVersion===1?{fitVersion:1 as const}:{})}}:{})})).sort((a,b)=>a.artworkId.localeCompare(b.artworkId))}:{}),...(c.collectionTitle?{collectionTitle:c.collectionTitle}:{}),...(c.sourceCollectionId?{sourceCollectionId:c.sourceCollectionId}:{}),...(c.template===9&&c.version===0?{panoramaCrop:crop||{fit:'cover' as const,zoom:1,x:50,y:50}}:{}),description:c.description,signature:c.signature};
   }
   async get(owner:string,page=1){
     await this.requireReady();const {source,account,instagram}=await this.source(owner);
@@ -87,7 +87,7 @@ export class PromotionsService implements OnModuleInit,OnModuleDestroy {
       tx.promotionGeneration.findMany({where:{artistAccountId:owner},orderBy:[{createdAt:'desc'},{id:'desc'}],take:12,skip:(page-1)*12}),
       tx.promotionGeneration.count({where:{artistAccountId:owner}}),promotionUsage(tx,owner,account.subscription)
     ]),{isolationLevel:'RepeatableRead'});
-    return {source,theme:account.uiTheme==='dark'?'dark':'light',draft:draft?{config:draft.config,revision:draft.revision,savedAt:draft.updatedAt}:{config:this.defaults(source,instagram),revision:0,savedAt:null},usage,available:this.storage.available&&this.generator.available,history:{items:items.map(publicGeneration),total,page,totalPages:Math.ceil(total/12)}};
+    return {source,theme:account.uiTheme==='dark'?'dark':'light',draft:draft?{config:draft.config,revision:draft.revision,savedAt:draft.updatedAt}:{config:this.defaults(source,instagram),revision:0,savedAt:null},usage,available:this.storage.available&&this.generator.available,renderers:this.generator.capabilities,history:{items:items.map(publicGeneration),total,page,totalPages:Math.ceil(total/12)}};
   }
   async save(owner:string,d:SavePromotionDto){
     await this.requireReady();const {source}=await this.source(owner),config=this.config(d.config,source);
@@ -102,14 +102,14 @@ export class PromotionsService implements OnModuleInit,OnModuleDestroy {
     await this.requireReady();const {source}=await this.source(owner),config=this.config(d.config,source,true);
     // Only selected, owned records enter the immutable job snapshot.
     const {collections,...snapshotSource}=source;
-    const snapshot:PromotionSnapshot={config,source:{...snapshotSource,works:config.artworkIds.map(id=>{const w=source.works.find(w=>w.id===id)!;if(rendererVersionFor(config)>=8)return w;const {description,...legacy}=w;return legacy;})},rendererVersion:rendererVersionFor(config)},contentHash=hash(snapshot);
+    const snapshot:PromotionSnapshot={config,source:{...snapshotSource,works:config.artworkIds.map(id=>{const w=source.works.find(w=>w.id===id)!;if(rendererVersionFor(config,source)>=8)return w;const {description,...legacy}=w;return legacy;})},rendererVersion:rendererVersionFor(config,source)},contentHash=hash(snapshot);
     return this.prisma.$transaction(async tx=>{
       const account=await this.lock(tx,owner);
       const old=await tx.promotionGeneration.findUnique({where:{artistAccountId_operationKey:{artistAccountId:owner,operationKey:d.operationKey}}});
       if(old){if(old.contentHash!==contentHash)throw new ConflictException('Zahtjev je već vezan za drugi sadržaj.');return publicGeneration(old);}
       const same=await tx.promotionGeneration.findFirst({where:{artistAccountId:owner,contentHash,status:{not:'FAILED'}}});
       if(same)return publicGeneration(same);
-      if(!this.storage.available||!this.generator.available)throw new ServiceUnavailableException('Generisanje trenutno nije podešeno. Draft i pregled su dostupni.');
+      if(!this.storage.available||!(this.generator.availableFor?.(config,source)??this.generator.available))throw new ServiceUnavailableException('Generisanje trenutno nije podešeno. Draft i pregled su dostupni.');
       const usage=await promotionUsage(tx,owner,account.subscription);
       if(usage.remaining<=0)throw new ForbiddenException('Iskorišćena uključena kvota. Potreban je kupljeni set objava.');
       if(await tx.promotionGeneration.count({where:{artistAccountId:owner,status:{in:['QUEUED','PROCESSING']}}})>=2)throw new ConflictException('Sačekaj završetak započetih objava.');
@@ -148,7 +148,10 @@ export class PromotionsService implements OnModuleInit,OnModuleDestroy {
     try{
       const token=randomUUID(),lease=new Date(Date.now()+240000);
       const row=await this.prisma.$transaction(async tx=>{
-        const rows=await tx.$queryRaw<Array<{id:string}>>`SELECT "id" FROM "PromotionGeneration" WHERE "status"='QUEUED' OR ("status"='PROCESSING' AND "leaseUntil"<now()) ORDER BY "createdAt" LIMIT 1 FOR UPDATE SKIP LOCKED`;
+        // A browserless worker leaves historical/other layouts queued, rather
+        // than claiming and failing jobs it cannot render. Claims/leases stay PG-owned.
+        const browserAvailable=this.generator.capabilities?.chromium??this.generator.available;
+        const rows=await tx.$queryRaw<Array<{id:string}>>`SELECT "id" FROM "PromotionGeneration" WHERE ("status"='QUEUED' OR ("status"='PROCESSING' AND "leaseUntil"<now())) AND (${browserAvailable} OR ("snapshot"->>'rendererVersion' IN ('11','12','13') OR ("snapshot"->>'rendererVersion'='10' AND "snapshot"#>>'{config,template}'='0' AND "snapshot"#>>'{config,version}'='0'))) ORDER BY "createdAt" LIMIT 1 FOR UPDATE SKIP LOCKED`;
         if(!rows[0])return null;
         const old=await tx.promotionGeneration.findUniqueOrThrow({where:{id:rows[0].id}});
         if(old.attempts>=3){await tx.promotionGeneration.update({where:{id:old.id},data:{status:'FAILED',completedAt:new Date(),errorCode:'WORKER_INTERRUPTED',leaseUntil:null,leaseToken:null}});return null;}

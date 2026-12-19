@@ -1,5 +1,6 @@
 export interface PanoramaCrop {fit:'contain'|'cover';zoom:number;x:number;y:number}
-export interface ArtworkEdit {artworkId:string;title?:string;description?:string;crop?:PanoramaCrop}
+export interface ArtworkCrop {fit:'layout'|'contain'|'cover';zoom:number;x:number;y:number;fitVersion?:1}
+export interface ArtworkEdit {artworkId:string;title?:string;description?:string;crop?:ArtworkCrop}
 export interface PromotionConfig {
   artworkIds:string[]; template:number; version:number; color:'light'|'dark'; language:'ME'|'EN';
   name:string; instagram:string; title:string|null; collectionTitle?:string|null; description:string; signature:'logo'|'instagram';
@@ -18,7 +19,7 @@ export const CURRENT_RENDERER_VERSION:number;
 export function selectionRules(c:Pick<PromotionConfig,'template'|'version'>):{min:number;max:number;carousel:boolean;hint:string};
 export function generationIssues(c:PromotionConfig):string[];
 export function cropMetrics(width:number,height:number,crop:PanoramaCrop):{scale:number;cropped:number};
-export function rendererVersionFor(c:Pick<PromotionConfig,'template'|'version'>&Partial<Pick<PromotionConfig,'artworkEdits'>>):number;
+export function rendererVersionFor(c:Pick<PromotionConfig,'template'|'version'>&Partial<PromotionConfig>,source?:PromotionSource):number;
 export function editorPatch(state:any,patch:any,source:PromotionSource):any;
 export function selected(c:PromotionConfig,rendererVersion?:number):{template:string;version:string;code:string;color:string;slides:number};
 export function css(s:string):Record<string,string>;
@@ -30,3 +31,8 @@ export function view(theme:string,s:any,source:PromotionSource,update:(p:any)=>v
 export function renderUi(theme:string,v:any,h:any,F:any,graphicElement?:any):any;
 export function renderGraphic(theme:string,v:any,h:any,F:any):any;
 export function graphicHTML(snapshot:{config:PromotionConfig;source:PromotionSource;rendererVersion?:number},slide?:number):string;
+export type PromotionImageSizes=Record<string,{src:string;width:number;height:number}>;
+export function supportsSvgClassic(config:Pick<PromotionConfig,'template'|'version'|'name'|'instagram'>):boolean;
+export function graphicSvg(snapshot:{config:PromotionConfig;source:PromotionSource;rendererVersion?:number},slide?:number,sizes?:PromotionImageSizes):string|null;
+
+export function supportsSvg(config:Pick<PromotionConfig,'template'|'version'>&Partial<PromotionConfig>,source?:PromotionSource):boolean;

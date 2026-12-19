@@ -5,6 +5,9 @@ type UiNodeProps = { children?: ReactNode; "data-ab"?: string; "data-ab-layout"?
 // Only the editor's native controls use this adapter. renderGraphic and exports
 // continue to use React's createElement without any UI styling.
 export function promotionUiElement(type: Parameters<typeof createElement>[0], props: Record<string, unknown> | null, ...children: ReactNode[]) {
+  if(type==='input'&&props&&typeof props.value==='string'&&(!props.type||props.type==='text')){
+    props={...props,maxLength:props.maxLength??180};
+  }
   const textStyle = props?.style as CSSProperties | undefined;
   if (props && textStyle && Number(textStyle.fontWeight) > 700) {
     props = { ...props, style: { ...textStyle, fontWeight: 700 } };

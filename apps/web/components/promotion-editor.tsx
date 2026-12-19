@@ -4,9 +4,11 @@ import { UiLoadingOverlay } from "./ui-loading-overlay";
 import { useEditorValidation } from './editor-validation-notice';
 import { EditorFeedbackNotice } from './editor-feedback-notice';
 import { promotionCheckoutIssues } from '@/lib/editor-validation';
-import { createElement,Fragment,useEffect,useMemo,useRef,useState } from 'react';
-import { generationIssues,editorPatch,configFromState,configKey,contentKey,initialState,renderGraphic,renderUi,selected,view } from '@artboard/promotion-renderer';
+import { createElement,Fragment,useDeferredValue,useEffect,useMemo,useRef,useState } from 'react';
+import { generationIssues,editorPatch,configFromState,configKey,contentKey,initialState,renderGraphic,renderUi,selected,supportsSvgClassic,supportsSvg,view } from '@artboard/promotion-renderer';
+import { usePromotionSvgImages } from './promotion-svg-images';
 import type { PromotionData,PromotionVersion } from '@/lib/promotions';
+import { promotionEditorConfig } from '@/lib/promotions';
 import { promotionRequest } from '@/services/promotions';
 import { useAccountTheme } from '@/lib/use-account-theme';
 import { ChevronLeft,ChevronRight } from 'lucide-react';
@@ -17,12 +19,18 @@ import './promotion-editor.css';
 import { promotionUiElement } from './promotion-ui-element';
 
 export function PromotionEditor({initial}:{initial:PromotionData}){
-  const [data,setData]=useState(initial),[state,setState]=useState(()=>initialState(initial.draft.config,initial.source,initial.usage));
+  const [data,setData]=useState(initial),[state,setState]=useState(()=>initialState(promotionEditorConfig(initial.draft.config),initial.source,initial.usage));
   const [saved,setSaved]=useState(configKey(initial.draft.config)),[revision,setRevision]=useState(initial.draft.revision),[savedAt,setSavedAt]=useState(initial.draft.savedAt);
   const [busy,setBusy]=useState(false),[generating,setGenerating]=useState(false),[message,setMessage]=useState(''),[error,setError]=useState(false),[success,setSuccess]=useState(false);
   const {theme,changeTheme,error:themeError}=useAccountTheme(initial.theme),root=useRef<HTMLDivElement>(null),operation=useRef<{signature:string;key:string}|null>(null),alive=useRef(true);
   const validation=useEditorValidation(step=>setState((s:any)=>({...s,tab:Number(step)})),root);
   const config=useMemo(()=>configFromState(state,data.source),[state,data.source]),signature=configKey(config),savedSignature=signature===saved;
+  const nativeImageSizes=usePromotionSvgImages(config,data.source);
+  // Keep typing/slider input at normal priority; expensive graphic updates can
+  // follow it without issuing a server preview or changing the saved config.
+  const graphicState=useDeferredValue(state);
+  const graphicValues=useMemo(()=>view(theme,{...graphicState,nativeImageSizes},data.source,()=>{},{history:[]},data.usage),[theme,graphicState,nativeImageSizes,data.source,data.usage]);
+  const renderReady=data.available&&(!data.renderers||data.renderers.chromium||((data.renderers.svg&&supportsSvg(config,data.source))||(data.renderers.svgClassic&&supportsSvgClassic(config))));
   const same=data.history.items.find(v=>v.status==='READY'&&v.contentKey===contentKey(config,data.source));
   const swipe=useRef<{x:number;y:number}|null>(null);
   const [libraryQuery,setLibraryQuery]=useState(''),[libraryCollection,setLibraryCollection]=useState('all');
@@ -58,7 +66,7 @@ export function PromotionEditor({initial}:{initial:PromotionData}){
     const headerObserver=new ResizeObserver(()=>el.style.setProperty('--promotion-header-height',`${header?.getBoundingClientRect().height||68}px`));if(header)headerObserver.observe(header);
     const fit=()=>{el.querySelectorAll<HTMLElement>('[data-ab-stage]').forEach(n=>{const width=n.clientWidth,units=Number(n.dataset.abUnits)||1;n.style.setProperty('--s',String(width/(1080*units)));});};
     fit();const observer=new ResizeObserver(fit);observer.observe(el);const frame=requestAnimationFrame(fit);return()=>{observer.disconnect();headerObserver.disconnect();cancelAnimationFrame(frame);};
-  },[state,theme,data.history]);
+  },[state.tab,state.tpl,state.ver,state.sel.length,theme,data.history]);
   useEffect(()=>{root.current?.querySelector('[data-ab-step][aria-current="step"]')?.scrollIntoView({block:'nearest',inline:'nearest'});},[state.tab]);
   // Resume status tracking from durable jobs after a page reload; it never starts
   // another generation or writes a draft merely because the editor opened.
@@ -82,6 +90,7 @@ export function PromotionEditor({initial}:{initial:PromotionData}){
   }
   async function generate(){
     if(busy)return;
+    if(!same&&!renderReady){setMessage('Generisanje izabranog šablona trenutno nije dostupno. Draft i pregled su dostupni.');setError(true);return;}
     const issues=promotionCheckoutIssues(config.name,generationIssues(config));if(!same&&validation.reject(issues)){setError(true);setSuccess(false);setMessage('');return;}
     if(!same&&data.usage.remaining<=0){window.location.assign('/placanje?proizvod=dopuna-generatora');return;}
     setBusy(true);setGenerating(!same);setMessage('');setError(false);setSuccess(false);
@@ -116,7 +125,8 @@ export function PromotionEditor({initial}:{initial:PromotionData}){
   const history=data.history.items.map(v=>({t:`${v.design.template} · ${v.design.version} · ${v.design.color==='dark'?'Tamna':'Svijetla'}`,m:`${new Date(v.createdAt).toLocaleDateString('sr-Latn-ME')} · ${v.design.slides} slajd${v.design.slides===1?'':'a'} · 3:4 · PNG${v.status==='FAILED'?' · Neuspješno':v.status!=='READY'?' · U obradi':''}`,bg:'#eef0f4',thumbnail:v.status==='READY'?`/api/artist/promotions/generations/${v.id}/download/thumbnail`:undefined,download:async()=>{if(v.status!=='READY'||busy)return;setBusy(true);try{await download(v);setMessage('Preuzimanje je pokrenuto.');setSuccess(true);setError(false);}catch(e){setMessage((e as Error).message);setError(true);}finally{setBusy(false);}},ready:v.status==='READY'}));
   async function moreHistory(){if(busy)return;setBusy(true);try{const next=await promotionRequest<PromotionData>(`?page=${data.history.page+1}`);setData(d=>({...d,history:{...next.history,items:[...d.history.items,...next.history.items]}}));}catch(e){setMessage((e as Error).message);setError(true);}finally{setBusy(false);}}
   const actions={save,generate,changeTheme,busy,generating,error,success,same:Boolean(same),message:themeError||message,history,historyTotal:data.history.total,hasMore:data.history.page<data.history.totalPages,moreHistory,savedText:!savedSignature?'Nije sačuvano — generisanje koristi trenutne izmjene.':savedAt?`Sačuvano ${new Date(savedAt).toLocaleString('sr-Latn-ME')}`:'Nije sačuvano — generisanje koristi trenutne izmjene.'};
-  const v=view(theme,{...state,plan:data.usage.plan==='PREMIUM'?'premium':data.usage.used?'free0':'free1',used:data.usage.used,extra:data.usage.purchased},data.source,update,actions,data.usage);
+  const v=view(theme,{...state,nativeImageSizes,plan:data.usage.plan==='PREMIUM'?'premium':data.usage.used?'free0':'free1',used:data.usage.used,extra:data.usage.purchased},data.source,update,actions,data.usage);
+  v.graphicValues=graphicValues;
   // Keep the action clickable so validation can open the missing field's panel.
   v.generationBlocked=false;
   const scopedWorks=v.works,fold=(value:string)=>value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase().replace(/đ/g,'dj'),search=fold(libraryQuery.trim());
@@ -148,7 +158,7 @@ export function PromotionEditor({initial}:{initial:PromotionData}){
       <div className="promotion-overview-heading"><strong>Svi slajdovi zajedno</strong><span>kako se nastavljaju pri prevlačenju</span></div>
       <div className="promotion-overview-mat"><div className="promotion-overview-slides">
         {Array.from({length:count},(_,i)=><div key={i} className="promotion-overview-frame" data-slide={i+1}>
-          {renderGraphic(theme,view(theme,{...state,slide:i},data.source,()=>{},{history:[]},data.usage),createElement,Fragment)}
+          {renderGraphic(theme,view(theme,{...graphicState,nativeImageSizes,slide:i},data.source,()=>{},{history:[]},data.usage),createElement,Fragment)}
         </div>)}
       </div></div>
       <p className="promotion-overview-note">ZIP sadrži pojedinačne slajdove i spojenu PNG sliku svih slajdova u punoj rezoluciji.</p>
@@ -156,6 +166,6 @@ export function PromotionEditor({initial}:{initial:PromotionData}){
   }
   // Operation feedback lives outside the scrollable preview, in a body portal.
   v.hasFlash=false;
-  if(!data.available){v.hasFlash=true;v.flashText='Generisanje nije dostupno dok se ne podese privatni storage i Chrome. Draft i pregled su dostupni.';}
+  if(!renderReady){v.hasFlash=true;v.flashText='Generisanje izabranog šablona trenutno nije dostupno. Draft i pregled su dostupni.';}
   return <div ref={root} className="promotion-root" data-theme={theme} data-busy={busy?'true':'false'} data-status={error?'error':success?'success':'idle'}>{validation.notice}<EditorFeedbackNotice message={themeError||message} tone={themeError||error?'error':success?'success':'info'} theme={theme} marker="promo-feedback" /><UiLoadingOverlay active={generating} label="Pripremamo tvoju objavu" detail="Generišemo slajdove i fajlove za preuzimanje." />{busy && !generating ? <UiLoader className="promotion-loading-state" variant="inline" label="Obrađujemo zahtjev…" /> : null}{renderUi(theme,v,promotionUiElement,Fragment,createElement)}</div>;
 }

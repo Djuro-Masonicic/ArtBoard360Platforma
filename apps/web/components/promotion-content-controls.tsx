@@ -1,7 +1,7 @@
 "use client";
 import { useEffect,useLayoutEffect,useRef,useState } from 'react';
 import { cropMetrics,selectionRules } from '@artboard/promotion-renderer';
-import type { PanoramaCrop,PromotionConfig,PromotionSource } from '@artboard/promotion-renderer';
+import type { ArtworkCrop,PanoramaCrop,PromotionConfig,PromotionSource } from '@artboard/promotion-renderer';
 import { Search,SlidersHorizontal,X } from 'lucide-react';
 
 export function PromotionLibraryFilters({query,collectionId,collections,total,visible,onQuery,onCollection,onReset}:{query:string;collectionId:string;collections:NonNullable<PromotionSource['collections']>;total:number;visible:number;onQuery:(value:string)=>void;onCollection:(value:string)=>void;onReset:()=>void}){
@@ -82,11 +82,13 @@ export function PromotionArtworkControls({config,source,editWorkId,update}:{conf
     <p>{config.template===9&&config.version===1?'Kadar se odnosi na ovaj rad. Naslov kolaža u kartici Tekst je zajednički za cijelu objavu.':'Naslov i opis u kartici Tekst odnose se na ovaj rad. Promjene važe samo za objavu i ostaju vezane za rad kada promijeniš redosljed.'}</p>
     {config.template===8&&<label>Naziv ovog rada<input aria-label="Naziv ovog rada" value={edit?.title??work.title??''} maxLength={180} onChange={e=>set({title:e.target.value})}/></label>}
     {!(config.template===9&&config.version===0)&&<>
-      <label>Kadar ovog rada<select aria-label="Kadar ovog rada" value={edit?.crop?.fit||'layout'} onChange={e=>set({crop:e.target.value==='layout'?undefined:{...crop,fit:e.target.value as PanoramaCrop['fit']}})}><option value="layout">Prema šablonu</option><option value="contain">Prikaži cijeli rad</option><option value="cover">Ispuni kadar</option></select></label>
-      <label>Uvećanje rada · {crop.zoom.toFixed(2)}×<input aria-label="Uvećanje rada" type="range" min="0.25" max="6" step="0.01" value={crop.zoom} onChange={e=>set({crop:{...crop,zoom:Number(e.target.value)}})}/></label>
-      <label>Horizontalni položaj rada · {crop.x}%<input aria-label="Horizontalni položaj rada" type="range" min="-100" max="200" value={crop.x} onChange={e=>set({crop:{...crop,x:Number(e.target.value)}})}/></label>
-      <label>Vertikalni položaj rada · {crop.y}%<input aria-label="Vertikalni položaj rada" type="range" min="-100" max="200" value={crop.y} onChange={e=>set({crop:{...crop,y:Number(e.target.value)}})}/></label>
+      <label>Kadar ovog rada<select aria-label="Kadar ovog rada" value={crop.fit} onChange={e=>set({crop:{...crop,fit:e.target.value as ArtworkCrop['fit'],fitVersion:1}})}><option value="layout">Prema šablonu</option><option value="contain">Prikaži cijeli rad</option><option value="cover">Ispuni kadar</option></select></label>
+      <label>Uvećanje rada · {crop.zoom.toFixed(2)}×<input aria-label="Uvećanje rada" disabled={crop.fit==='layout'} type="range" min="0.25" max="6" step="0.01" value={crop.zoom} onChange={e=>set({crop:{...crop,zoom:Number(e.target.value)}})}/></label>
+      <label>Horizontalni položaj rada · {crop.x}%<input aria-label="Horizontalni položaj rada" disabled={crop.fit==='layout'} type="range" min="-100" max="200" value={crop.x} onChange={e=>set({crop:{...crop,x:Number(e.target.value)}})}/></label>
+      <label>Vertikalni položaj rada · {crop.y}%<input aria-label="Vertikalni položaj rada" disabled={crop.fit==='layout'} type="range" min="-100" max="200" value={crop.y} onChange={e=>set({crop:{...crop,y:Number(e.target.value)}})}/></label>
+      {crop.fit==='layout'&&<p>Koristi se izvorni raspored šablona. Za ručno kadriranje izaberi „Ispuni kadar” ili „Prikaži cijeli rad”.</p>}
       <p>Kadar se primjenjuje na prikaze ovog rada u izabranom šablonu. Provjeri i sve slajdove zajedno; naslov i opis prikazuju se tamo gdje ih šablon koristi.</p>
+      <p>Za dodatno pomjeranje uvećaj rad. Pri 1× jedna osa može već potpuno popuniti kadar. Vrijednosti položaja izvan 0–100% mogu otkriti prazne rubove.</p>
     </>}
     <button className="ab-cta-secondary" type="button" onClick={()=>update({artworkEdits:edits.filter(e=>e.artworkId!==id)})}>Vrati podešavanja ovog rada</button>
   </section>;

@@ -2,7 +2,8 @@ import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { chromium } from 'playwright-core';
 import { existsSync,readFileSync } from 'node:fs';
 import { resolve,dirname } from 'node:path';
-import { graphicHTML,selected,type PromotionConfig,type PromotionSource } from '@artboard/promotion-renderer';
+import { graphicHTML,selected,supportsSvg,type PromotionConfig,type PromotionSource } from '@artboard/promotion-renderer';
+import { generateSvgPromotion,svgPromotionAvailable,usesSvgPromotion } from './promotion-svg.generator';
 import { R2StorageService } from '../../storage/r2-storage.service';
 import { env } from '../../config/env';
 export type PromotionSnapshot={config:PromotionConfig;source:PromotionSource;rendererVersion:number};
@@ -16,14 +17,19 @@ export class PromotionGenerator {
   private executable(){
     return promotionChromeExecutable();
   }
-  get available(){return Boolean(this.executable());}
-  async generate(snapshot:PromotionSnapshot,onSlide:(body:Buffer,slide:number)=>Promise<void>){
-    const executablePath=this.executable();if(!executablePath)throw new ServiceUnavailableException('Chrome za generisanje nije podešen.');
+  get capabilities(){return {svgClassic:svgPromotionAvailable(),svg:svgPromotionAvailable(),chromium:Boolean(this.executable())};}
+  get available(){return this.capabilities.svgClassic||this.capabilities.chromium;}
+  availableFor(config:PromotionConfig,source?:PromotionSource){return supportsSvg(config,source)&&svgPromotionAvailable()||Boolean(this.executable());}
+  async generate(snapshot:PromotionSnapshot,onSlide:(body:Buffer,slide:number)=>Promise<void>,signal?:AbortSignal){
+    signal?.throwIfAborted();
+    const native=usesSvgPromotion(snapshot),executablePath=native?undefined:this.executable();
+    if(!native&&!executablePath)throw new ServiceUnavailableException('Chrome za ovaj šablon nije podešen.');
     const source=JSON.parse(JSON.stringify(snapshot.source)) as PromotionSource;
     // All URLs were resolved from the authenticated source records before queueing.
     // Chromium itself cannot reach the network; only normalized data images enter it.
-    for(const w of source.works)w.imageUrl=await this.r2.readQrSourceImage(w.imageUrl,4500);
-    if(source.avatar)source.avatar=await this.r2.readQrSourceImage(source.avatar);
+    for(const w of source.works){signal?.throwIfAborted();w.imageUrl=await this.r2.readQrSourceImage(w.imageUrl,4500);}
+    if(source.avatar){signal?.throwIfAborted();source.avatar=await this.r2.readQrSourceImage(source.avatar);}
+    if(native){await generateSvgPromotion({...snapshot,source},onSlide,signal);return;}
     const fontRoot=resolve(dirname(require.resolve('@artboard/promotion-renderer')),'../../apps/web/app/fonts');
     const fonts=[[400,'Regular'],[500,'Medium'],[600,'SemiBold'],[700,'Bold'],[800,'Black'],[900,'Black']].map(([weight,name])=>{
       const file=resolve(fontRoot,`Alcyone-${name}.woff2`);
