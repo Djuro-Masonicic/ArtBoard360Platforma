@@ -5,7 +5,7 @@ import { useEffect, useRef } from "react";
 import { NavigationButton } from "@/components/navigation-button";
 
 const ABOUT_LOTTIE_URL =
-  "https://cdn.prod.website-files.com/681b5dac4415aa941af374fe/68f4f062fc3519b5434effe0_4281a7b7e680ccf7ad6814951320987a_home--about-us.json";
+  "https://pub-a9581a241dac41e7afe35c382ed6f17e.r2.dev/legacy-webflow/site/681b5dac4415aa941af374fe/68f4f062fc3519b5434effe0_4281a7b7e680ccf7ad6814951320987a_home--about-us.json";
 
 /**
  * About section for the homepage.

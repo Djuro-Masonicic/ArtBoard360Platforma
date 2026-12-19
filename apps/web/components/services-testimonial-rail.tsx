@@ -6,7 +6,7 @@ import { UserRound } from "lucide-react";
 
 import styles from "@/app/usluge/services-page.module.css";
 
-const avatarRoot = "https://cdn.prod.website-files.com/682769f4e1ebd752d0c3e3ec";
+const avatarRoot = "https://pub-a9581a241dac41e7afe35c382ed6f17e.r2.dev/legacy-webflow/site/682769f4e1ebd752d0c3e3ec";
 
 export type SharedTestimonial = {
   author: string;

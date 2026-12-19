@@ -13,7 +13,7 @@ export const metadata: Metadata = {
     "Dizajn, fotografija, video, digitalni marketing i profesionalne usluge za umjetnike.",
 };
 
-const assetRoot = "https://cdn.prod.website-files.com/681b5dac4415aa941af374fe";
+const assetRoot = "https://pub-a9581a241dac41e7afe35c382ed6f17e.r2.dev/legacy-webflow/site/681b5dac4415aa941af374fe";
 
 const heroImages = [
   `${assetRoot}/687cc9e8daebd9a75c7256a0_img--services-hero-01.webp`,

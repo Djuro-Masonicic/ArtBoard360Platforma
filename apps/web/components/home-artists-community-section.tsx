@@ -17,34 +17,34 @@ type ShowcaseArtist = {
 
 const fallbackArtists: ShowcaseArtist[] = [
   createFallbackArtist("jelena-markovic", "Jelena Marković", "Slikarstvo · Fotografija", [
-    "https://cdn.prod.website-files.com/681b5dac4415aa941af374fe/68cd97ded342a415469018a2_Posteri%20bijela%20pozadina.jpg",
+    "https://pub-a9581a241dac41e7afe35c382ed6f17e.r2.dev/legacy-webflow/site/681b5dac4415aa941af374fe/68cd97ded342a415469018a2_Posteri%20bijela%20pozadina.jpg",
   ]),
   createFallbackArtist("marko-petrovic", "Marko Petrović", "Ilustracija · Grafika", [
-    "https://cdn.prod.website-files.com/681b5dac4415aa941af374fe/68cd96e6de09f2258b4b2e86_compressed_New%20Cover.jpg",
+    "https://pub-a9581a241dac41e7afe35c382ed6f17e.r2.dev/legacy-webflow/site/681b5dac4415aa941af374fe/68cd96e6de09f2258b4b2e86_compressed_New%20Cover.jpg",
   ]),
   createFallbackArtist("ana-vujovic", "Ana Vujović", "Skulptura · Instalacija", [
-    "https://cdn.prod.website-files.com/681b5dac4415aa941af374fe/687cc9e8daebd9a75c7256a0_img--services-hero-01.webp",
+    "https://pub-a9581a241dac41e7afe35c382ed6f17e.r2.dev/legacy-webflow/site/681b5dac4415aa941af374fe/687cc9e8daebd9a75c7256a0_img--services-hero-01.webp",
   ]),
   createFallbackArtist("nikola-djuric", "Nikola Đurić", "Fotografija · Video", [
-    "https://cdn.prod.website-files.com/681b5dac4415aa941af374fe/68cd99d9de2f761450019f76_compressed_8325870%20copy.jpg",
+    "https://pub-a9581a241dac41e7afe35c382ed6f17e.r2.dev/legacy-webflow/site/681b5dac4415aa941af374fe/68cd99d9de2f761450019f76_compressed_8325870%20copy.jpg",
   ]),
   createFallbackArtist("sara-radulovic", "Sara Radulović", "Slikarstvo · Kolaž", [
-    "https://cdn.prod.website-files.com/681b5dac4415aa941af374fe/68cd96e6bd78268dd268e150_compressed_3aa42524-604f-41a4-8ca7-74aa5aa20dd3%20copy.jpg",
+    "https://pub-a9581a241dac41e7afe35c382ed6f17e.r2.dev/legacy-webflow/site/681b5dac4415aa941af374fe/68cd96e6bd78268dd268e150_compressed_3aa42524-604f-41a4-8ca7-74aa5aa20dd3%20copy.jpg",
   ]),
   createFallbackArtist("luka-kovacevic", "Luka Kovačević", "Grafički dizajn · Print", [
-    "https://cdn.prod.website-files.com/681b5dac4415aa941af374fe/687cc9e86da8dd5b2a7c9446_img--services-hero-05.webp",
+    "https://pub-a9581a241dac41e7afe35c382ed6f17e.r2.dev/legacy-webflow/site/681b5dac4415aa941af374fe/687cc9e86da8dd5b2a7c9446_img--services-hero-05.webp",
   ]),
   createFallbackArtist("milica-perovic", "Milica Perović", "Keramika · Skulptura", [
-    "https://cdn.prod.website-files.com/681b5dac4415aa941af374fe/68cd97dde8f1a160138d7f0f_Magazin.jpg",
+    "https://pub-a9581a241dac41e7afe35c382ed6f17e.r2.dev/legacy-webflow/site/681b5dac4415aa941af374fe/68cd97dde8f1a160138d7f0f_Magazin.jpg",
   ]),
   createFallbackArtist("filip-nikolic", "Filip Nikolić", "Digitalna umjetnost · 3D", [
-    "https://cdn.prod.website-files.com/681b5dac4415aa941af374fe/68cd96e6fd4c2925933f075d_poster14.jpg",
+    "https://pub-a9581a241dac41e7afe35c382ed6f17e.r2.dev/legacy-webflow/site/681b5dac4415aa941af374fe/68cd96e6fd4c2925933f075d_poster14.jpg",
   ]),
   createFallbackArtist("teodora-popovic", "Teodora Popović", "Fotografija · Film", [
-    "https://cdn.prod.website-files.com/681b5dac4415aa941af374fe/687cc9e841cc245f5ce1aaee_img--services-hero-03.webp",
+    "https://pub-a9581a241dac41e7afe35c382ed6f17e.r2.dev/legacy-webflow/site/681b5dac4415aa941af374fe/687cc9e841cc245f5ce1aaee_img--services-hero-03.webp",
   ]),
   createFallbackArtist("vuk-jovanovic", "Vuk Jovanović", "Dizajn · Ilustracija", [
-    "https://cdn.prod.website-files.com/681b5dac4415aa941af374fe/68cd97dd70c726c01e92fa49_Majica%202.jpg",
+    "https://pub-a9581a241dac41e7afe35c382ed6f17e.r2.dev/legacy-webflow/site/681b5dac4415aa941af374fe/68cd97dd70c726c01e92fa49_Majica%202.jpg",
   ]),
 ];
 

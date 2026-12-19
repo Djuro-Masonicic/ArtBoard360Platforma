@@ -5,7 +5,7 @@ import { Layers3, Palette, PenTool, type LucideIcon } from "lucide-react";
 import { NavigationButton } from "@/components/navigation-button";
 import { siteRoutes } from "@/lib/site-routes";
 
-const assetRoot = "https://cdn.prod.website-files.com/681b5dac4415aa941af374fe";
+const assetRoot = "https://pub-a9581a241dac41e7afe35c382ed6f17e.r2.dev/legacy-webflow/site/681b5dac4415aa941af374fe";
 
 type WorkArea = {
   color: string;

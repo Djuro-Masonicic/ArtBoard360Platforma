@@ -2,7 +2,7 @@ import { NavigationButton } from "@/components/navigation-button";
 import { siteRoutes } from "@/lib/site-routes";
 
 const FINAL_CTA_IMAGE_URL =
-  "https://cdn.prod.website-files.com/681b5dac4415aa941af374fe/687ce08052c5ed751b10deca_Homepage%20Graphic%20Blue%20Card.webp";
+  "https://pub-a9581a241dac41e7afe35c382ed6f17e.r2.dev/legacy-webflow/site/681b5dac4415aa941af374fe/687ce08052c5ed751b10deca_Homepage%20Graphic%20Blue%20Card.webp";
 
 export function HomeFinalCtaSection() {
   return (

@@ -7,6 +7,7 @@ export function usesArtBoardPublicTypography(pathname: string) {
     "/artist/forgot-password", "/artist/reset-password", "/artist/setup-password",
     "/pretplata", "/pretplata/placanje", "/placanje", "/artist/subscription", "/artist/subscribe",
   ].includes(pathname) || /^\/(umjetnik|artists)\/[^/]+$/.test(pathname)
+    || /^\/artboard\/umjetnik\/[^/]+$/.test(pathname)
     || /^\/portfolio-purchase\/[^/]+$/.test(pathname);
 }
 

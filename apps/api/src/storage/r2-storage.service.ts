@@ -11,6 +11,7 @@ import sharp from "sharp";
 
 import { createSlug } from "../common/utils/text";
 import { env } from "../config/env";
+import { resolveLegacyMediaUrl } from "../config/legacy-media";
 import type { UploadEntityType } from "./storage.types";
 
 interface UploadFileInput {
@@ -62,6 +63,7 @@ export class R2StorageService {
 
   /** Source URL comes from an owned Artist/Artwork, never from card JSON. */
   async readQrSourceImage(value: string, maxSide = 1500) {
+    value = resolveLegacyMediaUrl(value);
     const url = new URL(value), base = new URL(env.r2PublicUrl.endsWith("/") ? env.r2PublicUrl : env.r2PublicUrl + "/");
     let body: Buffer;
     if (url.origin === base.origin && url.pathname.startsWith(base.pathname)) {
@@ -89,7 +91,7 @@ export class R2StorageService {
     entityType: "portfolio-artwork" | "portfolio-profile" | "portfolio-cover" | "portfolio-collection-cover" | "artist-collection-cover" }) {
     const publicBase = new URL(env.r2PublicUrl.endsWith("/") ? env.r2PublicUrl : `${env.r2PublicUrl}/`);
     let url: URL;
-    try { url = new URL(input.imageUrl); } catch { throw new BadRequestException("Izvorna slika nema ispravan URL."); }
+    try { url = new URL(resolveLegacyMediaUrl(input.imageUrl)); } catch { throw new BadRequestException("Izvorna slika nema ispravan URL."); }
     if (url.username || url.password) throw new BadRequestException("Izvorna slika nema ispravan URL.");
     const maxBytes = env.maxUploadFileSizeBytes;
     const chunks: Buffer[] = [];

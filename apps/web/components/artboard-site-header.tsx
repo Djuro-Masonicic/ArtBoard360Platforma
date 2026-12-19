@@ -210,7 +210,7 @@ function isCurrentRoute(pathname: string, href: string, currentHash: string) {
 
   if (
     route === siteRoutes.artists &&
-    (pathname.startsWith(siteRoutes.artistProfileBase) || pathname.startsWith("/artists"))
+    (pathname.startsWith(siteRoutes.artistProfileBase) || pathname.startsWith("/artboard/umjetnik/") || pathname.startsWith("/artists"))
   ) {
     return true;
   }

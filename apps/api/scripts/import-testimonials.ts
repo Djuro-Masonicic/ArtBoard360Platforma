@@ -2,6 +2,7 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 
 import { env } from "../src/config/env";
+import { resolveLegacyMediaUrl } from "../src/config/legacy-media";
 import { createSlug, stripHtml } from "../src/common/utils/text";
 import {
   mapAccentColor,
@@ -74,7 +75,7 @@ async function main() {
         author,
         sourceSlug,
         company: row["Client's company"]?.trim() || null,
-        avatarUrl: row["Client's photo"]?.trim() || null,
+        avatarUrl: row["Client's photo"]?.trim() ? resolveLegacyMediaUrl(row["Client's photo"]!.trim()) : null,
         content: stripHtml(row["Testimonial"]) ?? "",
         accentColor: mapAccentColor(row["Quote icon color"]),
         isBottomRow: parseBooleanCell(row["BOTTOM ROW"]),
@@ -91,7 +92,7 @@ async function main() {
         author,
         sourceSlug,
         company: row["Client's company"]?.trim() || null,
-        avatarUrl: row["Client's photo"]?.trim() || null,
+        avatarUrl: row["Client's photo"]?.trim() ? resolveLegacyMediaUrl(row["Client's photo"]!.trim()) : null,
         content: stripHtml(row["Testimonial"]) ?? "",
         accentColor: mapAccentColor(row["Quote icon color"]),
         isBottomRow: parseBooleanCell(row["BOTTOM ROW"]),

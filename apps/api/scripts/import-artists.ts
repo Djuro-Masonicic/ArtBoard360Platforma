@@ -2,6 +2,7 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 
 import { env } from "../src/config/env";
+import { resolveLegacyMediaUrl } from "../src/config/legacy-media";
 import { createSlug, stripHtml } from "../src/common/utils/text";
 import {
   buildArtworkRows,
@@ -18,6 +19,9 @@ const prisma = new PrismaClient({
     connectionString: env.databaseUrl,
   }),
 });
+
+// Re-imports must keep the copied assets instead of restoring retired Webflow URLs.
+const importedImage = (value?: string | null) => value?.trim() ? resolveLegacyMediaUrl(value.trim()) : null;
 
 /**
  * This script imports artist records, inferred artwork rows, and social links.
@@ -51,10 +55,10 @@ async function main() {
           bio: stripHtml(row["Bio"]),
           quote: stripHtml(row["Artist's quote"]),
           email: row["Contact email"]?.trim() || null,
-          profileImageUrl: row["Profile photo (Big)"]?.trim() || null,
-          profileThumbnailUrl: row["Profile photo (Small)"]?.trim() || null,
-          coverImageUrl: row["Cover image"]?.trim() || null,
-          thumbnailUrl: row["Thumbnail"]?.trim() || null,
+          profileImageUrl: importedImage(row["Profile photo (Big)"]),
+          profileThumbnailUrl: importedImage(row["Profile photo (Small)"]),
+          coverImageUrl: importedImage(row["Cover image"]),
+          thumbnailUrl: importedImage(row["Thumbnail"]),
           isNsfw: parseBooleanCell(row["NSFW"]),
           darkenCoverOverlay: parseBooleanCell(row["Darken cover overlay"]),
           isArchived: parseBooleanCell(row["Archived"]),
@@ -72,10 +76,10 @@ async function main() {
           bio: stripHtml(row["Bio"]),
           quote: stripHtml(row["Artist's quote"]),
           email: row["Contact email"]?.trim() || null,
-          profileImageUrl: row["Profile photo (Big)"]?.trim() || null,
-          profileThumbnailUrl: row["Profile photo (Small)"]?.trim() || null,
-          coverImageUrl: row["Cover image"]?.trim() || null,
-          thumbnailUrl: row["Thumbnail"]?.trim() || null,
+          profileImageUrl: importedImage(row["Profile photo (Big)"]),
+          profileThumbnailUrl: importedImage(row["Profile photo (Small)"]),
+          coverImageUrl: importedImage(row["Cover image"]),
+          thumbnailUrl: importedImage(row["Thumbnail"]),
           isNsfw: parseBooleanCell(row["NSFW"]),
           darkenCoverOverlay: parseBooleanCell(row["Darken cover overlay"]),
           isArchived: parseBooleanCell(row["Archived"]),
@@ -134,21 +138,26 @@ async function main() {
       }
 
       for (const artwork of artworks) {
+        const imageUrl = resolveLegacyMediaUrl(artwork.imageUrl);
+        const base = env.r2PublicUrl.replace(/\/$/, "") + "/";
+        const storagePath = imageUrl.startsWith(base) ? decodeURIComponent(imageUrl.slice(base.length)) : null;
         await tx.artwork.upsert({
           where: {
             artistId_imageUrl: {
               artistId: savedArtist.id,
-              imageUrl: artwork.imageUrl,
+              imageUrl,
             },
           },
           update: {
+            ...(storagePath ? { storagePath } : {}),
             title: artwork.title,
             altText: artwork.altText,
             orderIndex: artwork.orderIndex,
           },
           create: {
             artistId: savedArtist.id,
-            imageUrl: artwork.imageUrl,
+            imageUrl,
+            storagePath,
             title: artwork.title,
             altText: artwork.altText,
             orderIndex: artwork.orderIndex,

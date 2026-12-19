@@ -2,6 +2,7 @@ import PDFDocument from "pdfkit";
 import { AsyncLocalStorage } from "node:async_hooks";
 import sharp from "sharp";
 import { cachedPortfolioImage } from "./portfolio-image-cache";
+import { resolveLegacyMediaUrl } from "../../config/legacy-media";
 import { MinimalPdfPages, portfolioWatermarkMark, registerMinimalFonts } from "./portfolio-minimal.pages";
 import { buildPortfolioDocumentPlan, portfolioCvBlocks } from "@artboard/portfolio-document-plan";
 
@@ -3054,7 +3055,7 @@ async function fetchImageBuffer(url: string | null | undefined) {
   }
   // Anonymous snapshots contain server-normalized JPEG bytes, never remote URLs.
   if (url.startsWith("data:image/jpeg;base64,") && url.length < 15_000_000) return Buffer.from(url.slice(23), "base64");
-
+  url = resolveLegacyMediaUrl(url);
   return cachedPortfolioImage(url, () => loadRemotePortfolioImage(url));
 }
 

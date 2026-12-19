@@ -8,7 +8,7 @@
 .hero {
   min-height: 960px;
   padding: calc(5vh + 150px) 1.25rem 100px;
-  background-image: url("https://cdn.prod.website-files.com/681b5dac4415aa941af374fe/682466e8731350f6b7e38b00_hero_pattern.png");
+  background-image: url("https://pub-a9581a241dac41e7afe35c382ed6f17e.r2.dev/legacy-webflow/site/681b5dac4415aa941af374fe/682466e8731350f6b7e38b00_hero_pattern.png");
   background-position: top center;
   background-repeat: no-repeat;
   background-size: cover;

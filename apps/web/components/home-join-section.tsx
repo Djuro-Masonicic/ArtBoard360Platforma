@@ -3,10 +3,10 @@
 import { useEffect, useRef, useState } from "react";
 
 const LEFT_HAND_URL =
-  "https://cdn.prod.website-files.com/681b5dac4415aa941af374fe/686a97e5109db377cda63e90_about-us--left-arm.webp";
+  "https://pub-a9581a241dac41e7afe35c382ed6f17e.r2.dev/legacy-webflow/site/681b5dac4415aa941af374fe/686a97e5109db377cda63e90_about-us--left-arm.webp";
 
 const RIGHT_HAND_URL =
-  "https://cdn.prod.website-files.com/681b5dac4415aa941af374fe/686a97e525c7f81efff49ad5_about-us--right-arm.webp";
+  "https://pub-a9581a241dac41e7afe35c382ed6f17e.r2.dev/legacy-webflow/site/681b5dac4415aa941af374fe/686a97e525c7f81efff49ad5_about-us--right-arm.webp";
 
 function clamp(value: number, min: number, max: number) {
   return Math.min(Math.max(value, min), max);

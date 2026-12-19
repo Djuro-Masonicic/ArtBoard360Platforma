@@ -1,4 +1,4 @@
-const assetRoot = "https://cdn.prod.website-files.com/681b5dac4415aa941af374fe";
+const assetRoot = "https://pub-a9581a241dac41e7afe35c382ed6f17e.r2.dev/legacy-webflow/site/681b5dac4415aa941af374fe";
 const portfolioUrl = "https://www.behance.net/artstudio360";
 
 const projects = [

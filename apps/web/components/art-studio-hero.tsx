@@ -24,7 +24,7 @@ const fallbackArtworkFiles: Array<[string, string]> = [
 
 const fallbackArtworks: HeroArtwork[] = fallbackArtworkFiles.map(([alt, fileName]) => ({
   alt,
-  src: `https://cdn.prod.website-files.com/681b5dac4415aa941af374fe/${fileName}`,
+  src: `https://pub-a9581a241dac41e7afe35c382ed6f17e.r2.dev/legacy-webflow/site/681b5dac4415aa941af374fe/${fileName}`,
 }));
 
 export function ArtStudioHero({ artists }: { artists: Artist[] }) {
