@@ -1,5 +1,8 @@
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient, type Prisma } from "@prisma/client";
+import { readDeploymentProfile } from "../src/config/deployment-profile";
+
+if (readDeploymentProfile() === "vps") throw new Error("Demo seed forbidden in VPS profile");
 
 const connectionString = process.env.DATABASE_URL;
 if (!connectionString || !["localhost", "127.0.0.1", "::1", "[::1]"].includes(new URL(connectionString).hostname)) {

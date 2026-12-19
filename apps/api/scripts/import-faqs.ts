@@ -3,12 +3,11 @@ import { PrismaClient } from "@prisma/client";
 
 import { createSlug, stripHtml } from "../src/common/utils/text";
 import { env } from "../src/config/env";
+import { databasePoolConfig } from "../src/config/database-connection";
 import { parseBooleanCell, parseCmsDate, readCsvRows, resolveCsvPath } from "./import-helpers";
 
 const prisma = new PrismaClient({
-  adapter: new PrismaPg({
-    connectionString: env.databaseUrl,
-  }),
+  adapter: new PrismaPg(databasePoolConfig(env.databaseUrl)),
 });
 
 /**

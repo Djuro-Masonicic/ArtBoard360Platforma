@@ -3,6 +3,7 @@
  * rely on strongly shaped values instead of reading process.env everywhere.
  */
 import { readAppEnvironment, sandboxAllowed } from "./app-environment";
+import { readRuntimePolicy } from "./runtime-policy";
 
 function requireEnv(name: string): string {
   const value = process.env[name];
@@ -94,8 +95,10 @@ export function readCollectionsEnabled(value: string | undefined): boolean {
 }
 
 const appEnvironment = readAppEnvironment(process.env.APP_ENV, process.env.NODE_ENV);
+const runtimePolicy = readRuntimePolicy(process.env);
 
 export const env = {
+  runtimePolicy,
   appEnv: appEnvironment,
   mockPaymentsEnabled: readMockPaymentsEnabled(process.env.MOCK_PAYMENTS_ENABLED),
   allsecureSandboxEnabled: sandboxAllowed(appEnvironment, process.env.ALLSECURE_SANDBOX_ENABLED === "true"),
@@ -135,8 +138,8 @@ export const env = {
   adminNotificationEmail: readOptionalEnv("ADMIN_NOTIFICATION_EMAIL"),
   adminAuthSecret: readAuthSecretEnv(),
   adminAuthTokenTtlHours: readNumberEnv("ADMIN_AUTH_TOKEN_TTL_HOURS", 12),
-  adminSeedEmail: readOptionalEnv("ADMIN_SEED_EMAIL") ?? "admin@artboard.local",
-  adminSeedPassword: readOptionalEnv("ADMIN_SEED_PASSWORD") ?? "change-me-admin",
+  adminSeedEmail: readOptionalEnv("ADMIN_SEED_EMAIL") ?? (appEnvironment === "production" ? undefined : "admin@artboard.local"),
+  adminSeedPassword: readOptionalEnv("ADMIN_SEED_PASSWORD") ?? (appEnvironment === "production" ? undefined : "change-me-admin"),
   adminSeedName: readOptionalEnv("ADMIN_SEED_NAME") ?? "ArtBoard Admin",
   siteBaseUrl: readOptionalEnv("SITE_BASE_URL") ?? "http://localhost:3000",
   maxUploadFileSizeBytes: readFirstNumberEnv(

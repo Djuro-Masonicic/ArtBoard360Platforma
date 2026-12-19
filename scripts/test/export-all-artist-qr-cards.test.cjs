@@ -7,9 +7,10 @@ const path = require('node:path');
 const vm = require('node:vm');
 const apiRequire = require('node:module').createRequire(path.resolve(__dirname, '../../apps/api/package.json'));
 
-function loadTs(relative) {
-  const output = apiRequire('typescript').transpileModule(fs.readFileSync(path.resolve(__dirname, '../..', relative), 'utf8'), { compilerOptions: { module: apiRequire('typescript').ModuleKind.CommonJS, target: apiRequire('typescript').ScriptTarget.ES2022 } });
-  const exports = {}; vm.runInNewContext(output.outputText, { exports }); return exports;
+function loadTs(relative, buildProfile) {
+  const filename = path.resolve(__dirname, '../..', relative);
+  const output = apiRequire('typescript').transpileModule(fs.readFileSync(filename, 'utf8'), { compilerOptions: { module: apiRequire('typescript').ModuleKind.CommonJS, target: apiRequire('typescript').ScriptTarget.ES2022 } });
+  const exports = {}; vm.runInNewContext(output.outputText, { exports, require: require('node:module').createRequire(filename), __dirname: path.dirname(filename), process: { env: { ARTBOARD_BUILD_PROFILE: buildProfile } } }); return exports;
 }
 
 test('Behance takes the third contact even when a phone is available', () => {
@@ -42,6 +43,10 @@ test('the printed /artboard/umjetnik namespace resolves to the existing artist p
   const routes = await config.rewrites();
   assert.equal(routes[0].source, '/artboard/umjetnik/:path*');
   assert.equal(routes[0].destination, '/umjetnik/:path*');
+  assert.equal(config.outputFileTracingRoot, undefined);
+  const vps = loadTs('apps/web/next.config.ts', 'vps').default;
+  assert.equal(vps.outputFileTracingRoot, path.resolve(__dirname, '../..'));
+  assert.equal((await vps.rewrites())[0].destination, routes[0].destination);
 });
 
 test('the new artist URL keeps public ArtBoard typography', () => {

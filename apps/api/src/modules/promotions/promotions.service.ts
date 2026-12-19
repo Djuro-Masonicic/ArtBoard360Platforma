@@ -6,6 +6,7 @@ import sharp from 'sharp';
 import { rendererVersionFor,generationIssues,selectionRules,blank,catalog,contentKey,selected,type PromotionConfig,type PromotionSource } from '@artboard/promotion-renderer';
 import { PrismaService } from '../../prisma/prisma.service';
 import { env } from '../../config/env';
+import { ManagedWorker } from '../../common/managed-worker';
 import { PromotionStorage } from './promotion.storage';
 import { PromotionGenerator,type PromotionSnapshot } from './promotion.generator';
 import { promotionUsage } from './promotion.access';
@@ -20,7 +21,7 @@ const publicGeneration=(g:PromotionGeneration)=>{
 };
 @Injectable()
 export class PromotionsService implements OnModuleInit,OnModuleDestroy {
-  private timer?:ReturnType<typeof setInterval>;private running=false;private stopped=false;
+  private readonly worker = new ManagedWorker('generator', env.runtimePolicy.promotionWorkerEnabled, env.runtimePolicy.shutdownTimeoutMs);
   constructor(private readonly prisma:PrismaService,private readonly storage:PromotionStorage,private readonly generator:PromotionGenerator){}
   async ready(){
     const rows=await this.prisma.$queryRaw<Array<{ready:boolean}>>`SELECT to_regclass('public."PromotionGeneration"') IS NOT NULL AS ready`;
@@ -29,9 +30,9 @@ export class PromotionsService implements OnModuleInit,OnModuleDestroy {
   private async requireReady(){if(!await this.ready())throw new ServiceUnavailableException('Generator čeka primjenu pripremljene migracije.');}
   async onModuleInit(){
     // Polling is durable across API/browser restarts. No HTTP request owns a job.
-    this.timer=setInterval(()=>{void this.tick().catch(()=>{});},2000);this.timer.unref();
+    this.worker.start(2000, signal => this.processNext(signal));
   }
-  onModuleDestroy(){this.stopped=true;if(this.timer)clearInterval(this.timer);}
+  onModuleDestroy(){return this.worker.stop();}
   private async lock(tx:Prisma.TransactionClient,owner:string){
     await tx.$queryRaw`SELECT "id" FROM "ArtistAccount" WHERE "id"=${owner}::uuid FOR UPDATE`;
     const a=await tx.artistAccount.findUnique({where:{id:owner},include:{subscription:true}});
@@ -143,27 +144,37 @@ export class PromotionsService implements OnModuleInit,OnModuleDestroy {
     return file;
   }
   async tick(){
-    if(this.running||this.stopped||!this.generator.available||!this.storage.available||!await this.ready())return;
-    this.running=true;
-    try{
+    return this.worker.run(signal => this.processNext(signal));
+  }
+  private async processNext(signal: AbortSignal){
+    if(!this.worker.acceptingJobs||signal.aborted||!this.generator.available||!this.storage.available||!await this.ready()||!this.worker.acceptingJobs||signal.aborted)return;
       const token=randomUUID(),lease=new Date(Date.now()+240000);
       const row=await this.prisma.$transaction(async tx=>{
+        if(!this.worker.acceptingJobs)return null;
         // A browserless worker leaves historical/other layouts queued, rather
         // than claiming and failing jobs it cannot render. Claims/leases stay PG-owned.
         const browserAvailable=this.generator.capabilities?.chromium??this.generator.available;
         const rows=await tx.$queryRaw<Array<{id:string}>>`SELECT "id" FROM "PromotionGeneration" WHERE ("status"='QUEUED' OR ("status"='PROCESSING' AND "leaseUntil"<now())) AND (${browserAvailable} OR ("snapshot"->>'rendererVersion' IN ('11','12','13') OR ("snapshot"->>'rendererVersion'='10' AND "snapshot"#>>'{config,template}'='0' AND "snapshot"#>>'{config,version}'='0'))) ORDER BY "createdAt" LIMIT 1 FOR UPDATE SKIP LOCKED`;
-        if(!rows[0])return null;
+        if(!rows[0]||!this.worker.acceptingJobs)return null;
         const old=await tx.promotionGeneration.findUniqueOrThrow({where:{id:rows[0].id}});
+        if(!this.worker.acceptingJobs)return null;
         if(old.attempts>=3){await tx.promotionGeneration.update({where:{id:old.id},data:{status:'FAILED',completedAt:new Date(),errorCode:'WORKER_INTERRUPTED',leaseUntil:null,leaseToken:null}});return null;}
-        return tx.promotionGeneration.update({where:{id:old.id},data:{status:'PROCESSING',leaseToken:token,leaseUntil:lease,attempts:{increment:1}}});
+        const claimed=await tx.promotionGeneration.update({where:{id:old.id},data:{status:'PROCESSING',leaseToken:token,leaseUntil:lease,attempts:{increment:1}}});
+        if(!this.worker.acceptingJobs)throw Error('Worker stopped during claim; rollback required');
+        return claimed;
       });
       if(!row)return;
-      const heartbeat=setInterval(()=>{void this.prisma.promotionGeneration.updateMany({where:{id:row.id,status:'PROCESSING',leaseToken:token},data:{leaseUntil:new Date(Date.now()+240000)}}).catch(()=>{});},30000);heartbeat.unref();
+      let lastHeartbeat: Promise<unknown> = Promise.resolve();
+      let heartbeatRunning=false;
+      const heartbeat=setInterval(()=>{if(signal.aborted||heartbeatRunning)return;heartbeatRunning=true;lastHeartbeat=this.prisma.promotionGeneration.updateMany({where:{id:row.id,status:'PROCESSING',leaseToken:token},data:{leaseUntil:new Date(Date.now()+240000)}}).catch(()=>{}).finally(()=>{heartbeatRunning=false;});},30000);heartbeat.unref();
       try{
         const files:Array<{slide:number;storagePath:string;contentHash:string;sizeBytes:number}>=[];
         await this.generator.generate(row.snapshot as unknown as PromotionSnapshot,async(body,slide)=>{
+          signal.throwIfAborted();
           const storagePath=await this.storage.write(row.id,slide,body);files.push({slide,storagePath,contentHash:hash(body),sizeBytes:body.length});
-        });
+        }, signal);
+        clearInterval(heartbeat);await lastHeartbeat;
+        signal.throwIfAborted();
         const snapshot=row.snapshot as unknown as PromotionSnapshot;
         if(files.length!==selected(snapshot.config,snapshot.rendererVersion).slides)throw Error('Incomplete output');
         await this.prisma.$transaction(async tx=>{
@@ -173,8 +184,8 @@ export class PromotionsService implements OnModuleInit,OnModuleDestroy {
           await tx.promotionGeneratedFile.createMany({data:files.map(f=>({...f,generationId:row.id}))});
         });
       }catch{
+        if(signal.aborted)return; // Leave lease for ordinary restart recovery.
         await this.prisma.promotionGeneration.updateMany({where:{id:row.id,status:'PROCESSING',leaseToken:token},data:{status:'FAILED',completedAt:new Date(),leaseToken:null,leaseUntil:null,errorCode:'GENERATION_FAILED'}});
-      }finally{clearInterval(heartbeat);}
-    }finally{this.running=false;}
+      }finally{clearInterval(heartbeat);await lastHeartbeat;}
   }
 }

@@ -1,0 +1,15 @@
+{
+  "source": "Operator-provided diagnostic and package/version output, 19.12.2026; not executed by this agent",
+  "host": {"provider":"Netcup KVM","distribution":"Debian 13.8 trixie","kernel":"6.12.122+deb13-amd64","architecture":"amd64","hostUnprivilegedUserNamespace":"PASS","unprivilegedUsernsClone":1,"maxUserNamespaces":31553,"apparmorRestrictUnprivilegedUnconfined":0,"apparmorRestrictUnprivilegedUserns":"not exposed"},
+  "engine": {"version":"29.10.2","gitCommit":"d47b472","go":"go1.27.5","package":"docker-ce 5:29.10.2-1~debian.13~trixie amd64","repository":"https://download.docker.com/linux/debian trixie/stable","binarySha256":"5a28b51cf822a8a4f908c4dd5ce818e9e893f2c193f0f48f295986f153b8223a","containerd":"2.4.3 4c315d1b6e22360ebab31214e9e4302f503988df","runc":"1.5.3 v1.5.3-0-g46365c62","libseccomp":"2.6.0"},
+  "container": {"image":"existing postgres:18 / Debian 13.8, diagnostic only; exact image digest not supplied","uid":999,"gid":987,"capDrop":"ALL","noNewPrivileges":true,"readOnly":true,"network":"none","seccomp":"builtin default","apparmor":"docker-default enforce","memoryMiB":128,"cpu":0.5,"pids":64,"CapInh":"0000000000000000","CapPrm":"0000000000000000","CapEff":"0000000000000000","CapBnd":"0000000000000000","NoNewPrivs":1,"Seccomp":2,"SeccompFilters":1},
+  "tests": [
+    {"command":"unshare --user --map-root-user /usr/bin/true","host":"PASS","container":"EPERM"},
+    {"command":"unshare --user --map-root-user --pid --fork /usr/bin/true","container":"EPERM"},
+    {"command":"unshare --user --map-root-user --net /usr/bin/true","container":"EPERM"}
+  ],
+  "kernelLogDenials":"none relevant reported in inspected logs; not proof that AppArmor or seccomp is absent",
+  "cleanupFirewallNetworkVerification":"PASS, operator reported",
+  "actualChromiumOnVps":"NOT RUN",
+  "newProfileApplied":"NO"
+}

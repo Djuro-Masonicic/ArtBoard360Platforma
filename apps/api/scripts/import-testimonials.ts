@@ -2,6 +2,7 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 
 import { env } from "../src/config/env";
+import { databasePoolConfig } from "../src/config/database-connection";
 import { resolveLegacyMediaUrl } from "../src/config/legacy-media";
 import { createSlug, stripHtml } from "../src/common/utils/text";
 import {
@@ -14,9 +15,7 @@ import {
 } from "./import-helpers";
 
 const prisma = new PrismaClient({
-  adapter: new PrismaPg({
-    connectionString: env.databaseUrl,
-  }),
+  adapter: new PrismaPg(databasePoolConfig(env.databaseUrl)),
 });
 
 /**

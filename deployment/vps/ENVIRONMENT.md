@@ -1,0 +1,161 @@
+# Phase 1 ENV matrix
+
+Only names, defaults and placeholders are documented. No real TEST or PROD
+credentials were copied. `api.env.example`, `web.env.example`,
+`migrator.env.example`, `bootstrap.env.example` and `compose.env.example` are
+separate contracts, not interchangeable environment dumps.
+
+Unless a row says **build**, API/Web/CLI values are **runtime**: changing them
+requires recreating the affected container, not rebuilding its image. Public
+`NEXT_PUBLIC_*` values require a **Web rebuild**. Compose limits, mounts and ports
+require container recreation. Restart alone does not import a changed env_file.
+
+Status notation: **R** required; **O** optional; **V** explicitly required only in
+the new VPS profile; **S** secret; **P** public/non-secret. An acknowledged resource
+name is not independent proof of resource ownership: verify target identity before
+M9. Do not print an expanded production `docker compose config` into shared logs.
+
+## Profile, database and workers
+
+| Variable | Consumer / status | Default without VPS | VPS rule and missing/invalid behaviour |
+|---|---|---|---|
+| `NODE_ENV` | API, Web, CLIs / R,P | development in API | Compose forces production; VPS policy requires it; Web secure cookies follow this value |
+| `APP_ENV` | API, migration/bootstrap / V,P | existing environment resolver | Explicit production required; sandbox payments remain disabled by existing business policy |
+| `ARTBOARD_DEPLOYMENT_PROFILE` | API, migration/bootstrap / V,P | unset: legacy operation | Exactly `vps`; **every other explicit value fails**, including empty, padded and differently cased strings. One shared parser; no new required variable on Railway/Vercel |
+| `VPS_RESOURCE_ACKNOWLEDGEMENT` | API, migration/bootstrap / V,P | unset, ignored | Exactly `dedicated-production-resources`; fail before startup/CLI when missing |
+| `DATABASE_URL` | API, bootstrap / R,S | no API fallback | Raw PostgreSQL URL, user artboard_app, DB artboard, explicit approved host, port 5432. No query parameters or fragments, including credentials/port/options overrides. Missing or target mismatch fails |
+| `DIRECT_URL` | migrator / V,S; API legacy optional | API falls back to DATABASE_URL | Migrator requires it explicitly; same approved target/CA; native engine URL is constructed internally. Not needed in Web or API production env |
+| `VPS_DATABASE_HOST` | API, migration/bootstrap / V,P | ignored | Host must match raw URL. Production template is 172.29.10.1. Disposable tests explicitly use postgres |
+| `PG_TLS_CA_FILE` | API, migration/bootstrap / V,P | ignored | Absolute readable PEM CA mount, `/run/artboard-certs/postgresql-ca.crt`; invalid/missing CA fails; never a private key |
+| `ADMIN_AUTO_SEED` | API / V,P | true outside business production; false in business production | Explicit false required; production true forbidden. Startup must not create an administrator |
+| `PROMOTION_WORKER_ENABLED` | API / V,P | true | Explicit true/false required; example false. False prevents queue claiming/polling, does not remove HTTP endpoints |
+| `PORTFOLIO_RECOVERY_WORKER_ENABLED` | API / V,P | true | Explicit true/false required; example false. False prevents periodic reservation recovery |
+| `WORKER_SHUTDOWN_TIMEOUT_MS` | API / O,P | 30000 | VPS integer 1..60000; legacy maximum 120000 preserved. Invalid fails. VPS leaves at least 15s before Compose 75s stop allowance; review other shutdown hooks too |
+| `CHROMIUM_SANDBOX_ENABLED` | API / V,P | false, matching old Playwright launch | Explicit true required on VPS; false forbidden. Unsupported host sandbox blocks Generator; no automatic fallback |
+| `PLAYWRIGHT_BROWSERS_PATH` | API image / R,P | legacy managed defaults | Image sets /opt/artboard-browsers, installed using exact locked Playwright package. Do not override independently |
+| `PROMOTION_CHROME_EXECUTABLE` | legacy API / O,P | existing OS candidate search | Ignored in VPS profile, which requires the managed browser revision; retained for TEST compatibility |
+| `PORT` / `API_PORT` | API / O,P | first configured, then 4000 | Compose sets PORT=4000; numeric parser rejects NaN, existing parser otherwise unchanged |
+| `NODE_OPTIONS` | API/Web runtime / O,P | inherited Node default | Compose heap caps 1536/768 MiB. Heap is only part of RSS; no guarantee against native/Chromium OOM |
+
+`verifiedDatabaseConfig` uses pg `rejectUnauthorized:true` and explicit identity
+checking against the URL hostname/IP. Migration config separately translates the
+validated raw URL to native Prisma `sslmode=require`, `sslaccept=strict` and
+`sslcert=<CA file>`. No raw URL parameters may silently replace the pg SSL object.
+Do not introduce `NODE_TLS_REJECT_UNAUTHORIZED=0`, weak SSL modes or system-wide
+certificate exceptions.
+
+## Authentication, origins and storage
+
+| Variable | Consumer / status | Existing default | VPS expectation / validation |
+|---|---|---|---|
+| `ADMIN_AUTH_SECRET` | API / R,S in production | development-only fallback | Distinct >=32-character non-placeholder secret; VPS rejects known development/placeholder wording; production missing fails |
+| `ADMIN_AUTH_TOKEN_TTL_HOURS` | API / O,P | 12 | Existing numeric parsing; independent of fixed Web cookie TTL, which this phase does not change |
+| `ADMIN_SEED_EMAIL` | legacy API / O,P | admin@artboard.local outside business production | Forbidden in VPS API; no production fallback; use bootstrap inputs instead |
+| `ADMIN_SEED_PASSWORD` | legacy API / O,S | existing development fallback only | Forbidden in VPS API; no production fallback; never use for bootstrap |
+| `ADMIN_SEED_NAME` | legacy API / O,P | ArtBoard Admin | Unused when automatic seed is disabled; avoid copying legacy seed configuration |
+| `WEB_ORIGIN` | API / V,P | localhost:3000 | Explicit comma-separated HTTPS origins, no credentials/localhost. Existing CORS is retained; not authentication or a new proxy/CSRF policy |
+| `SITE_BASE_URL` | API/Web runtime and Web build / V,P | API localhost:3000 | Explicit HTTPS URL; public origin build validator requires origin-only. Set final site origin, not `/artboard` as a basePath |
+| `R2_ACCOUNT_ID` | API / R,P | none | Required by existing env parser; dedicated production account/bucket ownership must be independently confirmed |
+| `R2_ACCESS_KEY_ID` | API / R,S | none | Dedicated limited production credential, never in Web/build arguments |
+| `R2_SECRET_ACCESS_KEY` | API / R,S | none | Dedicated credential, never print; missing fails |
+| `R2_BUCKET_NAME` | API / R,P | none | Dedicated public upload bucket; cannot equal private bucket; known current TEST names rejected |
+| `R2_PRIVATE_PDF_BUCKET_NAME` | API / V,P | legacy optional | Required and distinct for VPS. Missing fails even though HTTP health does not contact R2 |
+| `R2_PUBLIC_URL` | API / R,P | none | Required; correct approved production media endpoint is an operator gate. Existing hardcoded legacy aliases are unchanged |
+| `ARTIST_COLLECTIONS_ENABLED` | API / O,P | true unless explicit false | Example true; existing semantics preserved |
+| `PORTFOLIO_COLLECTIONS_ENABLED` | API / O,P | true unless explicit false | Example true; existing semantics preserved |
+| `MAX_UPLOAD_FILE_SIZE_BYTES` / `MAX_IMAGE_FILE_SIZE_BYTES` | API / O,P | first configured, then 10485760 | Existing numeric parser; this phase does not lower image counts, quality or limits; request/concurrency budgeting still required |
+| `MAX_SIGNED_UPLOAD_EXPIRY_SECONDS` | API / O,P | 900 | Existing numeric parser; no storage policy change |
+| `ARTISTS_CSV_PATH` / `TESTIMONIALS_CSV_PATH` / `FAQS_CSV_PATH` | existing import commands / O,P | unset | Not needed by normal production startup. Do not invoke imports or mount personal CSV data automatically |
+
+## Email and payments: existing behaviour, not activation
+
+| Variable | Consumer / status | Behaviour / production action |
+|---|---|---|
+| `RESEND_API_KEY` | API / O,S | Missing retains existing no-send path. Resend is the intended provider; real key/activation remain outside this local preparation; unset in initial template |
+| `RESEND_FROM_EMAIL` | API / O,P | Common sender fallback. Explicit approved sender required before real sending; see PRODUCTION-OPERATOR.md |
+| `RESEND_NOTIFICATIONS_FROM_EMAIL` | API / O,P | Existing purpose-specific sender override; falls back through existing mail service |
+| `RESEND_PAYMENTS_FROM_EMAIL` | API / O,P | Existing payment sender override; not used to enable billing |
+| `RESEND_ACCOUNTS_FROM_EMAIL` | API / O,P | Existing account sender override |
+| `ADMIN_NOTIFICATION_EMAIL` | API / O,personal data | Existing recipients/fallback policy unchanged; must be reviewed before real production sending |
+| `EMAIL_TEST_RECIPIENT` | legacy API / O,personal data | Nonempty value forbidden on VPS; never copy TEST redirect |
+| `PAYMENT_TEST_COPY_EMAIL` | legacy API / O,personal data | Nonempty value forbidden on VPS; never copy TEST payment recipient |
+| `ALLSECURE_SANDBOX_ENABLED` | API / O,P | Existing sandbox gate; must be false on VPS; true rejected |
+| `PREMIUM_RECURRING_ENABLED` | API / O,P | Existing business production gate blocks sandbox regardless; template false, no live activation |
+| `BILLING_WORKER_ENABLED` | API/legacy billing CLI / O,P | Existing false unless true; VPS true rejected. No billing container or schedule added |
+| `PREMIUM_SANDBOX_FIRST_RENEWAL_ENABLED` | legacy billing / O,P | False unless true; VPS true rejected |
+| `PREMIUM_SANDBOX_FIRST_RENEWAL_IMMEDIATE` | legacy billing / O,P | False unless true; VPS true rejected |
+| `MOCK_PAYMENTS_ENABLED` | legacy API / O,P | Retired; parser always false; do not rely on it to simulate production payments |
+| `ALLSECURE_API_USERNAME` / `ALLSECURE_API_PASSWORD` | legacy API / O,S | Unset in VPS examples; existing AllSecure implementation untouched |
+| `ALLSECURE_API_KEY` / `ALLSECURE_SHARED_SECRET` | legacy API / O,S | Unset; never Web/build ENV |
+| `ALLSECURE_API_ORIGIN` / `ALLSECURE_CALLBACK_URL` | legacy API / O,P | Existing optional integration URLs; separate PROD integration task required |
+
+This phase never sends an email or creates a payment. A successful readiness check
+means HTTP + database readiness, not deliverability, payment readiness or R2 health.
+Existing hardcoded recipient fallbacks are an explicit remaining launch gate.
+
+## Web build/runtime and Compose inputs
+
+| Variable | Consumer / status | Default / validation / change action |
+|---|---|---|
+| `NEXT_PUBLIC_API_BASE_URL` | Web **build**, browser / R,P | Derived from PUBLIC_API_ORIGIN. HTTPS origin-only, no credentials/path/query/hash. Rebuild to change; never http://api:4000 |
+| `NEXT_PUBLIC_ALLSECURE_PUBLIC_INTEGRATION_KEY` | Web **build**, browser / O,P | Empty accepted for disabled payments. Only provider-designated public key; rebuild to change |
+| `ARTBOARD_BUILD_PROFILE` | Web **build** / P | Build harness sets vps to use current monorepo tracing root; unset on existing Vercel build |
+| `INTERNAL_API_BASE_URL` | Web runtime / R,P | Compose http://api:4000; server-only; Web health uses this too |
+| `API_BASE_URL` | Web runtime / O,P | Legacy server fallback after INTERNAL_API_BASE_URL; then publicEnv fallback; not necessary in new Compose |
+| `NEXT_TELEMETRY_DISABLED` | build/Web runtime / O,P | New image/Compose sets 1 |
+| `HOME` | image runtime / P | API /tmp/artboard-api, Web /tmp/artboard-web, migrator /tmp/artboard-migrator; writable tmpfs, no host home |
+| `ARTBOARD_RELEASE` | Compose interpolation / R,P | Required immutable approved release identifier; no default. Current worktree is uncommitted and is not yet an approved release |
+| `ARTBOARD_CONFIG_DIR` | Compose interpolation / O,P | /etc/artboard/application. Files read by invoking Compose process, not made world-readable |
+| `PUBLIC_API_ORIGIN` | Compose -> Web build / R,P | No default; missing fails Compose; HTTPS origin check in build |
+| `PUBLIC_SITE_ORIGIN` | Compose -> Web build / R,P | No default; approved target https://artstudio360.me, origin only |
+| `PUBLIC_ALLSECURE_INTEGRATION_KEY` | Compose -> Web build / O,P | Empty default; never private API credentials |
+| `SMOKE_PROJECT` | isolated test overlay only / R,P | Unique `artboard-phase1-*` chosen by runner; not production ENV |
+| `COMPOSE_PARALLEL_LIMIT` | test orchestrator / O,P | Runner sets 1; BuildKit can still execute independent build stages concurrently |
+
+Web build explicitly rejects secret `DATABASE_URL`, `DIRECT_URL`, R2 secret,
+Resend key and AllSecure password/secret in its environment. Its source allowlist
+includes only required shared pure API helpers/configuration. No real upstream
+API is used at build time: a localhost synthetic server exists only for the build.
+
+## One-shot admin bootstrap
+
+| Variable | Status | Rule |
+|---|---|---|
+| `ADMIN_BOOTSTRAP_CONFIRM` | V,P | Exactly create-initial-admin; no implicit bootstrapping |
+| `ADMIN_BOOTSTRAP_EMAIL` | R,personal data | Valid email, normalized lowercase, <=254 characters |
+| `ADMIN_BOOTSTRAP_NAME` | R,personal data | Trimmed 1..100 characters |
+| `ADMIN_BOOTSTRAP_PASSWORD_FILE` | O,secret path | Alternative to stdin; readable regular file <=1024 bytes, Unix permissions no group/other access. Do not also pass --password-stdin |
+
+Password is 12..256 characters, read from protected file or bounded non-TTY stdin
+(1024 bytes, 15-second EOF deadline). POSIX file input rejects symlinks, group/other
+access and non-regular files; reads are bounded through the checked descriptor.
+No password ENV, CLI value argument, default or log. Compose command uses stdin.
+Existing admin returns already-exists without resetting its password; existing
+artist email is refused. CLI uses only database + existing password hashing helper,
+not AppModule, R2, mail, payment or workers. Exit 0 on created/already-exists; 1 on
+invalid input, permissions or DB error, with a generic safe message. Migration CLI
+uses exit 2 for configuration failure and nonzero for failed migration.
+
+`BILLING_CHECK_ONLY` is an optional legacy billing-CLI switch (exact `true` means
+check-only). It is not a production schedule/worker enable flag. No production
+billing CLI or scheduler invocation is authorized in this phase.
+
+All VPS application DB adapters, including the three CSV import commands, use
+`databasePoolConfig`. The legacy `apps/api/prisma.config.ts` rejects VPS and
+invalid explicit profiles; use the dedicated migrator config instead. Demo seeding
+is explicitly forbidden on VPS. Standalone TEST maintenance/billing/gift-export
+tools retain their existing TEST-host guards and are not production entrypoints.
+
+## Ownership and lifecycle
+
+- Secret directories root-owned 0700; env/password files 0600. A separately reviewed
+  controlled deploy group/0640 is possible if Compose is not run through the approved
+  root context. Do not add users to docker group or chmod secrets to 0777.
+- Public CA root-owned 0644 inside a protected parent, bind mounted read-only and
+  readable by API/migrator UID 999. No server private key enters an app container.
+- `/var/lib/artboard/api` belongs to 999:987, `/var/lib/artboard/web` to 997:986,
+  each 0700. API temporary browser data uses tmpfs; Web mount is only `.next/cache`.
+- Real secret rotation is external to Git; recreate affected containers. Session
+  secret rotation invalidates relevant signatures and requires a separate user plan.
+- Templates deliberately fail with unchanged placeholders; copying an example is
+  not permission to connect to production. No active TEST URLs/tokens are supplied.

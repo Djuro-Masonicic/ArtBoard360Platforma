@@ -1,0 +1,125 @@
+name: artboard-prod
+x-limits: &locked
+  init: true
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  logging:
+    driver: json-file
+    options: {max-size: "10m", max-file: "3"}
+  networks: [production]
+  stop_grace_period: 75s
+services:
+  api:
+    <<: *locked
+    image: artboard-api:${ARTBOARD_RELEASE:?Set the approved source commit as ARTBOARD_RELEASE}
+    build:
+      context: ../..
+      dockerfile: deployment/vps/api.Dockerfile
+      target: api
+    platform: linux/amd64
+    user: "999:987"
+    env_file: ["${ARTBOARD_CONFIG_DIR:-/etc/artboard/application}/api.env"]
+    environment:
+      NODE_ENV: production
+      APP_ENV: production
+      ARTBOARD_DEPLOYMENT_PROFILE: vps
+      PORT: "4000"
+      NODE_OPTIONS: "--max-old-space-size=1536"
+    ports: ["127.0.0.1:4000:4000"]
+    restart: unless-stopped
+    mem_limit: 3g
+    memswap_limit: 3g
+    cpus: 2.0
+    pids_limit: 256
+    shm_size: 512m
+    tmpfs: ["/tmp:rw,nosuid,nodev,size=768m,uid=999,gid=987,mode=0700"]
+    volumes:
+      - type: bind
+        source: ${ARTBOARD_CONFIG_DIR:-/etc/artboard/application}/tls/postgresql-ca.crt
+        target: /run/artboard-certs/postgresql-ca.crt
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: /var/lib/artboard/api
+        target: /var/lib/artboard/api
+        bind: {create_host_path: false}
+  web:
+    <<: *locked
+    image: artboard-web:${ARTBOARD_RELEASE:?Set ARTBOARD_RELEASE}
+    build:
+      context: ../..
+      dockerfile: deployment/vps/web.Dockerfile
+      target: web
+      args:
+        NEXT_PUBLIC_API_BASE_URL: ${PUBLIC_API_ORIGIN:?Set the public HTTPS API origin}
+        SITE_BASE_URL: ${PUBLIC_SITE_ORIGIN:?Set the public HTTPS site origin}
+        NEXT_PUBLIC_ALLSECURE_PUBLIC_INTEGRATION_KEY: ${PUBLIC_ALLSECURE_INTEGRATION_KEY:-}
+    platform: linux/amd64
+    user: "997:986"
+    env_file: ["${ARTBOARD_CONFIG_DIR:-/etc/artboard/application}/web.env"]
+    environment:
+      NODE_ENV: production
+      INTERNAL_API_BASE_URL: http://api:4000
+      NODE_OPTIONS: "--max-old-space-size=768"
+      NEXT_TELEMETRY_DISABLED: "1"
+    ports: ["127.0.0.1:3000:3000"]
+    restart: unless-stopped
+    mem_limit: 1536m
+    memswap_limit: 1536m
+    cpus: 1.5
+    pids_limit: 128
+    tmpfs: ["/tmp:rw,nosuid,nodev,size=128m,uid=997,gid=986,mode=0700"]
+    volumes:
+      - type: bind
+        source: /var/lib/artboard/web
+        target: /app/apps/web/.next/cache
+        bind: {create_host_path: false}
+    depends_on: {api: {condition: service_healthy}}
+  migrator:
+    <<: *locked
+    profiles: [migration]
+    image: artboard-migrator:${ARTBOARD_RELEASE:?Set ARTBOARD_RELEASE}
+    build: {context: ../.., dockerfile: deployment/vps/api.Dockerfile, target: migrator}
+    platform: linux/amd64
+    user: "999:987"
+    env_file: ["${ARTBOARD_CONFIG_DIR:-/etc/artboard/application}/migrator.env"]
+    restart: "no"
+    mem_limit: 768m
+    memswap_limit: 768m
+    cpus: 0.5
+    pids_limit: 128
+    tmpfs: ["/tmp:rw,nosuid,nodev,size=128m,uid=999,gid=987,mode=0700"]
+    volumes:
+      - type: bind
+        source: ${ARTBOARD_CONFIG_DIR:-/etc/artboard/application}/tls/postgresql-ca.crt
+        target: /run/artboard-certs/postgresql-ca.crt
+        read_only: true
+        bind: {create_host_path: false}
+  admin-bootstrap:
+    <<: *locked
+    profiles: [bootstrap]
+    image: artboard-bootstrap:${ARTBOARD_RELEASE:?Set ARTBOARD_RELEASE}
+    build: {context: ../.., dockerfile: deployment/vps/api.Dockerfile, target: bootstrap}
+    platform: linux/amd64
+    user: "999:987"
+    env_file:
+      - ${ARTBOARD_CONFIG_DIR:-/etc/artboard/application}/migrator.env
+      - ${ARTBOARD_CONFIG_DIR:-/etc/artboard/application}/bootstrap.env
+    stdin_open: true
+    restart: "no"
+    mem_limit: 256m
+    memswap_limit: 256m
+    cpus: 0.5
+    pids_limit: 64
+    tmpfs: ["/tmp:rw,nosuid,nodev,size=32m,uid=999,gid=987,mode=0700"]
+    volumes:
+      - type: bind
+        source: ${ARTBOARD_CONFIG_DIR:-/etc/artboard/application}/tls/postgresql-ca.crt
+        target: /run/artboard-certs/postgresql-ca.crt
+        read_only: true
+        bind: {create_host_path: false}
+networks:
+  production:
+    name: artboard-prod
+    external: true

@@ -1,0 +1,26 @@
+[
+  {
+    "comment": "REVIEW ONLY: Chromium user-namespace capability probe, exact amd64 clone flags NEWUSER|SIGCHLD",
+    "names": ["clone"], "action": "SCMP_ACT_ALLOW",
+    "args": [{"index": 0, "value": 268435473, "op": "SCMP_CMP_EQ"}],
+    "includes": {"arches": ["amd64"]}, "excludes": {"caps": ["CAP_SYS_ADMIN"]}
+  },
+  {
+    "comment": "REVIEW ONLY: Chromium user/PID/network namespace launch, exact NEWUSER|NEWPID|NEWNET|SIGCHLD",
+    "names": ["clone"], "action": "SCMP_ACT_ALLOW",
+    "args": [{"index": 0, "value": 1879048209, "op": "SCMP_CMP_EQ"}],
+    "includes": {"arches": ["amd64"]}, "excludes": {"caps": ["CAP_SYS_ADMIN"]}
+  },
+  {
+    "comment": "REVIEW ONLY: Chromium nested PID fork, exact NEWPID|SIGCHLD; kernel still requires permission in owning user namespace",
+    "names": ["clone"], "action": "SCMP_ACT_ALLOW",
+    "args": [{"index": 0, "value": 536870929, "op": "SCMP_CMP_EQ"}],
+    "includes": {"arches": ["amd64"]}, "excludes": {"caps": ["CAP_SYS_ADMIN"]}
+  },
+  {
+    "comment": "REVIEW ONLY: Chromium credentials nested user-namespace check, exact NEWUSER; no other unshare flags",
+    "names": ["unshare"], "action": "SCMP_ACT_ALLOW",
+    "args": [{"index": 0, "value": 268435456, "op": "SCMP_CMP_EQ"}],
+    "includes": {"arches": ["amd64"]}, "excludes": {"caps": ["CAP_SYS_ADMIN"]}
+  }
+]

@@ -1,4 +1,5 @@
 import { Module } from "@nestjs/common";
+import { HealthModule } from "./health/health.module";
 import { PromotionsModule } from "./modules/promotions/promotions.module";
 import { QrCardsModule } from "./modules/qr-cards/qr-cards.module";
 import { ContactModule } from "./modules/contact/contact.module";
@@ -25,6 +26,7 @@ import { PaymentsModule } from "./modules/payments/payments.module";
  */
 @Module({
   imports: [
+    HealthModule,
     PromotionsModule,
     QrCardsModule,
     ArtistDashboardModule,

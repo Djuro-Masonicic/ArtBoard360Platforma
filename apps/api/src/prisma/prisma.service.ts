@@ -3,6 +3,8 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 
 import { env } from "../config/env";
+import { databasePoolConfig } from "../config/database-connection";
+import { stopBackgroundWorkers } from "../common/managed-worker";
 
 /**
  * PrismaService owns the database connection lifecycle.
@@ -11,9 +13,7 @@ import { env } from "../config/env";
 @Injectable()
 export class PrismaService extends PrismaClient implements OnModuleInit, OnModuleDestroy {
   constructor() {
-    const adapter = new PrismaPg({
-      connectionString: env.databaseUrl,
-    });
+    const adapter = new PrismaPg(databasePoolConfig(env.databaseUrl));
 
     super({
       adapter,
@@ -26,6 +26,7 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
   }
 
   async onModuleDestroy() {
+    await stopBackgroundWorkers();
     await this.$disconnect();
   }
 }

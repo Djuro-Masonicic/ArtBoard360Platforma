@@ -1,0 +1,198 @@
+# Native Netcup acceptance: SVG Generator / lifecycle / PDF / QR
+
+Operator-run only, after source review and separate permission to transfer/test.
+This is **not application deployment**, does not mount application config or
+credentials, and never accesses PostgreSQL/R2/mail/payments. Host maintenance
+must remain HTTP 503. Chromium is retained but **not launched** by this suite.
+Its native sandbox compatibility and current CVE scanning remain separate gates.
+
+Use corrected build receipt `results/build-receipts/artboard-phase1-14aa90b456.json`
+and the exact API/smoke image IDs embedded below and in INTEGRATION-REVIEW.md.
+The render-smoke image adds only offline test code/jsQR to the exact API layers.
+Fixture images built with `.invalid` public origins are not the eventual public
+Web release; a production-origin Web rebuild gets its own image ID/scan/acceptance.
+
+## A. Local Windows PowerShell: offline image bundle
+
+No registry push. Run at the integration worktree; the script checks recorded
+image identities and source fingerprint before export. It does not read `.env`.
+These commands are instructions, not actions performed in this task.
+
+```powershell
+$ErrorActionPreference = 'Stop'
+Set-Location 'C:\Users\djuro\OneDrive\Desktop\ArtBoardPlatforma\.data\vps-generator-integration'
+$receiptPath = 'deployment/vps/results/build-receipts/artboard-phase1-14aa90b456.json'
+$receipt = Get-Content -LiteralPath $receiptPath -Raw | ConvertFrom-Json
+$apiId = 'sha256:6c523d103d0898a8082e9146e764877a21d13d57df6a6990e3c7acc45646fb2c'
+$smokeId = 'sha256:c64a1708056ddb3998f3f2c95af73e126adb87c4f951f77f6b2aea96712717da'
+if (@($receipt.images.PSObject.Properties.Value) -notcontains $apiId) { throw 'API receipt mismatch' }
+if (@($receipt.images.PSObject.Properties.Value) -notcontains $smokeId) { throw 'Smoke receipt mismatch' }
+$sourceHash = node -e "process.stdout.write(require('./deployment/vps/test/source-fingerprint.cjs')(process.cwd()))"
+if ($LASTEXITCODE -ne 0 -or $sourceHash -ne $receipt.sourceHash) { throw 'Source changed: rebuild/review required' }
+foreach ($imageId in @($apiId, $smokeId)) {
+  $identity = docker image inspect $imageId --format '{{.Id}} {{.Os}} {{.Architecture}}'
+  if ($LASTEXITCODE -ne 0 -or $identity -ne "$imageId linux amd64") { throw 'Image identity/architecture mismatch' }
+}
+$bundleDir = Join-Path (Get-Location) 'deployment/vps/results/native-transfer'
+New-Item -ItemType Directory -Path $bundleDir -Force | Out-Null
+$archive = Join-Path $bundleDir 'artboard-native-corrected-p1.tar'
+if (Test-Path -LiteralPath $archive) { throw 'Bundle already exists: review it before replacing' }
+docker image save --output $archive $apiId $smokeId
+if ($LASTEXITCODE -ne 0) { throw 'Image save failed' }
+$archiveHash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+[IO.File]::WriteAllText($archive + '.sha256', "$archiveHash  artboard-native-corrected-p1.tar`n", [Text.Encoding]::ASCII)
+$target = Read-Host 'Approved deploy user@VPS hostname (SSH, not a public registry)'
+if ($target -notmatch '^[a-zA-Z0-9_.-]+@[a-zA-Z0-9_.-]+$') { throw 'Invalid SSH destination' }
+scp -- $archive ($archive + '.sha256') "${target}:~/"
+if ($LASTEXITCODE -ne 0) { throw 'Transfer failed' }
+```
+
+## B. Native Debian: verify and run in isolation
+
+The host needs Bash, Docker and standard coreutils/curl; no host Node installation,
+service credentials, new DNS entry, package installation or security-policy edits.
+If default AppArmor cannot be applied, stop: do not replace it with unconfined.
+This block performs three sequential offline tests. It samples Docker CPU/RAM/PID
+statistics and cgroup memory/PID peaks plus tmpfs/SHM usage while running. Sampling
+adds overhead and is not a production capacity benchmark. Synthetic fixtures are
+small; worst-case real-input capacity remains a separate measurement.
+
+```bash
+set -Eeuo pipefail
+umask 077
+test "$(uname -m)" = x86_64
+test "$(curl --max-time 15 --silent --output /dev/null --write-out '%{http_code}' https://artstudio360.me/)" = 503
+sudo -v
+test "$(sudo docker version --format '{{.Server.Version}} {{.Server.GitCommit}}')" = '29.10.2 d47b472'
+HOST_SECURITY=$(sudo docker info --format '{{json .SecurityOptions}}')
+printf '%s\n' "$HOST_SECURITY" | grep -F 'name=seccomp,profile=builtin' >/dev/null
+ARCHIVE="$HOME/artboard-native-corrected-p1.tar"
+test -f "$ARCHIVE" && test -f "$ARCHIVE.sha256"
+(cd -- "$HOME" && sha256sum --check artboard-native-corrected-p1.tar.sha256)
+sudo docker image load --input "$ARCHIVE"
+API_ID='sha256:6c523d103d0898a8082e9146e764877a21d13d57df6a6990e3c7acc45646fb2c'
+SMOKE_ID='sha256:c64a1708056ddb3998f3f2c95af73e126adb87c4f951f77f6b2aea96712717da'
+for IMAGE in "$API_ID" "$SMOKE_ID"; do
+  test "$(sudo docker image inspect "$IMAGE" --format '{{.Id}} {{.Os}} {{.Architecture}}')" = "$IMAGE linux amd64"
+done
+EVIDENCE=$(mktemp -d "$HOME/artboard-native-p1.XXXXXXXX")
+TOKEN=${EVIDENCE##*/}
+OWN_LABEL="artboard.native-acceptance=$TOKEN"
+IDS=()
+cleanup_containers() {
+  local cid
+  for cid in "${IDS[@]}"; do
+    if sudo docker inspect "$cid" >/dev/null 2>&1; then
+      test "$(sudo docker inspect "$cid" --format '{{index .Config.Labels "artboard.native-acceptance"}}')" = "$TOKEN" || return 1
+      test "$(sudo docker inspect "$cid" --format '{{.Id}}')" = "$cid" || return 1
+      sudo docker rm --force "$cid" >/dev/null
+    fi
+  done
+}
+trap cleanup_containers EXIT
+sudo docker version --format '{{json .Server}}' > "$EVIDENCE/docker-server.json"
+printf '%s\n' "$HOST_SECURITY" > "$EVIDENCE/docker-security-options.json"
+sudo docker image inspect "$API_ID" "$SMOKE_ID" > "$EVIDENCE/images.json"
+# Verify the smoke image is the exact API rootfs plus test-only layers.
+sudo docker run --rm --network none --read-only --user 999:987 --cap-drop ALL \
+  --security-opt no-new-privileges:true --security-opt apparmor=docker-default \
+  --cpus 0.5 --memory 256m --memory-swap 256m --pids-limit 32 \
+  --mount "type=bind,src=$EVIDENCE/images.json,dst=/tmp/images.json,readonly" \
+  --entrypoint node "$SMOKE_ID" -e '
+const a=require("node:assert/strict"),fs=require("node:fs");
+const [api,smoke]=JSON.parse(fs.readFileSync("/tmp/images.json","utf8"));
+a.equal(api.Config.User,"999:987"); a.equal(smoke.Config.User,"999:987");
+a.deepEqual(smoke.RootFS.Layers.slice(0,api.RootFS.Layers.length),api.RootFS.Layers);
+a.ok(smoke.RootFS.Layers.length>api.RootFS.Layers.length);
+console.log("Exact API layers / test image identity PASS");'
+
+for SUITE in native-promotions unit rendering; do
+  NAME="$TOKEN-$SUITE"
+  CID=$(sudo docker create --name "$NAME" --label "$OWN_LABEL" --network none \
+    --read-only --user 999:987 --cap-drop ALL \
+    --security-opt no-new-privileges:true --security-opt apparmor=docker-default \
+    --cpus 2 --memory 1536m --memory-swap 1536m --pids-limit 128 --shm-size 128m \
+    --tmpfs /tmp:rw,noexec,nosuid,nodev,size=256m,uid=999,gid=987,mode=0700 \
+    --entrypoint node "$SMOKE_ID" -e '
+const a=require("node:assert/strict"),fs=require("node:fs"),crypto=require("node:crypto");
+a.equal(process.getuid(),999);a.equal(process.getgid(),987);
+const s=fs.readFileSync("/proc/self/status","utf8");
+for(const field of ["CapInh","CapPrm","CapEff","CapBnd","CapAmb"])a.match(s,new RegExp("^"+field+":\\s+0+$","m"));
+a.match(s,/^NoNewPrivs:\s+1$/m);a.match(s,/^Seccomp:\s+2$/m);
+const lsm=fs.readFileSync("/proc/self/attr/current","utf8").replace(/\0/g,"").trim();
+a.equal(lsm,"docker-default (enforce)");a.throws(()=>fs.writeFileSync("/app/must-not-write","x"));
+a.equal(process.env.DATABASE_URL,undefined);a.equal(process.env.RESEND_API_KEY,undefined);
+const hashes={};for(const f of ["deployment/vps/test/native-promotions.cjs","deployment/vps/test/unit.cjs","deployment/vps/test/rendering.cjs","apps/api/dist/src/config/deployment-profile.js","apps/api/dist/src/modules/promotions/promotion.generator.js","apps/web/app/fonts/Alcyone-Regular.woff2"])
+hashes[f]=crypto.createHash("sha256").update(fs.readFileSync(f)).digest("hex");
+console.log(JSON.stringify({uid:process.getuid(),gid:process.getgid(),lsm,node:process.version,security:"PASS",hashes}));
+require("./deployment/vps/test/"+process.argv[1]+".cjs");' "$SUITE")
+  [[ "$CID" =~ ^[0-9a-f]{64}$ ]]
+  IDS+=("$CID")
+  sudo docker inspect "$CID" > "$EVIDENCE/$SUITE-constraints.json"
+  # No --security-opt seccomp=...: the daemon builtin default stays in force.
+  timeout --signal=TERM --kill-after=10s 300s sudo docker start --attach "$CID" > "$EVIDENCE/$SUITE.log" 2>&1 &
+  RUNNER_PID=$!
+  while kill -0 "$RUNNER_PID" 2>/dev/null; do
+    sudo docker stats --no-stream --format '{{json .}}' "$CID" >> "$EVIDENCE/$SUITE-stats.jsonl" || true
+    sudo docker exec "$CID" node -e '
+const fs=require("node:fs"),read=p=>{try{return fs.readFileSync(p,"utf8").trim()}catch{return null}},used=p=>{const s=fs.statfsSync(p);return Number(s.bsize)*Number(s.blocks-s.bfree)};
+console.log(JSON.stringify({at:new Date().toISOString(),memoryPeak:read("/sys/fs/cgroup/memory.peak"),pidsPeak:read("/sys/fs/cgroup/pids.peak"),tmpUsedBytes:used("/tmp"),shmUsedBytes:used("/dev/shm")}));' >> "$EVIDENCE/$SUITE-resources.jsonl" 2>/dev/null || true
+    sleep 2
+  done
+  if wait "$RUNNER_PID"; then RUNNER_EXIT=0; else RUNNER_EXIT=$?; fi
+  sudo docker inspect "$CID" --format '{{json .State}}' > "$EVIDENCE/$SUITE-state.json"
+  cat "$EVIDENCE/$SUITE.log"
+  test "$RUNNER_EXIT" = 0
+  test "$(sudo docker inspect "$CID" --format '{{.State.ExitCode}} {{.State.OOMKilled}} {{.State.Running}}')" = '0 false false'
+  echo "$SUITE: PASS" | tee -a "$EVIDENCE/summary.txt"
+done
+cleanup_containers
+test -z "$(sudo docker ps -aq --filter "label=$OWN_LABEL")"
+test "$(curl --max-time 15 --silent --output /dev/null --write-out '%{http_code}' https://artstudio360.me/)" = 503
+echo "STOP FOR REVIEW. Evidence: $EVIDENCE"
+```
+
+## C. Result review / acceptance criteria
+
+Share the protected evidence directory after reviewing for host identifiers.
+It contains only offline image/test/security/resource evidence, no configured
+application ENV or provider payloads. Expected:
+
+- Exact API and smoke image IDs/amd64, API-layer prefix equality and test/font
+  hashes match the transferred bundle. Inspect constraints: NetworkMode none,
+  ReadonlyRootfs true, User 999:987, CapDrop ALL, no CapAdd, NNP, AppArmor
+  docker-default, no explicit seccomp override, bounded CPU/RAM/swap/PIDs/tmpfs/SHM.
+- Each test reports `security: PASS`, enforced AppArmor and Seccomp mode 2, all
+  capability masks zero. No dropped safety check or fallback LSM assertion.
+- Generator: **31 variants / 51 palettes / 409 slides**, 1080 x1440 PNG, ordered
+  outputs, size checks, source immutability, abort/cancellation, **zero browser
+  lookups**. PDF/preview, 12 QR cards, both decoded formats, 1,396 aliases pass.
+- Unit suite has zero failed/cancelled tests. The intentional unsafe-drain test
+  logs `drain failed`; its test must pass. This message alone is not a failure.
+- All three exits zero, OOM false, no timeout or leftover labelled container.
+  Review measured resource peaks; missing samples are **missing measurements**,
+  not zero usage or a capacity pass. No public service/network changes; 503 intact.
+
+Any failed assertion, differing image/source identity, sandbox/security exception,
+timeout, OOM or unexplained resource result: **FAIL / STOP**. Do not retry with
+more privileges or different security policy to obtain PASS. Retain failure logs.
+This suite does not exercise real queue DB claims, R2 I/O or email; those claims
+come only from isolated SQL/unit evidence and later separately approved functional
+acceptance. Do not label this a full production load/security/CVE acceptance.
+
+Stop here and review results before any next native Chromium baseline or custom
+profile investigation. This document never authorizes a seccomp candidate.
+
+## D. Cleanup boundary
+
+The EXIT trap removes only recorded container IDs after exact ownership-label
+checks, including on failure/timeout. No network, volume, DB, bucket or service is
+created by this procedure. Keep image archives/images and evidence for review;
+do not run prune or remove shared images. Once review is complete, optional exact
+archive deletion (does not delete evidence or images):
+
+```bash
+set -Eeuo pipefail
+test -f "$HOME/artboard-native-corrected-p1.tar.sha256"
+rm -- "$HOME/artboard-native-corrected-p1.tar" "$HOME/artboard-native-corrected-p1.tar.sha256"
+```

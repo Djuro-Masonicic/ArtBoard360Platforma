@@ -1,0 +1,94 @@
+# Isolated overlay. No host ports, no production network, no external egress.
+name: ${SMOKE_PROJECT:?Run through test/run-linux.cjs}
+services:
+  api:
+    env_file: !override [./test/api.env.example]
+    ports: !reset []
+    volumes: !override
+      - fixture-ca:/run/artboard-certs:ro
+      - type: volume
+        source: api-state
+        target: /var/lib/artboard/api
+        volume: {nocopy: true}
+    depends_on:
+      fixture-permissions: {condition: service_completed_successfully}
+      postgres: {condition: service_healthy}
+  web:
+    env_file: !override [./web.env.example]
+    ports: !reset []
+    volumes: !override
+      - type: volume
+        source: web-state
+        target: /app/apps/web/.next/cache
+        volume: {nocopy: true}
+  migrator:
+    env_file: !override [./test/migrator.env.example]
+    volumes: !override [fixture-ca:/run/artboard-certs:ro]
+  admin-bootstrap:
+    env_file: !override [./test/migrator.env.example, ./test/bootstrap.env.example]
+    volumes: !override [fixture-ca:/run/artboard-certs:ro]
+  postgres:
+    image: artboard-fixture-postgres:${ARTBOARD_RELEASE}
+    build: {context: ./test, dockerfile: tls-postgres.Dockerfile}
+    environment: {POSTGRES_PASSWORD: fixture-admin-password, POSTGRES_DB: bootstrap}
+    volumes:
+      - postgres-state:/var/lib/postgresql
+      - server-certs:/server-certs
+      - fixture-ca:/fixture-ca
+    healthcheck: {test: [CMD-SHELL, "PGPASSWORD=fixture-password psql 'host=127.0.0.1 port=5432 user=artboard_app dbname=artboard sslmode=verify-full sslrootcert=/fixture-ca/postgresql-ca.crt' -X -tAc 'SELECT 1'"], interval: 2s, timeout: 3s, retries: 40}
+    networks:
+      production: {aliases: [wrong-postgres]}
+  fixture-permissions:
+    image: node:22.24.0-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070
+    user: "0:0"
+    cap_drop: [ALL]
+    cap_add: [CHOWN]
+    network_mode: none
+    command: [node, -e, "const fs=require('fs');for(const [p,u,g]of [['/api',999,987],['/web',997,986]]){const s=fs.statSync(p);if(s.uid===u&&s.gid===g&&(s.mode&0o777)===0o700)continue;if(s.uid!==0)throw Error('Unexpected fixture volume ownership');fs.chmodSync(p,0o700);fs.chownSync(p,u,g);}"]
+    volumes: [api-state:/api, web-state:/web]
+  database-tests:
+    image: artboard-migrator:${ARTBOARD_RELEASE}
+    profiles: [verification]
+    user: "999:987"
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 768m
+    memswap_limit: 768m
+    cpus: 0.5
+    pids_limit: 128
+    tmpfs: ["/tmp:rw,nosuid,nodev,size=128m,uid=999,gid=987,mode=0700"]
+    env_file: [./test/migrator.env.example]
+    command: [node, deployment/vps/test/database.cjs]
+    volumes: [fixture-ca:/run/artboard-certs:ro]
+    networks: [production]
+  render-tests:
+    image: artboard-render-smoke:${ARTBOARD_RELEASE}
+    build: {context: ../.., dockerfile: deployment/vps/api.Dockerfile, target: render-smoke}
+    profiles: [verification]
+    user: "999:987"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 3g
+    memswap_limit: 3g
+    cpus: 2
+    pids_limit: 256
+    shm_size: 512m
+    tmpfs: ["/tmp:rw,nosuid,nodev,size=768m,uid=999,gid=987,mode=0700"]
+    env_file: [./test/api.env.example]
+    command: [node, deployment/vps/test/rendering.cjs]
+    volumes: [fixture-ca:/run/artboard-certs:ro]
+    networks: [production]
+networks:
+  production:
+    external: false
+    name: ${SMOKE_PROJECT}
+    internal: true
+volumes:
+  postgres-state:
+  server-certs:
+  fixture-ca:
+  api-state:
+  web-state:

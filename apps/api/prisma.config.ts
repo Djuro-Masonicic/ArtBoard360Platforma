@@ -1,4 +1,8 @@
 import { defineConfig } from "prisma/config";
+import { readDeploymentProfile } from "./src/config/deployment-profile";
+
+// The legacy Railway/development CLI must never bypass the dedicated VPS TLS config.
+if (readDeploymentProfile() === "vps") throw new Error("Use deployment/vps/prisma.config.ts for VPS migrations");
 
 /**
  * Prisma 7 reads connection details from this config file instead of the schema.

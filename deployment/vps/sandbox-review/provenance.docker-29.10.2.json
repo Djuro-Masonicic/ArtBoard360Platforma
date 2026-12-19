@@ -1,0 +1,15 @@
+{
+  "status": "reviewed-exact-daemon-source",
+  "reportedEngineVersion": "29.10.2",
+  "engineGitCommit": "d47b4722349508a1cdad9fe684a649feedec33de",
+  "packageSource": "https://download.docker.com/linux/debian trixie/stable amd64; docker-ce 5:29.10.2-1~debian.13~trixie (operator-reported)",
+  "profileModule": "github.com/moby/profiles/seccomp v0.3.0",
+  "profileSourceRevision": "4b8214fc4971e06172938a1f1554ccff6647ee80",
+  "profileSourceURL": "https://raw.githubusercontent.com/moby/profiles/4b8214fc4971e06172938a1f1554ccff6647ee80/seccomp/default.json",
+  "baseProfileSha256": "6416b47770785a41ac59073cdc77d9fe98517df2799dc83ef207e622de3053f6",
+  "architecture": "amd64",
+  "reportedDaemonBinarySha256": "5a28b51cf822a8a4f908c4dd5ce818e9e893f2c193f0f48f295986f153b8223a",
+  "binaryIndependentlyInspected": false,
+  "runtimeProfileTested": false,
+  "note": "Public source/module mapping and downloaded JSON hash reviewed locally. VPS version/package/binary identity supplied by operator; no VPS access. Source identity is not authorization or proof of loaded BPF / Chromium compatibility."
+}

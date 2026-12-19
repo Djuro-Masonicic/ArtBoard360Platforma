@@ -1,0 +1,11 @@
+{
+  "status": "pending-exact-daemon-source",
+  "reportedEngineVersion": "29.10.2",
+  "engineGitCommit": null,
+  "packageSource": null,
+  "profileSourceRevision": null,
+  "profileSourceURL": null,
+  "baseProfileSha256": null,
+  "architecture": "amd64",
+  "note": "Not an approval. Exact vendor dependency and effective default profile must be independently reviewed. Do not replace null fields with guesses or use upstream main/latest."
+}

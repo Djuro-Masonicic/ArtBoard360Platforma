@@ -7,6 +7,7 @@ import { AppModule } from "./app.module";
 import { GlobalHttpExceptionFilter } from "./common/filters/http-exception.filter";
 import { RequestLoggingInterceptor } from "./common/interceptors/request-logging.interceptor";
 import { env } from "./config/env";
+import { markStopping } from "./health/health.module";
 import { AllSecureAuditMiddleware } from "./modules/payments/allsecure-audit.middleware";
 
 async function bootstrap() {
@@ -38,6 +39,8 @@ async function bootstrap() {
   app.useGlobalFilters(new GlobalHttpExceptionFilter());
   app.useGlobalInterceptors(new RequestLoggingInterceptor());
   app.enableShutdownHooks();
+  process.prependListener("SIGTERM", markStopping);
+  process.prependListener("SIGINT", markStopping);
 
   // Railway and Docker expose the application through the container network,
   // so the server has to bind to all interfaces instead of localhost only.

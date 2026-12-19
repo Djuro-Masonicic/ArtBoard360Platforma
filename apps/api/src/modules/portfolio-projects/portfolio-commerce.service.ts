@@ -12,6 +12,8 @@ import { mockPaymentsEnabled } from '../../config/mock-payments';
 import { oneTimePaymentsEnabled } from '../../config/payment-availability';
 import { PortfolioPurchaseMailService } from "./portfolio-purchase-mail.service";
 import { readPaymentReceipt } from "../payments/payment-receipt";
+import { env } from "../../config/env";
+import { ManagedWorker } from "../../common/managed-worker";
 
 export const contentHash = (value: unknown) => {
   // Rendering timestamps are frozen in the manifest but aren't editable content.
@@ -36,15 +38,14 @@ export function quotaWindow(subscription: ArtistSubscription | null, now = new D
 
 @Injectable()
 export class PortfolioCommerceService implements OnModuleInit, OnModuleDestroy {
-  private timer?: ReturnType<typeof setInterval>;
+  private readonly worker = new ManagedWorker("portfolio-recovery", env.runtimePolicy.portfolioRecoveryWorkerEnabled, env.runtimePolicy.shutdownTimeoutMs);
   constructor(private readonly prisma: PrismaService, private readonly storage: R2StorageService,
     @Optional() private readonly purchaseMail?: PortfolioPurchaseMailService) {}
   onModuleInit() {
     // Expired workers cannot finalize. Recovery releases only expired reservations.
-    this.timer = setInterval(() => { void this.recover().catch(error => console.error("Portfolio reservation recovery failed", error)); }, 60_000);
-    this.timer.unref();
+    this.worker.start(60_000, signal => this.recoverExpired(signal));
   }
-  onModuleDestroy() { clearInterval(this.timer); }
+  onModuleDestroy() { return this.worker.stop(); }
   private async lock(tx: Prisma.TransactionClient, owner: string) {
     await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtextextended(${`portfolio-quota:${owner}`},0))`;
   }
@@ -57,8 +58,12 @@ export class PortfolioCommerceService implements OnModuleInit, OnModuleDestroy {
     }
   }
   async recover() {
+    return this.worker.run(signal => this.recoverExpired(signal));
+  }
+  private async recoverExpired(signal: AbortSignal) {
+    if (signal.aborted || !this.worker.acceptingJobs) return;
     const owners = await this.prisma.portfolioExportUsage.findMany({ where: { status: "RESERVED", expiresAt: { lte: new Date() } }, select: { artistAccountId: true }, distinct: ["artistAccountId"], take: 100 });
-    for (const { artistAccountId } of owners) await this.prisma.$transaction(async tx => { await this.lock(tx, artistAccountId); await this.releaseExpired(tx, artistAccountId); });
+    for (const { artistAccountId } of owners) { if (signal.aborted || !this.worker.acceptingJobs) return; await this.prisma.$transaction(async tx => { await this.lock(tx, artistAccountId); await this.releaseExpired(tx, artistAccountId); }); }
   }
   async entitlement(owner: string, reader: Prisma.TransactionClient = this.prisma, now = new Date()) {
     const subscription = await reader.artistSubscription.findUnique({ where: { artistAccountId: owner } });
