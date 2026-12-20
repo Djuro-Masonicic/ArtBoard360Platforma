@@ -1,7 +1,7 @@
 import { constants, openSync, closeSync, fstatSync, readSync } from "node:fs";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
-import { databasePoolConfig } from "../src/config/database-connection";
+import { bootstrapDatabaseConfig } from "../src/config/database-connection";
 import { readDeploymentProfile } from "../src/config/deployment-profile";
 import { hashPassword } from "../src/modules/auth/auth-crypto";
 
@@ -11,7 +11,7 @@ export async function bootstrapAdmin(db: Pick<PrismaClient, "adminUser" | "artis
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254 || !name || name.length > 100 ||
       input.password.length < 12 || input.password.length > 256) throw new Error("Invalid bootstrap input");
   if (await db.adminUser.findUnique({ where: { email } })) return "already-exists";
-  if (await db.artistAccount.findUnique({ where: { email } })) throw new Error("Existing artist email cannot be promoted");
+  if (await db.artistAccount.findUnique({ where: { email }, select: { id: true } })) throw new Error("Existing artist email cannot be promoted");
   try { await db.adminUser.create({ data: { email, name, passwordHash: await hashPassword(input.password) } }); }
   catch (error) {
     if ((error as { code?: string }).code === "P2002" && await db.adminUser.findUnique({ where: { email } })) return "already-exists";
@@ -45,7 +45,7 @@ async function main() {
     throw new Error("Explicit VPS bootstrap authorization required");
   if (process.argv.slice(2).some(arg => arg !== "--password-stdin")) throw new Error("Unknown argument");
   const password = await passwordInput(), email = process.env.ADMIN_BOOTSTRAP_EMAIL ?? "", name = process.env.ADMIN_BOOTSTRAP_NAME ?? "";
-  const db = new PrismaClient({ adapter: new PrismaPg(databasePoolConfig(process.env.DATABASE_URL ?? "")), log: [] });
+  const db = new PrismaClient({ adapter: new PrismaPg(bootstrapDatabaseConfig(process.env.BOOTSTRAP_DATABASE_URL ?? "")), log: [] });
   try { const result = await bootstrapAdmin(db, { email, name, password }); console.info("Admin bootstrap: " + result); }
   finally { await db.$disconnect(); }
 }

@@ -4,6 +4,7 @@ import { PrismaClient } from "@prisma/client";
 
 import { env } from "../config/env";
 import { databasePoolConfig } from "../config/database-connection";
+import { verifyRuntimeDatabaseRole } from "../config/database-role";
 import { stopBackgroundWorkers } from "../common/managed-worker";
 import { drainObservability } from "../observability/lifecycle";
 import { drainAnalytics } from "../analytics/lifecycle";
@@ -27,7 +28,7 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
   }
 
   async onModuleInit() {
-    try { await this.$connect(); }
+    try { await this.$connect(); if(env.runtimePolicy.vps)await verifyRuntimeDatabaseRole(this); }
     catch (error) { emitExisting('framework.error', { error }); throw error; }
   }
 

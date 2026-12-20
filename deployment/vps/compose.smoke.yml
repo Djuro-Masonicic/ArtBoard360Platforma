@@ -25,7 +25,7 @@ services:
     env_file: !override [./test/migrator.env.example]
     volumes: !override [fixture-ca:/run/artboard-certs:ro]
   admin-bootstrap:
-    env_file: !override [./test/migrator.env.example, ./test/bootstrap.env.example]
+    env_file: !override [./test/bootstrap.env.example]
     volumes: !override [fixture-ca:/run/artboard-certs:ro]
   postgres:
     image: artboard-fixture-postgres:${ARTBOARD_RELEASE}

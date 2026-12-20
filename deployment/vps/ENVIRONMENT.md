@@ -23,8 +23,9 @@ M9. Do not print an expanded production `docker compose config` into shared logs
 | `APP_ENV` | API, migration/bootstrap / V,P | existing environment resolver | Explicit production required; sandbox payments remain disabled by existing business policy |
 | `ARTBOARD_DEPLOYMENT_PROFILE` | API, migration/bootstrap / V,P | unset: legacy operation | Exactly `vps`; **every other explicit value fails**, including empty, padded and differently cased strings. One shared parser; no new required variable on Railway/Vercel |
 | `VPS_RESOURCE_ACKNOWLEDGEMENT` | API, migration/bootstrap / V,P | unset, ignored | Exactly `dedicated-production-resources`; fail before startup/CLI when missing |
-| `DATABASE_URL` | API, bootstrap / R,S | no API fallback | Raw PostgreSQL URL, user artboard_app, DB artboard, explicit approved host, port 5432. No query parameters or fragments, including credentials/port/options overrides. Missing or target mismatch fails |
-| `DIRECT_URL` | migrator / V,S; API legacy optional | API falls back to DATABASE_URL | Migrator requires it explicitly; same approved target/CA; native engine URL is constructed internally. Not needed in Web or API production env |
+| `DATABASE_URL` | API / R,S | no API fallback | Raw PostgreSQL URL, user artboard_app, DB artboard, explicit approved host, port 5432. No query parameters or fragments, including credentials/port/options overrides. Missing or target mismatch fails |
+| `DIRECT_URL` | migrator / V,S; API legacy optional | API falls back to DATABASE_URL | Migrator requires it explicitly, username artboard_migrator; same approved target/CA; native engine URL is constructed internally. Not needed in Web or API production env |
+| `BOOTSTRAP_DATABASE_URL` | bootstrap / V,S | unset | Required raw URL, username artboard_bootstrap, same exact host/port/database/CA; never falls back to runtime or migrator credentials |
 | `VPS_DATABASE_HOST` | API, migration/bootstrap / V,P | ignored | Host must match raw URL. Production template is 172.29.10.1. Disposable tests explicitly use postgres |
 | `PG_TLS_CA_FILE` | API, migration/bootstrap / V,P | ignored | Absolute readable PEM CA mount, `/run/artboard-certs/postgresql-ca.crt`; invalid/missing CA fails; never a private key |
 | `ADMIN_AUTO_SEED` | API / V,P | true outside business production; false in business production | Explicit false required; production true forbidden. Startup must not create an administrator |
@@ -73,7 +74,7 @@ certificate exceptions.
 | `RESEND_NOTIFICATIONS_FROM_EMAIL` | API / O,P | Existing purpose-specific sender override; falls back through existing mail service |
 | `RESEND_PAYMENTS_FROM_EMAIL` | API / O,P | Existing payment sender override; not used to enable billing |
 | `RESEND_ACCOUNTS_FROM_EMAIL` | API / O,P | Existing account sender override |
-| `ADMIN_NOTIFICATION_EMAIL` | API / O,personal data | Existing recipients/fallback policy unchanged; must be reviewed before real production sending |
+| `ADMIN_NOTIFICATION_EMAIL` | API / O,personal data | Exclusive validated CSV administrative/contact recipients; no hardcoded fallback; required on attempted admin notification |
 | `EMAIL_TEST_RECIPIENT` | legacy API / O,personal data | Nonempty value forbidden on VPS; never copy TEST redirect |
 | `PAYMENT_TEST_COPY_EMAIL` | legacy API / O,personal data | Nonempty value forbidden on VPS; never copy TEST payment recipient |
 | `ALLSECURE_SANDBOX_ENABLED` | API / O,P | Existing sandbox gate; must be false on VPS; true rejected |
@@ -182,3 +183,7 @@ belong only in runtime API config; migrator/bootstrap receive DB access only.
 Resend credentials remain absent initially, with **all** recipient redirects
 absent. Payments, billing and the two background workers remain explicitly off.
 There is no automatic seed/import or production data initialization on API start.
+
+## Candidate additions
+
+See [observability ENVIRONMENT](../../docs/observability/ENVIRONMENT.md) for all optional runtime flags, independent reader IDs/ingest secret, activation and mail changes. Role transition is proposed in [ROLE-SEPARATION](../../docs/observability/ROLE-SEPARATION.md). No production activation or frozen-receipt reuse.

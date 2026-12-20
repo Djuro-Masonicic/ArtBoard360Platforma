@@ -104,7 +104,6 @@ services:
     platform: linux/amd64
     user: "999:987"
     env_file:
-      - ${ARTBOARD_CONFIG_DIR:-/etc/artboard/application}/migrator.env
       - ${ARTBOARD_CONFIG_DIR:-/etc/artboard/application}/bootstrap.env
     stdin_open: true
     restart: "no"

@@ -24,7 +24,19 @@ export function verifiedDatabaseConfig(connectionString: string, caFile: string)
 }
 export function databasePoolConfig(connectionString: string, source: NodeJS.ProcessEnv = process.env): PoolConfig {
   if (readDeploymentProfile(source) !== "vps") return { connectionString };
+  return roleDatabaseConfig(connectionString, source, "artboard_app");
+}
+/** Fixed tool contracts: callers cannot choose an expected role via ENV. */
+export function migrationDatabaseConfig(connectionString: string, source: NodeJS.ProcessEnv = process.env): PoolConfig {
+  if (readDeploymentProfile(source) !== "vps") throw new Error("Explicit VPS migration profile required");
+  return roleDatabaseConfig(connectionString, source, "artboard_migrator");
+}
+export function bootstrapDatabaseConfig(connectionString: string, source: NodeJS.ProcessEnv = process.env): PoolConfig {
+  if (readDeploymentProfile(source) !== "vps") throw new Error("Explicit VPS bootstrap profile required");
+  return roleDatabaseConfig(connectionString, source, "artboard_bootstrap");
+}
+function roleDatabaseConfig(connectionString: string, source: NodeJS.ProcessEnv, role: string): PoolConfig {
   const url = postgresUrl(connectionString), expectedHost = source.VPS_DATABASE_HOST;
-  if (!expectedHost || url.hostname !== expectedHost || (url.port || "5432") !== "5432" || url.pathname !== "/artboard" || decodeURIComponent(url.username) !== "artboard_app" || /railway|rlwy/i.test(url.hostname)) throw new Error("VPS database target mismatch");
+  if (!expectedHost || url.hostname !== expectedHost || (url.port || "5432") !== "5432" || url.pathname !== "/artboard" || decodeURIComponent(url.username) !== role || /railway|rlwy/i.test(url.hostname)) throw new Error("VPS database target mismatch");
   return verifiedDatabaseConfig(connectionString, source.PG_TLS_CA_FILE ?? "");
 }

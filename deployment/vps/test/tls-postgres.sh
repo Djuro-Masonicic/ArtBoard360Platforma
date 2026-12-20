@@ -13,7 +13,7 @@ fi
 chmod 0644 /fixture-ca/*.crt /server-certs/server.crt
 chown postgres:postgres /server-certs/server.key
 chmod 0600 /server-certs/server.key
-printf '%s\n' 'local all all trust' 'hostnossl all all all reject' 'hostssl artboard artboard_app all scram-sha-256' > /server-certs/pg_hba.conf
+printf '%s\n' 'local all all trust' 'hostnossl all all all reject' 'hostssl artboard artboard_app all scram-sha-256' 'hostssl artboard artboard_migrator all scram-sha-256' 'hostssl artboard artboard_bootstrap all scram-sha-256' > /server-certs/pg_hba.conf
 chmod 0644 /server-certs/pg_hba.conf
 # Do not leak the key-creation umask into PostgreSQL 18's parent PGDATA mkdir.
 umask 022

@@ -6,7 +6,7 @@ function migrationUrl(source) {
   const value = source.DIRECT_URL;
   if (!value) throw Error('Explicit DIRECT_URL required; no root dotenv fallback');
   // Reuse the same target validation/CA file validation, without importing AppModule or env.ts.
-  require('../../apps/api/dist/src/config/database-connection.js').databasePoolConfig(value, source);
+  require('../../apps/api/dist/src/config/database-connection.js').migrationDatabaseConfig(value, source);
   const url = new URL(value);
   url.searchParams.set('sslmode', 'require');
   url.searchParams.set('sslaccept', 'strict');

@@ -14,7 +14,7 @@ const receiptDir=path.join(root,'deployment/vps/results/build-receipts');fs.mkdi
 const buildInputs={publicApiOrigin:productionOrigins?'https://artstudio360.me':'https://api.example.invalid',publicSiteOrigin:productionOrigins?'https://artstudio360.me':'https://site.example.invalid',publicAllsecureIntegrationKey:''};
 const env={...process.env,COMPOSE_PARALLEL_LIMIT:'1',SMOKE_PROJECT:project,ARTBOARD_RELEASE:imageRelease||project,PUBLIC_API_ORIGIN:buildInputs.publicApiOrigin,PUBLIC_SITE_ORIGIN:buildInputs.publicSiteOrigin,PUBLIC_ALLSECURE_INTEGRATION_KEY:buildInputs.publicAllsecureIntegrationKey};
 // Ignore parent process secrets and any implicit repository .env.
-for(const key of Object.keys(env))if(/^(DATABASE_URL|DIRECT_URL|R2_|RESEND_|ALLSECURE_|ADMIN_|EMAIL_TEST_|PAYMENT_TEST_)/.test(key))delete env[key];
+for(const key of Object.keys(env))if(/^(DATABASE_URL|DIRECT_URL|BOOTSTRAP_DATABASE_URL|R2_|RESEND_|ALLSECURE_|ADMIN_|EMAIL_TEST_|PAYMENT_TEST_)/.test(key))delete env[key];
 const compose=['compose','--project-name',project,'--env-file','deployment/vps/test/compose.env.example','-f','deployment/vps/compose.production.yml','-f','deployment/vps/compose.smoke.yml','--profile','migration','--profile','bootstrap','--profile','verification'];
 const records=[];let resources=false;
 function docker(args,options={}){

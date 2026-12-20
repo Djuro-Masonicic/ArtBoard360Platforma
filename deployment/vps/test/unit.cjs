@@ -116,9 +116,9 @@ test('migration native URL is strict and independent of application service cred
   try {
     const {migrationUrl}=require('../migration-url.cjs');
     const input={NODE_ENV:'production',APP_ENV:'production',ARTBOARD_DEPLOYMENT_PROFILE:'vps',VPS_RESOURCE_ACKNOWLEDGEMENT:'dedicated-production-resources',
-      VPS_DATABASE_HOST:'fixture',DIRECT_URL:'postgresql://artboard_app:fixture@fixture:5432/artboard',PG_TLS_CA_FILE:file};
+      VPS_DATABASE_HOST:'fixture',DIRECT_URL:'postgresql://artboard_migrator:fixture@fixture:5432/artboard',PG_TLS_CA_FILE:file};
     const result=new URL(migrationUrl(input));assert.equal(result.searchParams.get('sslaccept'),'strict');assert.equal(result.searchParams.get('sslmode'),'require');assert.equal(result.searchParams.get('sslcert'),file);
-    assert.throws(()=>migrationUrl({...input,DIRECT_URL:undefined}));assert.throws(()=>migrationUrl({...input,VPS_DATABASE_HOST:'other'}));
+    assert.throws(()=>migrationUrl({...input,DIRECT_URL:input.DIRECT_URL.replace('artboard_migrator:','artboard_app:')}));assert.throws(()=>migrationUrl({...input,DIRECT_URL:undefined}));assert.throws(()=>migrationUrl({...input,VPS_DATABASE_HOST:'other'}));
   }finally{fs.unlinkSync(file);fs.rmdirSync(dir);}
 });
 

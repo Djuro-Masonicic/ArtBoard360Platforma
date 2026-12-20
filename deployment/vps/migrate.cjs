@@ -3,7 +3,7 @@ const path = require('node:path'), { spawn } = require('node:child_process');
 const root = path.resolve(__dirname, '../..');
 function redact(value) {
   let text = String(value);
-  for (const name of ['DIRECT_URL', 'DATABASE_URL']) {
+  for (const name of ['DIRECT_URL', 'DATABASE_URL', 'BOOTSTRAP_DATABASE_URL']) {
     const raw = process.env[name];
     if (!raw) continue;
     text = text.split(raw).join('[DATABASE_URL]');

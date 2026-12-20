@@ -30,14 +30,13 @@ dumps to evidence. The CA certificate is public trust material, not a secret.
 | compose.env | `ARTBOARD_RELEASE=<approved immutable release>`, `ARTBOARD_CONFIG_DIR=/etc/artboard/application`, `PUBLIC_API_ORIGIN=https://artstudio360.me`, `PUBLIC_SITE_ORIGIN=https://artstudio360.me` | `PUBLIC_ALLSECURE_INTEGRATION_KEY=` (public key only; empty while payments disabled) |
 | api.env | NODE_ENV/APP_ENV production; ARTBOARD_DEPLOYMENT_PROFILE **vps**; VPS_RESOURCE_ACKNOWLEDGEMENT dedicated-production-resources; VPS_DATABASE_HOST 172.29.10.1; DATABASE_URL raw approved URL; PG_TLS_CA_FILE mounted CA; strong distinct ADMIN_AUTH_SECRET; ADMIN_AUTO_SEED false; both managed worker flags false; WEB_ORIGIN and SITE_BASE_URL; five R2 public-storage variables plus private PDF bucket | All optional API variables and defaults are enumerated in ENVIRONMENT.md. PORT is forced 4000. WORKER_SHUTDOWN_TIMEOUT_MS 30000. Both collection feature flags true. All billing/sandbox flags false. No mail key or recipient redirects initially |
 | web.env | NODE_ENV production; INTERNAL_API_BASE_URL http://api:4000; SITE_BASE_URL https://artstudio360.me | NEXT_TELEMETRY_DISABLED 1; do not set API_BASE_URL fallback or any provider/DB secret |
-| migrator.env | NODE_ENV/APP_ENV production; ARTBOARD_DEPLOYMENT_PROFILE vps; VPS_RESOURCE_ACKNOWLEDGEMENT dedicated-production-resources; VPS_DATABASE_HOST 172.29.10.1; **DIRECT_URL** raw approved URL; PG_TLS_CA_FILE | DATABASE_URL same raw URL is required when this file is reused for bootstrap. No R2, mail, payments or application session secret needed |
-| bootstrap.env | ADMIN_BOOTSTRAP_CONFIRM create-initial-admin; ADMIN_BOOTSTRAP_EMAIL `<approved-admin-email>`; ADMIN_BOOTSTRAP_NAME `<approved-admin-name>` | Password is **not ENV**: protected stdin file, 12..256 characters, <=1024 input bytes, EOF within 15 seconds. Optional ADMIN_BOOTSTRAP_PASSWORD_FILE is alternative standalone CLI input; never combine with stdin |
+| migrator.env | NODE_ENV/APP_ENV production; ARTBOARD_DEPLOYMENT_PROFILE vps; VPS_RESOURCE_ACKNOWLEDGEMENT dedicated-production-resources; VPS_DATABASE_HOST 172.29.10.1; **DIRECT_URL** raw approved URL; PG_TLS_CA_FILE | Dedicated artboard_migrator URL; file is never reused for bootstrap. No R2, mail, payments or application session secret needed |
+| bootstrap.env | Self-contained NODE_ENV/APP_ENV production, canonical vps, resource acknowledgement, VPS_DATABASE_HOST, PG_TLS_CA_FILE, BOOTSTRAP_DATABASE_URL with artboard_bootstrap; ADMIN_BOOTSTRAP_CONFIRM create-initial-admin; ADMIN_BOOTSTRAP_EMAIL `<approved-admin-email>`; ADMIN_BOOTSTRAP_NAME `<approved-admin-name>` | Password is **not ENV**: protected stdin file, 12..256 characters, <=1024 input bytes, EOF within 15 seconds. Optional ADMIN_BOOTSTRAP_PASSWORD_FILE is alternative standalone CLI input; never combine with stdin |
 
-`DATABASE_URL` / `DIRECT_URL` contain secrets. Raw URL shape:
+`DATABASE_URL` / `DIRECT_URL` / `BOOTSTRAP_DATABASE_URL` contain separate secrets. Runtime URL shape:
 `postgresql://artboard_app:<percent-encoded-password>@172.29.10.1:5432/artboard`.
 No query, fragment, TLS switch, host/role/port override or public Railway address.
-The application role remains non-superuser; migration privileges must match the
-existing approved host contract. Do not grant new database privileges here.
+Migrator uses artboard_migrator; bootstrap uses artboard_bootstrap. Review ROLE-SEPARATION.md and the proposed roles.sql/grants.sql before adopting this candidate; do not execute automatically. Runtime must be a restricted nonowner.
 
 CA host file: `/etc/artboard/application/tls/postgresql-ca.crt`, root:root 0644,
 protected parent. Mount read-only to `/run/artboard-certs/postgresql-ca.crt` in
@@ -77,8 +76,7 @@ ADMIN_NOTIFICATION_EMAIL=<approved-production-admin-recipient>
 ```
 
 Leave `EMAIL_TEST_RECIPIENT` and `PAYMENT_TEST_COPY_EMAIL` **unset** (VPS rejects
-nonempty values). Review existing recipient fallbacks before real email activation;
-the source is unchanged. Sender verification does not prove bank deliverability.
+nonempty values). ADMIN_NOTIFICATION_EMAIL is exclusive; no implicit recipient fallback exists in this candidate. Review the changed TEST compatibility contract before rollout. Sender verification does not prove bank deliverability.
 No mail is sent by health, migration, bootstrap or native offline acceptance.
 AllSecure secrets and live-payment activation are out of scope and remain unset.
 
@@ -243,3 +241,7 @@ health checks. Do not reverse migrations as an automatic rollback shortcut.
 - Final same-origin Nginx API route validation, production resource identity,
   credentials/recipient review, restore drill, capacity and application smoke
   under maintenance; explicit later approval for workers/public cutover.
+
+## Candidate security closure
+
+Read [role runbook](../../docs/observability/ROLE-SEPARATION.md), [activation/mail contract](../../docs/observability/EMAIL-SECURITY.md) and [candidate acceptance](../../docs/observability/SECURITY-ACCEPTANCE.md). All new capture flags and production workers stay OFF initially. New source requires independently approved builds/receipts/scans; the frozen receipt certifies only frozen source.
