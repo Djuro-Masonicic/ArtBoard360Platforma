@@ -1,3 +1,4 @@
+import { invalidRequestOrigin } from "@/lib/request-origin";
 import { uploadBudgets, withUploadBudget } from "@/lib/upload-admission";
 import { cookies } from "next/headers";
 import { serverEnv } from "@/lib/env";
@@ -8,7 +9,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ ope
   const owned = /^projects\/[a-f0-9-]{36}\/purchase$/i.test(operation);
   if (!owned && !["guest/preview", "guest/live-preview", "guest/purchase"].includes(operation)) return new Response(null, { status: 404 });
   const origin = request.headers.get("origin");
-  if (origin && origin !== new URL(request.url).origin) return new Response(null, { status: 403 });
+  if (invalidRequestOrigin(request)) return new Response(null, { status: 403 });
   if (owned) {
     const token = await getArtistSessionToken(); if (!token) return new Response(null, { status: 401 });
     let body: { operationKey?: string; deliverySecret?: string };

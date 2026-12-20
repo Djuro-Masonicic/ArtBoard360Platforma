@@ -126,19 +126,19 @@ export class ArtistSubmissionsService {
 
   recoverUploads() { return this.uploads.recover(); }
 
-  async readSubmissionFile(id: string, fileId: string) {
+  async readSubmissionFile(id: string, fileId: string, signal?: AbortSignal) {
     const submission = await this.prisma.artistSubmission.findUnique({ where: { id }, include: { artworks: true } });
     if (!submission) throw new NotFoundException();
     if (fileId === "portfolio-pdf") {
       const key = submission.portfolioPdfStoragePath;
       if (!key) throw new NotFoundException();
       const managedId = /^upload-quarantine\/v3\/[0-9a-f-]{36}\/([0-9a-f-]{36})\/sealed$/.exec(key)?.[1];
-      if (managedId) return this.uploads.privateFile(id, managedId);
+      if (managedId) return this.uploads.privateFile(id, managedId, signal);
       // Legacy source PDFs remain behind this authorization boundary. No public
       // URL is returned; existing R2 originals require a separate migration plan.
-      return { body: await this.storageService.readLegacySubmissionPdf(id, key), mimeType: "application/pdf", storagePath: key };
+      return { body: await this.storageService.readLegacySubmissionPdf(id, key, signal), mimeType: "application/pdf", storagePath: key };
     }
-    const file = await this.uploads.privateFile(id, fileId);
+    const file = await this.uploads.privateFile(id, fileId, signal);
     if (![submission.profilePhotoStoragePath, submission.coverPhotoStoragePath, ...submission.artworks.map(a => a.storagePath)].includes(file.storagePath)) throw new NotFoundException();
     return file;
   }

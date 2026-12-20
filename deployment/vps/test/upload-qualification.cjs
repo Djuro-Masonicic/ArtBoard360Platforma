@@ -90,7 +90,7 @@ const assert=require('node:assert/strict'),http=require('node:http'),{once}=requ
   record('partial-failure-private-only-idempotent-cleanup',{status:r.status,publicOrphans:0,privateOrphans:objects.size-beforePartial});
   await require('/app/deployment/vps/test/upload-privacy.cjs')({app,db,base,storage,lifecycle,objects,deletes,image,padded,pdf,fields,savedSubmission,token,artist,client,record,sha,setFailPublic:n=>failPublic=n});
   if(process.env.UPLOAD_WEB_FIXTURE==='true'){
-    const target='http://upload-web:3000';const cookie={Cookie:'artboard_artist_session='+token};
+    const target='http://upload-web:3000';const cookie={Cookie:'artboard_artist_session='+token,Origin:'https://fixture.invalid'};
     const empty=await multipart('/api/portfolio-commerce/guest/live-preview',Array.from({length:33},()=>({key:'images',data:oneMiB})),{target,fields:{document}});record('bundled-Web-guest-max-33',{status:empty.status,bytes:empty.bytes,ms:empty.ms});assert.equal(empty.status,200,empty.body);
     const seedResult=await fetch(base+'/portfolio-projects/editor/from-profile',{headers:{Authorization:'Bearer '+token}});assert.equal(seedResult.status,200);const seed=await seedResult.json();
     const editorDocument=JSON.stringify({project:{artistName:'Editor Fixture',profileImageUrl:'upload:61',coverImageUrl:'upload:62',collectionCoverUrl:'upload:63'},sourceVersion:seed.sourceVersion,includeUncollectedArtworks:true,collections:Array.from({length:31},(_,i)=>({id:randomUUID(),title:'Collection '+i,coverImageUrl:'upload:'+(30+i),isIncluded:true,orderIndex:i})),artworks:Array.from({length:30},(_,i)=>({id:randomUUID(),title:'Work '+i,imageUrl:'upload:'+i,isSelected:true,orderIndex:i}))});

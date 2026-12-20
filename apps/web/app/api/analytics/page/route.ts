@@ -1,3 +1,4 @@
+import { invalidRequestOrigin } from "@/lib/request-origin";
 import {NextRequest} from 'next/server';
 import {serverEnv} from '@/lib/env';
 import {analyticsAllowed} from '@/lib/cookie-consent';
@@ -8,7 +9,7 @@ export async function POST(request:NextRequest){
  const reply=(status:number)=>new Response(null,{status,headers:{'Cache-Control':'private, no-store'}});
  const secret=process.env.ANALYTICS_INGEST_SECRET || '';
  if(process.env.ANALYTICS_VISITORS_ENABLED!=='true'||secret.length<32)return reply(204);
- if(request.headers.get('origin')!==request.nextUrl.origin || request.headers.get('sec-fetch-site')!=='same-origin')return reply(403);
+ if(invalidRequestOrigin(request, true) || request.headers.get('sec-fetch-site')!=='same-origin')return reply(403);
  if(request.cookies.has('artboard_admin_session') || !analyticsAllowed(request.headers.get('cookie')||'') || request.headers.has('purpose') || request.headers.has('next-router-prefetch') || /bot|crawler|spider|headless/i.test(request.headers.get('user-agent')||''))return reply(204);
  const now=Date.now();if(now>=until){until=now+60000;count=0}if(++count>600)return reply(429);
  if(!/^application\/json(?:;|$)/i.test(request.headers.get('content-type')||''))return reply(415);

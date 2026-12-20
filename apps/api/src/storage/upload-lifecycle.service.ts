@@ -1,3 +1,4 @@
+import { PrivateFileError } from "../common/private-file-errors";
 import { Injectable, BadRequestException, ConflictException, NotFoundException, ServiceUnavailableException, OnModuleInit, OnModuleDestroy } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import { createHash, randomUUID } from "node:crypto";
@@ -107,12 +108,12 @@ export class UploadLifecycleService implements OnModuleInit, OnModuleDestroy {
     await this.prisma.$executeRaw`UPDATE "UploadOperation" SET "expiresAt"=CURRENT_TIMESTAMP WHERE "id"=${id}::uuid AND "state"='OPEN' AND "purpose"<>'SIGNED'`;
   }
   privateUrl(reference: string, objectId: string) { return new URL(`/api/admin/submissions/${reference}/files/${objectId}`, env.siteBaseUrl).toString(); }
-  async privateFile(reference: string, objectId: string) {
+  async privateFile(reference: string, objectId: string, signal?: AbortSignal) {
     if (!uuid.test(reference) || !uuid.test(objectId)) throw new NotFoundException();
     const rows = await this.prisma.$queryRaw<ObjectRow[]>`SELECT f.* FROM "UploadObject" f JOIN "UploadOperation" o ON o.id=f."operationId" WHERE f.id=${objectId}::uuid AND o."referenceId"=${reference}::uuid AND o.state='COMMITTED' AND f."validatedAt" IS NOT NULL`;
     const object = rows[0]; if (!object?.sha256) throw new NotFoundException();
-    const body = await this.storage.readManagedPrivate(object.sealedKey, object.fileSizeBytes);
-    if (digest(body) !== object.sha256) throw new ServiceUnavailableException("Stored file integrity mismatch.");
+    const body = await this.storage.readManagedPrivate(object.sealedKey, object.fileSizeBytes, signal);
+    if (digest(body) !== object.sha256) throw new PrivateFileError("PRIVATE_FILE_INTEGRITY_MISMATCH");
     return { body, mimeType: object.mimeType, storagePath: object.sealedKey };
   }
   async publication(tx: Tx, reference: string, sealedPath: string | null | undefined) {

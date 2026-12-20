@@ -71,12 +71,12 @@ export class SubmissionRevisionsService {
       artworks: request.submission.artworks.map(work => ({ id: work.id, imageUrl: work.imageUrl, originalFileName: work.originalFileName, orderIndex: work.orderIndex, flagged: request.artworkIds.includes(work.id) })) };
   }
 
-  async readFile(token: string, artworkId: string) {
+  async readFile(token: string, artworkId: string, signal?: AbortSignal) {
     const request = await this.resolve(token);
     const work = request.submission.artworks.find(a => a.id === artworkId);
     if (!work?.storagePath?.startsWith("upload-quarantine/v3/")) throw new NotFoundException();
     const objectId = work.storagePath.split("/")[3];
-    return this.uploads.privateFile(request.submissionId, objectId!);
+    return this.uploads.privateFile(request.submissionId, objectId!, signal);
   }
 
   async assertLink(token: string) { await this.resolve(token); }

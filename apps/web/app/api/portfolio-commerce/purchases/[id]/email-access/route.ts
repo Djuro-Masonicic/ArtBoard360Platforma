@@ -1,3 +1,4 @@
+import { invalidRequestOrigin } from "@/lib/request-origin";
 import { cookies } from "next/headers";
 import { serverEnv } from "@/lib/env";
 
@@ -10,7 +11,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const { id } = await params;
   if (!/^[a-f0-9-]{36}$/i.test(id)) return new Response(null, { status: 404, headers });
   const origin = request.headers.get("origin");
-  if ((origin && origin !== new URL(request.url).origin) || request.headers.get("sec-fetch-site") === "cross-site") {
+  if ((invalidRequestOrigin(request)) || request.headers.get("sec-fetch-site") === "cross-site") {
     return new Response(null, { status: 403, headers });
   }
   if (request.headers.get("content-type")?.split(";")[0]?.trim() !== "application/json") {

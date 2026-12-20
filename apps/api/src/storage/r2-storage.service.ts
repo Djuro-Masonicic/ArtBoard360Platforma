@@ -1,3 +1,4 @@
+import { PrivateFileError } from "../common/private-file-errors";
 import { validateSourceContent } from "../common/uploads/content";
 import { emitExisting as emit } from '../observability/telemetry';
 import {
@@ -404,17 +405,17 @@ export class R2StorageService {
   }
 
 
-  async readLegacySubmissionPdf(id: string, key: string) {
+  async readLegacySubmissionPdf(id: string, key: string, parent?: AbortSignal) {
     if (!key.startsWith(`artist-submissions/${id}/portfolio-pdf/`) || key.includes("..")) throw new BadRequestException();
-    const signal = AbortSignal.timeout(20_000);
+    const signal = parent ? AbortSignal.any([parent, AbortSignal.timeout(20_000)]) : AbortSignal.timeout(20_000);
     try {
       const object = await this.createClient().send(new GetObjectCommand({ Bucket: env.r2BucketName, Key: key }), { abortSignal: signal });
       return await boundedObjectBytes(object, env.maxUploadFileSizeBytes, signal);
-    } catch { throw new ServiceUnavailableException("File temporarily unavailable."); }
+    } catch { throw new PrivateFileError("PRIVATE_FILE_READ_UNAVAILABLE"); }
   }
 
   private managedBucket() {
-    if (!env.r2PrivatePdfBucketName || env.r2PrivatePdfBucketName === env.r2BucketName) throw new ServiceUnavailableException("Private storage is required.");
+    if (!env.r2PrivatePdfBucketName || env.r2PrivatePdfBucketName === env.r2BucketName) throw new PrivateFileError("PRIVATE_FILE_CONFIGURATION");
     return env.r2PrivatePdfBucketName;
   }
   private assertManagedPrivateKey(key: string) {
@@ -433,8 +434,8 @@ export class R2StorageService {
       const object = await this.createClient().send(new GetObjectCommand({ Bucket: this.managedBucket(), Key: key }), { abortSignal: deadline });
       return await boundedObjectBytes(object, maximum, deadline);
     } catch (error) {
-      if (error instanceof BadRequestException) throw error;
-      throw new ServiceUnavailableException("File temporarily unavailable.");
+      if (error instanceof BadRequestException || error instanceof PrivateFileError) throw error;
+      throw new PrivateFileError("PRIVATE_FILE_READ_UNAVAILABLE");
     }
   }
   async sealManagedPrivate(key: string, body: Buffer, mimeType: string, digest: string) {

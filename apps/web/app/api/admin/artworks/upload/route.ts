@@ -1,3 +1,4 @@
+import { invalidRequestOrigin } from "@/lib/request-origin";
 import { uploadBudgets, withUploadBudget } from "@/lib/upload-admission";
 import { NextResponse } from "next/server";
 
@@ -10,7 +11,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ message: "Moras biti prijavljen kao administrator." }, { status: 401 });
   }
   const origin = request.headers.get("origin");
-  if (origin && origin !== new URL(request.url).origin) {
+  if (invalidRequestOrigin(request)) {
     return NextResponse.json({ message: "Nedozvoljeno porijeklo zahtjeva." }, { status: 403 });
   }
 

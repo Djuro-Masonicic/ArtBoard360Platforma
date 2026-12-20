@@ -1,3 +1,4 @@
+import { invalidRequestOrigin } from "@/lib/request-origin";
 import { getArtistSessionToken } from "@/lib/artist-session";
 import { serverEnv } from "@/lib/env";
 
@@ -13,7 +14,7 @@ export async function proxyArtistCollectionsRequest(request: Request, segments: 
     : segments.length === 3 && uuid.test(id ?? "") && segments[1] === "artworks" && segments[2] === "order" && method === "PUT";
   if (!allowed) return Response.json({ message: "Nepoznata operacija." }, { status: 404 });
   const origin = request.headers.get("origin");
-  if (method !== "GET" && ((origin && origin !== new URL(request.url).origin) || request.headers.get("sec-fetch-site") === "cross-site")) {
+  if (method !== "GET" && ((invalidRequestOrigin(request)) || request.headers.get("sec-fetch-site") === "cross-site")) {
     return Response.json({ message: "Nedozvoljen izvor zahtjeva." }, { status: 403 });
   }
   const token = await getArtistSessionToken();

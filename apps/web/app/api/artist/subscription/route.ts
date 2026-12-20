@@ -1,3 +1,4 @@
+import { invalidRequestOrigin } from "@/lib/request-origin";
 import { NextResponse } from "next/server";
 
 import { getArtistSessionToken } from "@/lib/artist-session";
@@ -24,7 +25,7 @@ export function DELETE(request: Request) {
 
 function invalidOrigin(request: Request) {
   const origin = request.headers.get("origin");
-  return (origin && origin !== new URL(request.url).origin) || request.headers.get("sec-fetch-site") === "cross-site";
+  return (invalidRequestOrigin(request)) || request.headers.get("sec-fetch-site") === "cross-site";
 }
 
 async function proxySubscriptionRequest(

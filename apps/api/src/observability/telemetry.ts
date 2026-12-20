@@ -1,3 +1,4 @@
+import { privateFileCodes } from "../common/private-file-errors";
 import { createHash, randomUUID } from 'node:crypto';
 import type { LoggerService } from '@nestjs/common';
 import { catalog, mailOperations, type MailOperation, type EventName } from './event-catalog';
@@ -6,7 +7,7 @@ import { requestContext, type ObservationContext } from './request-context';
 import { readAppEnvironment } from '../config/app-environment';
 
 export const observationConfig = readObservabilityConfig();
-const errorCodes = new Set(['ETIMEDOUT', 'ECONNRESET', 'ECONNREFUSED', 'ENOTFOUND', 'EPIPE', 'P2002', 'P2010', 'P2024', 'P2028', 'P1001', '42P01', '57014', '55P03', '28P01', 'AbortError', 'TypeError', 'RangeError', 'EMAIL_CONFIGURATION', 'EMAIL_PROVIDER_AUTH', 'EMAIL_PROVIDER_VALIDATION', 'EMAIL_PROVIDER_RATE_LIMIT', 'EMAIL_PROVIDER_UNAVAILABLE', 'EMAIL_PROVIDER_UNKNOWN']);
+const errorCodes = new Set([...privateFileCodes, 'ETIMEDOUT', 'ECONNRESET', 'ECONNREFUSED', 'ENOTFOUND', 'EPIPE', 'P2002', 'P2010', 'P2024', 'P2028', 'P1001', '42P01', '57014', '55P03', '28P01', 'AbortError', 'TypeError', 'RangeError', 'EMAIL_CONFIGURATION', 'EMAIL_PROVIDER_AUTH', 'EMAIL_PROVIDER_VALIDATION', 'EMAIL_PROVIDER_RATE_LIMIT', 'EMAIL_PROVIDER_UNAVAILABLE', 'EMAIL_PROVIDER_UNKNOWN']);
 export function classifyError(error: unknown): string {
   // Do not evaluate arbitrary getters, serialize Error/cause, or copy messages.
   try {

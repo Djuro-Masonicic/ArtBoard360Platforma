@@ -12,5 +12,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
   }); } catch { return Response.json({ message: "File temporarily unavailable." }, { status: 503, headers: { "Cache-Control": "private, no-store" } }); }
   const headers = new Headers({ "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "Content-Security-Policy": "sandbox; default-src 'none'" });
   for (const name of ["content-type", "content-length", "content-disposition"]) { const value = upstream.headers.get(name); if (value) headers.set(name, value); }
+  const retry = upstream.headers.get("retry-after");
+  if (retry && /^[0-9]{1,3}$/.test(retry) && Number(retry) <= 60) headers.set("Retry-After", retry);
   return new Response(upstream.body, { status: upstream.status, headers });
 }

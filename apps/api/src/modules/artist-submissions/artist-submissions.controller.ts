@@ -1,3 +1,4 @@
+import { deliverPrivateFile } from "../../common/private-file-delivery";
 import type { Response } from "express";
 import {
   Body,
@@ -13,7 +14,6 @@ import {
   UseInterceptors,
   Header,
   Res,
-  ServiceUnavailableException,
 } from "@nestjs/common";
 import { FileFieldsInterceptor } from "../../common/uploads/multipart";
 import { memoryStorage } from "multer";
@@ -64,13 +64,13 @@ export class ArtistSubmissionsController {
   @Post("revisions/files/:artworkId")
   @UseGuards(SubmissionRevisionGuard)
   async revisionFile(@Param("artworkId", new ParseUUIDPipe()) artworkId: string, @Body() dto: SubmissionRevisionTokenDto, @Res() response: Response) {
-    return boundedPrivateFile(response, () => this.revisions.readFile(dto.token, artworkId));
+    return deliverPrivateFile(response, signal => this.revisions.readFile(dto.token, artworkId, signal));
   }
 
   @Get(":id/files/:fileId")
   @UseGuards(AdminAuthGuard)
   async submissionFile(@Param("id", new ParseUUIDPipe()) id: string, @Param("fileId") fileId: string, @Res() response: Response) {
-    return boundedPrivateFile(response, () => this.artistSubmissionsService.readSubmissionFile(id, fileId));
+    return deliverPrivateFile(response, signal => this.artistSubmissionsService.readSubmissionFile(id, fileId, signal));
   }
 
   @Post("revisions/resubmit")
@@ -127,28 +127,4 @@ export class ArtistSubmissionsController {
   ) {
     return this.artistSubmissionsService.updateSubmission(id, dto);
   }
-}
-
-function sendPrivateFile(response: Response, file: { body: Buffer; mimeType: string }) {
-  response.setHeader("Content-Type", file.mimeType);
-  response.setHeader("Content-Length", String(file.body.length));
-  response.setHeader("Cache-Control", "private, no-store");
-  response.setHeader("X-Content-Type-Options", "nosniff");
-  response.setHeader("Content-Security-Policy", "sandbox; default-src 'none'");
-  response.setHeader("Referrer-Policy", "no-referrer");
-  if (file.mimeType === "application/pdf") response.setHeader("Content-Disposition", 'attachment; filename="portfolio.pdf"');
-  return response.send(file.body);
-}
-
-// Keep private downloads bounded through response completion. A disconnect while
-// R2 is still reading does not immediately admit another expensive request.
-let privateReads = 0;
-async function boundedPrivateFile(response: Response, load: () => Promise<{ body: Buffer; mimeType: string }>) {
-  if (privateReads >= 2) { response.setHeader("Retry-After", "2"); throw new ServiceUnavailableException("File delivery is busy. Please retry."); }
-  privateReads++; let released = false, loaded = false, closed = false;
-  const release = () => { if (!released) { released = true; privateReads--; } };
-  response.once("finish", release);
-  response.once("close", () => { closed = true; if (loaded) release(); });
-  try { const file = await load(); loaded = true; if (closed) { release(); return response; } return sendPrivateFile(response, file); }
-  catch (error) { release(); throw error; }
 }

@@ -1,3 +1,4 @@
+import { invalidRequestOrigin } from "@/lib/request-origin";
 import { uploadBudgets, withUploadBudget } from "@/lib/upload-admission";
 import { getArtistSessionToken } from "@/lib/artist-session";
 import { serverEnv } from "@/lib/env";
@@ -6,7 +7,7 @@ async function proxy(request: Request, context: { params: Promise<{ path: string
   const path = (await context.params).path.join("/");
   if (!allowed[path]?.includes(request.method)) return Response.json({ message: "Ruta nije dostupna." }, { status: 404 });
   const origin = request.headers.get("origin");
-  if (request.method !== "GET" && origin && origin !== new URL(request.url).origin) return Response.json({ message: "Nedozvoljen zahtjev." }, { status: 403 });
+  if (request.method !== "GET" && invalidRequestOrigin(request)) return Response.json({ message: "Nedozvoljen zahtjev." }, { status: 403 });
   const token = await getArtistSessionToken(); if (!token) return Response.json({ message: "Prijavi se kao umjetnik." }, { status: 401 });
   const forward = async (request: Request) => {
   try {

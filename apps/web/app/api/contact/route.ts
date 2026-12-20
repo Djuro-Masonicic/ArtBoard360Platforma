@@ -1,9 +1,10 @@
+import { invalidRequestOrigin } from "@/lib/request-origin";
 import { serverEnv } from "@/lib/env";
 
 export async function POST(request: Request) {
   const fail = (message: string, status: number) => Response.json({ message }, { status });
   const origin = request.headers.get("origin");
-  if ((origin && origin !== new URL(request.url).origin) || request.headers.get("sec-fetch-site") === "cross-site") return fail("Nedozvoljeno porijeklo zahtjeva.", 403);
+  if ((invalidRequestOrigin(request)) || request.headers.get("sec-fetch-site") === "cross-site") return fail("Nedozvoljeno porijeklo zahtjeva.", 403);
   if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) return fail("Zahtjev mora biti JSON.", 415);
   if (Number(request.headers.get("content-length")) > 24_576) return fail("Poruka je prevelika.", 413);
   const key = request.headers.get("idempotency-key") ?? "";

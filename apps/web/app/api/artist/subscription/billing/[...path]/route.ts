@@ -1,3 +1,4 @@
+import { invalidRequestOrigin } from "@/lib/request-origin";
 import { getArtistSessionToken } from "@/lib/artist-session";
 import { serverEnv } from "@/lib/env";
 import { proxyAllSecurePayment } from "@/lib/allsecure-payment-proxy";
@@ -11,7 +12,7 @@ async function proxy(request: Request, context: { params: Promise<{ path: string
     || path.length === 2 && path[0] === "card-removals" && uuid.test(path[1] ?? ""));
   const write = request.method === "POST" && path.length === 1 && ["intents", "amount", "sandbox-renewal", "card-removals"].includes(path[0]!);
   if (!read && !write) return new Response(null, { status: 404 });
-  if (write && request.headers.get("origin") !== new URL(request.url).origin) return new Response(null, { status: 403 });
+  if (write && invalidRequestOrigin(request, true)) return new Response(null, { status: 403 });
   const token = await getArtistSessionToken();
   if (!token) return new Response(null, { status: 401 });
   let body: string | undefined;

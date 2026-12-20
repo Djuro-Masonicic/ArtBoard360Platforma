@@ -1,3 +1,4 @@
+import { PrivateFileError } from "../private-file-errors";
 import {
   ArgumentsHost,
   Catch,
@@ -47,6 +48,7 @@ export class GlobalHttpExceptionFilter implements ExceptionFilter {
 
       response.status(statusCode).json({
         statusCode,
+        ...(exception instanceof PrivateFileError ? { code: exception.code } : {}),
         message:
           typeof payload === "string"
             ? payload

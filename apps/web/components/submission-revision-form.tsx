@@ -1,4 +1,5 @@
 "use client";
+import { PrivateSubmissionImage } from "@/components/private-submission-file";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, Send, Upload } from "lucide-react";
 import { getSubmissionRevision, resubmitArtistSubmission, type SubmissionRevisionContext } from "@/services/artist-submissions";
@@ -45,15 +46,8 @@ export function SubmissionRevisionForm() {
 }
 
 function RevisionImage({ url, token, artworkId, alt }: { url: string; token: string; artworkId: string; alt: string }) {
-  const [source, setSource] = useState<string>();
-  const privateFile = /\/api\/admin\/submissions\//.test(url);
-  useEffect(() => {
-    if (!privateFile) return;
-    const abort = new AbortController(); let objectUrl: string | undefined;
-    fetch(new URL(`/artist-submissions/revisions/files/${artworkId}`, publicEnv.apiBaseUrl), {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token }), signal: abort.signal, cache: "no-store",
-    }).then(async response => { if (!response.ok) return; const blob = await response.blob(); if (abort.signal.aborted) return; objectUrl = URL.createObjectURL(blob); setSource(objectUrl); }).catch(() => {});
-    return () => { abort.abort(); if (objectUrl) URL.revokeObjectURL(objectUrl); };
-  }, [privateFile, artworkId, token]);
-  return <img src={privateFile ? source : url} alt={alt} loading="lazy"/>;
+  const managed = /\/api\/admin\/submissions\//.test(url);
+  return <PrivateSubmissionImage src={url} alt={alt} loading="lazy" revisionRequest={managed ? {
+    url: new URL(`/artist-submissions/revisions/files/${artworkId}`, publicEnv.apiBaseUrl).toString(), token,
+  } : undefined}/>;
 }

@@ -1,3 +1,4 @@
+import { invalidRequestOrigin } from "@/lib/request-origin";
 import { uploadBudgets, withUploadBudget } from "@/lib/upload-admission";
 import { getArtistSessionToken } from "@/lib/artist-session";
 import { serverEnv } from "@/lib/env";
@@ -6,7 +7,7 @@ async function proxy(request: Request, context: { params: Promise<{ action: stri
   const input = new URL(request.url), imageToken = input.searchParams.get("token");
   const image = action === "preview-page" && request.method === "GET" && /^[a-f0-9]{64}$/.test(imageToken ?? "");
   if (!(request.method === "GET" ? action === "from-profile" || image : ["save", "preview", "live-preview", "detailed-preview", "test-export"].includes(action))) return new Response(null, { status: 404 });
-  const origin = request.headers.get("origin"); if (request.method !== "GET" && origin && origin !== new URL(request.url).origin) return new Response(null, { status: 403 });
+  const origin = request.headers.get("origin"); if (request.method !== "GET" && invalidRequestOrigin(request)) return new Response(null, { status: 403 });
   const token = await getArtistSessionToken(); if (!token) return Response.json({ message: "Prijavi se kao umjetnik." }, { status: 401 });
   return withUploadBudget(request, uploadBudgets.editor, async (request) => {
     const headers = new Headers({ Authorization: `Bearer ${token}` }); const type = request.headers.get("content-type"); if (type) headers.set("Content-Type", type);

@@ -1,3 +1,4 @@
+import { invalidRequestOrigin, requestOrigin } from "@/lib/request-origin";
 import { cookies } from "next/headers";
 import { serverEnv } from "@/lib/env";
 import { getArtistSessionToken } from "@/lib/artist-session";
@@ -17,7 +18,7 @@ export async function proxyAllSecurePayment(
 
   // Zahtjev mora doći sa naše stranice.
   if (
-    request.headers.get("origin") !== new URL(request.url).origin
+    invalidRequestOrigin(request, true)
   ) {
     return new Response(null, { status: 403 });
   }
@@ -86,7 +87,7 @@ export async function proxyAllSecurePayment(
     if (action === "retry" && Object.keys(data).length) throw Error("Invalid retry body");
     // Derived from the verified same-origin request, never a browser form value.
     // The API independently checks this against its configured origin allowlist.
-    forwardedBody = action === "retry" ? "{}" : JSON.stringify({ ...data, returnOrigin: new URL(request.url).origin });
+    forwardedBody = action === "retry" ? "{}" : JSON.stringify({ ...data, returnOrigin: requestOrigin(request)! });
   } catch {
     return Response.json({ message: "Neispravan zahtjev za plaćanje." }, { status: 400, headers: { "Cache-Control": "no-store" } });
   }

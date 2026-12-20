@@ -1,3 +1,4 @@
+import { invalidRequestOrigin } from "@/lib/request-origin";
 import { getArtistSessionToken } from "@/lib/artist-session";
 import { serverEnv } from "@/lib/env";
 
@@ -5,7 +6,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ act
   const { action } = await params;
   if (!["cancel", "reactivate"].includes(action)) return Response.json({ message: "Nepoznata operacija." }, { status: 404 });
   const origin = request.headers.get("origin");
-  if ((origin && origin !== new URL(request.url).origin) || request.headers.get("sec-fetch-site") === "cross-site") return Response.json({ message: "Nedozvoljeno porijeklo zahtjeva." }, { status: 403 });
+  if ((invalidRequestOrigin(request)) || request.headers.get("sec-fetch-site") === "cross-site") return Response.json({ message: "Nedozvoljeno porijeklo zahtjeva." }, { status: 403 });
   const token = await getArtistSessionToken();
   if (!token) return Response.json({ message: "Prijavi se kao umjetnik." }, { status: 401 });
   const raw = await request.text();

@@ -1,8 +1,9 @@
+import { invalidRequestOrigin } from "@/lib/request-origin";
 import { NextResponse } from "next/server";
 import { getAdminSessionToken } from "@/lib/admin-session";
 import { serverEnv } from "@/lib/env";
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
-  if (request.headers.get("origin") !== new URL(request.url).origin) return NextResponse.json({message:"Nedozvoljen zahtjev."},{status:403});
+  if (invalidRequestOrigin(request, true)) return NextResponse.json({message:"Nedozvoljen zahtjev."},{status:403});
   const token = await getAdminSessionToken();
   if (!token) return NextResponse.json({message:"Prijavi se kao administrator."},{status:401});
   const {id} = await context.params;

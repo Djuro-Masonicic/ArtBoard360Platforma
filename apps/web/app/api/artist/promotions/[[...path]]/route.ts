@@ -1,3 +1,4 @@
+import { invalidRequestOrigin } from "@/lib/request-origin";
 import { upstreamRequestId, webObservation } from "@/lib/observability";
 import { getArtistSessionToken } from "@/lib/artist-session";
 import { serverEnv } from "@/lib/env";
@@ -26,7 +27,7 @@ async function proxy(
   const origin = request.headers.get("origin");
   if (
     method !== "GET" &&
-    ((origin && origin !== new URL(request.url).origin) ||
+    ((invalidRequestOrigin(request)) ||
       request.headers.get("sec-fetch-site") === "cross-site")
   )
     return Response.json({ message: "Nedozvoljen zahtjev." }, { status: 403 });

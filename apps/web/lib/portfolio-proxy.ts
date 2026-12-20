@@ -1,3 +1,4 @@
+import { invalidRequestOrigin } from "@/lib/request-origin";
 import { getArtistSessionToken } from "@/lib/artist-session";
 import { serverEnv } from "@/lib/env";
 
@@ -24,7 +25,7 @@ export async function proxyPortfolioRequest(request: Request, id: string, operat
   if (!uuid.test(id) || !(allowed || collectionAllowed || ownerOperation)) return Response.json({ message: "Unknown portfolio operation." }, { status: 404 });
 
   const origin = request.headers.get("origin");
-  if (method !== "GET" && origin && origin !== new URL(request.url).origin) {
+  if (method !== "GET" && invalidRequestOrigin(request)) {
     return Response.json({ message: "Invalid request origin." }, { status: 403 });
   }
 
