@@ -1142,3 +1142,36 @@ model SubscriptionCardRemoval {
   @@index([subscriptionId, submittedAt])
   @@index([status, submittedAt])
 }
+
+// Durable VPS upload quarantine/outbox. Additive; legacy records are unchanged.
+model UploadOperation {
+  id          String @id @db.Uuid
+  purpose     String
+  referenceId String @db.Uuid
+  ownerId     String? @db.Uuid
+  state       String @default("OPEN")
+  createdAt   DateTime @default(now()) @db.Timestamp(3)
+  expiresAt   DateTime @db.Timestamp(3)
+  committedAt DateTime? @db.Timestamp(3)
+  objects     UploadObject[]
+  @@index([state, expiresAt])
+}
+model UploadObject {
+  id                   String @id @db.Uuid
+  operationId          String @db.Uuid
+  entityType           String
+  mimeType             String
+  fileSizeBytes        Int
+  originalFileName     String
+  incomingKey          String @unique
+  sealedKey            String @unique
+  publicKey            String @unique
+  sha256               String?
+  validatedAt          DateTime? @db.Timestamp(3)
+  publicationRequested Boolean @default(false)
+  publishedAt          DateTime? @db.Timestamp(3)
+  cleanedAt            DateTime? @db.Timestamp(3)
+  operation UploadOperation @relation(fields: [operationId], references: [id], onDelete: Restrict)
+  @@index([operationId])
+  @@index([publicationRequested, publishedAt])
+}

@@ -1,3 +1,4 @@
+import { UploadLifecycleService } from "../../storage/upload-lifecycle.service";
 import { emitExisting as emit } from '../../observability/telemetry';
 import { audit } from '../../observability/database';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
@@ -69,6 +70,7 @@ export class ArtistSubmissionsService {
     private readonly prisma: PrismaService,
     private readonly storageService: R2StorageService,
     private readonly resendMailService: ResendMailService,
+    private readonly uploads: UploadLifecycleService,
   ) {}
 
   async listSubmissions(
@@ -122,6 +124,25 @@ export class ArtistSubmissionsService {
     return { ...this.serializeSubmission(submission), revisionRequest: revisions.get(id) ?? null };
   }
 
+  recoverUploads() { return this.uploads.recover(); }
+
+  async readSubmissionFile(id: string, fileId: string) {
+    const submission = await this.prisma.artistSubmission.findUnique({ where: { id }, include: { artworks: true } });
+    if (!submission) throw new NotFoundException();
+    if (fileId === "portfolio-pdf") {
+      const key = submission.portfolioPdfStoragePath;
+      if (!key) throw new NotFoundException();
+      const managedId = /^upload-quarantine\/v3\/[0-9a-f-]{36}\/([0-9a-f-]{36})\/sealed$/.exec(key)?.[1];
+      if (managedId) return this.uploads.privateFile(id, managedId);
+      // Legacy source PDFs remain behind this authorization boundary. No public
+      // URL is returned; existing R2 originals require a separate migration plan.
+      return { body: await this.storageService.readLegacySubmissionPdf(id, key), mimeType: "application/pdf", storagePath: key };
+    }
+    const file = await this.uploads.privateFile(id, fileId);
+    if (![submission.profilePhotoStoragePath, submission.coverPhotoStoragePath, ...submission.artworks.map(a => a.storagePath)].includes(file.storagePath)) throw new NotFoundException();
+    return file;
+  }
+
   async createSubmission(dto: CreateArtistSubmissionDto, files: ArtistSubmissionFiles) {
     const submissionId = randomUUID();
     const uploadedFiles: UploadedSubmissionFile[] = [];
@@ -150,28 +171,29 @@ export class ArtistSubmissionsService {
       throw new BadRequestException("One or more selected disciplines are not valid.");
     }
 
+    const operation = await this.uploads.begin("SUBMISSION", submissionId);
     try {
       await sleep(300);
 
       const uploadedPortfolioPdf = await this.uploadPortfolioPdfIfPresent(
         submissionId,
         files.portfolioPdf?.[0],
-        uploadedFiles,
+        uploadedFiles, operation?.id,
       );
       const uploadedProfilePhoto = await this.uploadRequiredProfilePhoto(
         submissionId,
         files.profilePhoto?.[0],
-        uploadedFiles,
+        uploadedFiles, operation?.id,
       );
       const uploadedCoverPhoto = await this.uploadRequiredCoverPhoto(
         submissionId,
         files.coverPhoto?.[0],
-        uploadedFiles,
+        uploadedFiles, operation?.id,
       );
       const uploadedArtworks = await this.uploadArtworkFiles(
         submissionId,
         files.featuredWorks ?? [],
-        uploadedFiles,
+        uploadedFiles, 6, operation?.id,
       );
       const now = new Date();
 
@@ -246,6 +268,7 @@ export class ArtistSubmissionsService {
           });
         }
 
+        await this.uploads.commit(tx, operation?.id);
         return createdSubmission;
       });
 
@@ -286,6 +309,7 @@ export class ArtistSubmissionsService {
           : "Prijava je sacuvana, ali email obavjestenje nije poslato.",
       };
     } catch (error) {
+      if (!persisted) await this.uploads.abandon(operation?.id).catch(() => {});
       if (!persisted && uploadedFiles.length > 0) {
         await Promise.all(
           uploadedFiles.map(async (file) => {
@@ -458,11 +482,12 @@ export class ArtistSubmissionsService {
           .filter((storagePath): storagePath is string => Boolean(storagePath));
 
         if (approvedArtistId && removedStoragePaths.length > 0) {
+          const publications = this.uploads.enabled ? await tx.$queryRaw<{ publicKey: string }[]>`SELECT f."publicKey" FROM "UploadObject" f JOIN "UploadOperation" o ON o.id=f."operationId" WHERE o."referenceId"=${id}::uuid AND o.state='COMMITTED' AND f."sealedKey" IN (${Prisma.join(removedStoragePaths)})` : [];
           await tx.artwork.deleteMany({
             where: {
               artistId: approvedArtistId,
               storagePath: {
-                in: removedStoragePaths,
+                in: [...removedStoragePaths, ...publications.map(file => file.publicKey)],
               },
             },
           });
@@ -473,6 +498,12 @@ export class ArtistSubmissionsService {
       return updated;
     });
 
+    // DB references and publication intent are already committed. Never remove
+    // validated originals if provider publication fails; the outbox retries.
+    let publicationPending = false;
+    if (dto.status === ArtistSubmissionStatus.APPROVED) {
+      try { await this.uploads.flushReference(id); } catch { publicationPending = true; emit('storage.failed'); }
+    }
     const hydratedSubmission = await this.prisma.artistSubmission.findUnique({
       where: { id: updatedSubmission.id },
       include: artistSubmissionInclude,
@@ -511,7 +542,7 @@ export class ArtistSubmissionsService {
 
     const revisions = await this.revisionSummaries([id]);
     return { ...this.serializeSubmission(hydratedSubmission), revisionRequest: revisions.get(id) ?? null,
-      ...(accountSetupEmailSent !== undefined ? { accountSetupEmailSent } : {}) };
+      ...(accountSetupEmailSent !== undefined ? { accountSetupEmailSent } : {}), publicationPending };
   }
 
   private async revisionSummaries(ids: string[]) {
@@ -528,8 +559,8 @@ export class ArtistSubmissionsService {
     return summaries;
   }
 
-  uploadReplacementArtworks(id: string, files: Express.Multer.File[], uploaded: UploadedSubmissionFile[]) {
-    return this.uploadArtworkFiles(id, files, uploaded, 0);
+  uploadReplacementArtworks(id: string, files: Express.Multer.File[], uploaded: UploadedSubmissionFile[], operationId?: string) {
+    return this.uploadArtworkFiles(id, files, uploaded, 0, operationId);
   }
 
   private validateDtoState(
@@ -572,12 +603,13 @@ export class ArtistSubmissionsService {
     submissionId: string,
     file: Express.Multer.File | undefined,
     uploadedFiles: UploadedSubmissionFile[],
+    operationId?: string,
   ): Promise<UploadedSubmissionFile | null> {
     if (!file) {
       return null;
     }
 
-    const uploadedFile = await this.storageService.uploadFile({
+    const uploadedFile = operationId ? await this.uploads.stage(operationId, file, "submission-portfolio-pdf") : await this.storageService.uploadFile({
       recordId: submissionId,
       entityType: "submission-portfolio-pdf",
       fileName: file.originalname,
@@ -594,12 +626,13 @@ export class ArtistSubmissionsService {
     submissionId: string,
     file: Express.Multer.File | undefined,
     uploadedFiles: UploadedSubmissionFile[],
+    operationId?: string,
   ): Promise<UploadedSubmissionFile> {
     if (!file) {
       throw new BadRequestException("A profile photo is required.");
     }
 
-    const uploadedFile = await this.storageService.uploadFile({
+    const uploadedFile = operationId ? await this.uploads.stage(operationId, file, "submission-profile") : await this.storageService.uploadFile({
       recordId: submissionId,
       entityType: "submission-profile",
       fileName: file.originalname,
@@ -616,12 +649,13 @@ export class ArtistSubmissionsService {
     submissionId: string,
     file: Express.Multer.File | undefined,
     uploadedFiles: UploadedSubmissionFile[],
+    operationId?: string,
   ): Promise<UploadedSubmissionFile> {
     if (!file) {
       throw new BadRequestException("A cover photo is required.");
     }
 
-    const uploadedFile = await this.storageService.uploadFile({
+    const uploadedFile = operationId ? await this.uploads.stage(operationId, file, "submission-cover") : await this.storageService.uploadFile({
       recordId: submissionId,
       entityType: "submission-cover",
       fileName: file.originalname,
@@ -639,6 +673,7 @@ export class ArtistSubmissionsService {
     files: Express.Multer.File[],
     uploadedFiles: UploadedSubmissionFile[],
     minimum = 6,
+    operationId?: string,
   ): Promise<
     Array<
       UploadedSubmissionFile & {
@@ -661,7 +696,7 @@ export class ArtistSubmissionsService {
         throw new BadRequestException("Submission artworks must be JPG or PNG files.");
       }
 
-      const uploadedFile = await this.storageService.uploadFile({
+      const uploadedFile = operationId ? await this.uploads.stage(operationId, { ...file, mimetype: artworkMimeType }, "submission-artwork") : await this.storageService.uploadFile({
         recordId: submissionId,
         entityType: "submission-artwork",
         fileName: file.originalname,
@@ -776,7 +811,7 @@ export class ArtistSubmissionsService {
       notes: submission.notes,
       confirmedRules: submission.confirmedRules,
       containsNsfw: submission.containsNsfw,
-      portfolioPdfUrl: submission.portfolioPdfUrl,
+      portfolioPdfUrl: submission.portfolioPdfStoragePath ? new URL(`/api/admin/submissions/${submission.id}/files/portfolio-pdf`, env.siteBaseUrl).toString() : null,
       profilePhotoUrl: submission.profilePhotoUrl,
       coverPhotoUrl: submission.coverPhotoUrl,
       status: submission.status,
@@ -830,6 +865,13 @@ export class ArtistSubmissionsService {
       artworks: Prisma.ArtistSubmissionGetPayload<{ include: typeof artistSubmissionInclude }>["artworks"];
     },
   ) {
+    const profileImage = await this.uploads.publication(tx, input.submission.id, input.submission.profilePhotoStoragePath);
+    const coverImage = await this.uploads.publication(tx, input.submission.id, input.submission.coverPhotoStoragePath);
+    const publicArtworks = [];
+    for (const artwork of input.artworks) {
+      const published = await this.uploads.publication(tx, input.submission.id, artwork.storagePath);
+      publicArtworks.push(published ? { ...artwork, imageUrl: published.publicUrl, storagePath: published.path } : artwork);
+    }
     const normalizedEmail = input.dto.email.trim().toLowerCase();
     const existingArtistAccount = await tx.artistAccount.findUnique({
       where: {
@@ -855,8 +897,8 @@ export class ArtistSubmissionsService {
         quote: input.dto.motto?.trim() || null,
         email:
           (input.dto.showEmailPublic ?? input.submission.showEmailPublic) ? normalizedEmail : null,
-        profileImageUrl: input.submission.profilePhotoUrl ?? null,
-        coverImageUrl: input.submission.coverPhotoUrl ?? null,
+        profileImageUrl: profileImage?.publicUrl ?? input.submission.profilePhotoUrl ?? null,
+        coverImageUrl: coverImage?.publicUrl ?? input.submission.coverPhotoUrl ?? null,
         isNsfw: input.dto.containsNsfw ?? input.submission.containsNsfw,
         isDraft: false,
         isArchived: false,
@@ -886,7 +928,7 @@ export class ArtistSubmissionsService {
 
     if (input.artworks.length > 0) {
       await tx.artwork.createMany({
-        data: input.artworks.map((artwork) => ({
+        data: publicArtworks.map((artwork) => ({
           artistId: artist.id,
           imageUrl: artwork.imageUrl,
           storagePath: artwork.storagePath,

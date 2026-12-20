@@ -198,3 +198,8 @@ export class DeleteArtworkDto {
   @IsBoolean()
   deleteFromStorage?: boolean;
 }
+
+export class CompleteUploadDto {
+  @IsString()
+  path!: string;
+}

@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, Send, Upload } from "lucide-react";
 import { getSubmissionRevision, resubmitArtistSubmission, type SubmissionRevisionContext } from "@/services/artist-submissions";
 import styles from "./submission-revision-form.module.css";
+import { publicEnv } from "@/lib/env";
 
 export function SubmissionRevisionForm() {
   const [token,setToken]=useState(""),[context,setContext]=useState<SubmissionRevisionContext|null>(null),[removed,setRemoved]=useState<string[]>([]);
@@ -29,7 +30,7 @@ export function SubmissionRevisionForm() {
     {error?<p className={styles.error} role="alert">{error}</p>:null}
     {done?<section className={styles.card}><Check size={28}/><h2>Prijava je ponovo na pregledu</h2><p>Ovaj link je iskorišćen. O odluci ćemo te obavijestiti mailom.</p></section>:context?<>
       <section className={styles.card}><h2>Poruka ArtBoard tima</h2><div className={styles.message}>{context.message}</div></section>
-      <section className={styles.card}><h2>Tvoji radovi</h2><p>Označeni radovi će biti uklonjeni. Dodaj kvalitetniju fotografiju ili drugi rad ako je potrebno.</p><div className={styles.grid}>{context.artworks.map((work,index)=><article className={styles.work} key={work.id} data-flagged={work.flagged} data-removed={removed.includes(work.id)}><img src={work.imageUrl} alt={`Rad ${index+1}`} loading="lazy"/><strong title={work.originalFileName}>{index+1}. {work.originalFileName}</strong>{work.flagged?<small>ArtBoard je zatražio izmjenu</small>:null}<label><input type="checkbox" disabled={busy||work.flagged} checked={removed.includes(work.id)} onChange={e=>setRemoved(current=>e.target.checked?[...current,work.id]:current.filter(id=>id!==work.id))}/>{removed.includes(work.id)?"Biće uklonjen":"Ukloni rad"}</label></article>)}</div>
+      <section className={styles.card}><h2>Tvoji radovi</h2><p>Označeni radovi će biti uklonjeni. Dodaj kvalitetniju fotografiju ili drugi rad ako je potrebno.</p><div className={styles.grid}>{context.artworks.map((work,index)=><article className={styles.work} key={work.id} data-flagged={work.flagged} data-removed={removed.includes(work.id)}><RevisionImage url={work.imageUrl} token={token} artworkId={work.id} alt={`Rad ${index+1}`}/><strong title={work.originalFileName}>{index+1}. {work.originalFileName}</strong>{work.flagged?<small>ArtBoard je zatražio izmjenu</small>:null}<label><input type="checkbox" disabled={busy||work.flagged} checked={removed.includes(work.id)} onChange={e=>setRemoved(current=>e.target.checked?[...current,work.id]:current.filter(id=>id!==work.id))}/>{removed.includes(work.id)?"Biće uklonjen":"Ukloni rad"}</label></article>)}</div>
         <label className={styles.upload}><Upload size={19}/>Dodaj zamjenske radove<input type="file" aria-label="Dodaj zamjenske radove" accept="image/jpeg,image/png" multiple disabled={busy} onChange={e=>{
           const picked=Array.from(e.target.files??[]);e.target.value="";
           if(picked.some(f=>!(["image/jpeg","image/png"].includes(f.type)))){setError("Izaberi JPG ili PNG fotografije.");return}
@@ -41,4 +42,18 @@ export function SubmissionRevisionForm() {
       <section className={styles.card}><label className={styles.reply}>Napomena timu · opciono<textarea value={reply} disabled={busy} maxLength={2000} onChange={e=>setReply(e.target.value)} placeholder="Napiši šta je promijenjeno…"/></label><div className={styles.footer}><p>Slanjem vraćaš istu prijavu na pregled.</p><button type="button" className={styles.submit} disabled={busy||count<6||count>25} onClick={()=>void submit()}><Send size={16}/>{busy?"Šaljemo izmjene…":"Pošalji ispravljenu prijavu"}</button></div></section>
     </>:!loading&&!done?<section className={styles.card}><p>Za novi link obrati se na <a href="mailto:info@artstudio360.me">info@artstudio360.me</a>.</p></section>:null}
   </div>;
+}
+
+function RevisionImage({ url, token, artworkId, alt }: { url: string; token: string; artworkId: string; alt: string }) {
+  const [source, setSource] = useState<string>();
+  const privateFile = /\/api\/admin\/submissions\//.test(url);
+  useEffect(() => {
+    if (!privateFile) return;
+    const abort = new AbortController(); let objectUrl: string | undefined;
+    fetch(new URL(`/artist-submissions/revisions/files/${artworkId}`, publicEnv.apiBaseUrl), {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token }), signal: abort.signal, cache: "no-store",
+    }).then(async response => { if (!response.ok) return; const blob = await response.blob(); if (abort.signal.aborted) return; objectUrl = URL.createObjectURL(blob); setSource(objectUrl); }).catch(() => {});
+    return () => { abort.abort(); if (objectUrl) URL.revokeObjectURL(objectUrl); };
+  }, [privateFile, artworkId, token]);
+  return <img src={privateFile ? source : url} alt={alt} loading="lazy"/>;
 }

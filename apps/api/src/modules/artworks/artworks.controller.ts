@@ -7,6 +7,7 @@ import { ArtistAuthGuard, type ArtistRequest } from "../auth/artist-auth.guard";
 import { ArtworksService } from "./artworks.service";
 import {
   CreateArtworkDto,
+  CompleteUploadDto,
   DeleteArtworkDto,
   ReorderArtworksDto,
   RequestUploadUrlDto,
@@ -27,6 +28,12 @@ export class ArtworksController {
   @UseGuards(ArtistAuthGuard)
   requestUploadUrl(@Req() request: ArtistRequest, @Body() dto: RequestUploadUrlDto) {
     return this.artworksService.requestUploadUrl(request.artistUser!.artistId, dto);
+  }
+
+  @Post("upload-complete")
+  @UseGuards(ArtistAuthGuard)
+  completeUpload(@Req() request: ArtistRequest, @Body() dto: CompleteUploadDto) {
+    return this.artworksService.completeUpload(request.artistUser!.artistId, dto.path);
   }
 
   @Post("upload")

@@ -1,3 +1,4 @@
+import { UploadLifecycleService } from "../../storage/upload-lifecycle.service";
 import { emitExisting as emit } from '../../observability/telemetry';
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 
@@ -23,12 +24,14 @@ export class ArtworksService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly storageService: R2StorageService,
+    private readonly uploads: UploadLifecycleService,
   ) {}
 
   async requestUploadUrl(artistId: string, dto: RequestUploadUrlDto) {
     this.assertMatchingArtist(artistId, dto.artistId);
     await this.assertArtistExists(artistId);
 
+    if (this.uploads.enabled) return this.uploads.signedUpload(artistId, dto.entityType, dto.fileName, dto.mimeType, dto.fileSizeBytes);
     return this.storageService.createSignedUpload(
       artistId,
       dto.entityType,
@@ -88,7 +91,15 @@ export class ArtworksService {
       throw new BadRequestException("The provided storage path does not belong to the selected artist.");
     }
 
-    return this.prisma.$transaction(async (tx) => {
+    const prepared = await this.uploads.prepareSigned(artistId, dto.storagePath);
+    if (prepared) {
+      if (prepared.entityType !== "artwork") throw new BadRequestException("Use upload-complete for profile uploads.");
+      if (dto.imageUrl !== this.storageService.getPublicUrl(prepared.publicKey)) throw new BadRequestException("Upload URL does not match the assigned object.");
+      dto = { ...dto, mimeType: prepared.mimeType, fileSizeBytes: prepared.fileSizeBytes };
+    } else if (this.uploads.enabled && dto.imageUrl.includes("/managed-v3/")) {
+      throw new BadRequestException("Managed uploads require their assigned storage path.");
+    }
+    const result = await this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT "id" FROM "Artist" WHERE "id"=${artistId}::uuid FOR UPDATE`;
       const last = dto.orderIndex === undefined ? await tx.artwork.aggregate({ where: { artistId }, _max: { orderIndex: true } }) : null;
       const nextOrder = dto.orderIndex ?? ((last?._max.orderIndex ?? -1) + 1);
@@ -141,8 +152,30 @@ export class ArtworksService {
         },
       });
       if (dto.isBackground) await tx.artist.update({ where: { id: artistId }, data: { coverImageUrl: saved.imageUrl } });
+      if (prepared) {
+        await this.uploads.commit(tx, prepared.operationId);
+        await this.uploads.publication(tx, artistId, prepared.sealedKey);
+      }
       return saved;
     });
+    if (prepared) await this.uploads.flushReference(artistId);
+    return result;
+  }
+
+  async completeUpload(artistId: string, path: string) {
+    const prepared = await this.uploads.prepareSigned(artistId, path);
+    if (!prepared) throw new BadRequestException("A managed upload path is required.");
+    if (prepared.entityType === "artwork") return this.createArtwork(artistId, { storagePath: path,
+      imageUrl: this.storageService.getPublicUrl(prepared.publicKey), title: prepared.originalFileName.replace(/\.[^.]+$/, "") });
+    if (prepared.entityType !== "profile") throw new BadRequestException();
+    await this.prisma.$transaction(async tx => {
+      await this.uploads.commit(tx, prepared.operationId);
+      const publicFile = await this.uploads.publication(tx, artistId, prepared.sealedKey);
+      if (!publicFile) throw new BadRequestException();
+      await tx.artist.update({ where: { id: artistId }, data: { profileImageUrl: publicFile.publicUrl } });
+    });
+    await this.uploads.flushReference(artistId);
+    return { path: prepared.publicKey, publicUrl: this.storageService.getPublicUrl(prepared.publicKey) };
   }
 
   async updateArtwork(artistId: string, id: string, dto: UpdateArtworkDto) {

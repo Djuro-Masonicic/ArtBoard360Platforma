@@ -9,7 +9,9 @@ test('VPS signature checks reject wrong declared type, truncated markers and fal
 });
 test('VPS supported original image bytes and PDF bytes pass without re-encoding',async()=>{
  const sharp=api('sharp');for(const format of ['png','jpeg','webp','avif']){const body=await sharp({create:{width:4,height:7,channels:3,background:'#ab3d67'}})[format]().toBuffer(),copy=Buffer.from(body);await validateSourceContent(body,'image/'+format,body.length);assert.deepEqual(body,copy)}
- const pdf=Buffer.from('%PDF-1.4\n%%EOF');await validateSourceContent(pdf,'application/pdf',pdf.length);
+ const PDF=api('pdfkit');const pdf=await new Promise(resolve=>{const doc=new PDF(),chunks=[];doc.on('data',b=>chunks.push(b));doc.on('end',()=>resolve(Buffer.concat(chunks)));doc.text('Synthetic content validation');doc.end()});await validateSourceContent(pdf,'application/pdf',pdf.length);
+ const fake=Buffer.alloc(40);Buffer.from([137,80,78,71,13,10,26,10]).copy(fake);fake.write('IEND',20);await assert.rejects(validateSourceContent(fake,'image/png',fake.length));
+ const brokenPdf=Buffer.from('%PDF-1.4\n%%EOF');await assert.rejects(validateSourceContent(brokenPdf,'application/pdf',brokenPdf.length));
 });
 test('Unset TEST profile retains existing compatibility; invalid explicit profile fails closed',async()=>{
  delete process.env.ARTBOARD_DEPLOYMENT_PROFILE;await validateSourceContent(Buffer.from('synthetic old TEST'),'image/png',18);

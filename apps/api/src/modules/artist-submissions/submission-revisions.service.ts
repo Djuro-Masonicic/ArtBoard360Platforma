@@ -1,3 +1,4 @@
+import { UploadLifecycleService } from "../../storage/upload-lifecycle.service";
 import { BadRequestException, ConflictException, GoneException, Injectable, NotFoundException } from "@nestjs/common";
 import { createHash, randomBytes } from "node:crypto";
 import { audit } from '../../observability/database';
@@ -14,7 +15,7 @@ const invalidLink = () => new GoneException("Link za ispravku je istekao ili je 
 
 @Injectable()
 export class SubmissionRevisionsService {
-  constructor(private readonly prisma: PrismaService, private readonly submissions: ArtistSubmissionsService,
+  constructor(private readonly prisma: PrismaService, private readonly submissions: ArtistSubmissionsService, private readonly uploads: UploadLifecycleService,
     private readonly storage: R2StorageService, private readonly mail: ResendMailService) {}
 
   async request(id: string, dto: RequestSubmissionRevisionDto) {
@@ -70,6 +71,14 @@ export class SubmissionRevisionsService {
       artworks: request.submission.artworks.map(work => ({ id: work.id, imageUrl: work.imageUrl, originalFileName: work.originalFileName, orderIndex: work.orderIndex, flagged: request.artworkIds.includes(work.id) })) };
   }
 
+  async readFile(token: string, artworkId: string) {
+    const request = await this.resolve(token);
+    const work = request.submission.artworks.find(a => a.id === artworkId);
+    if (!work?.storagePath?.startsWith("upload-quarantine/v3/")) throw new NotFoundException();
+    const objectId = work.storagePath.split("/")[3];
+    return this.uploads.privateFile(request.submissionId, objectId!);
+  }
+
   async assertLink(token: string) { await this.resolve(token); }
 
   async resubmit(dto: ResubmitArtistSubmissionDto, files: Express.Multer.File[] = []) {
@@ -83,8 +92,9 @@ export class SubmissionRevisionsService {
     check(request);
     const uploaded: Array<{ path: string; publicUrl: string }> = [];
     let committed = false;
+    const operation = files.length ? await this.uploads.begin("REVISION", request.submissionId) : undefined;
     try {
-      const added = await this.submissions.uploadReplacementArtworks(request.submissionId, files, uploaded);
+      const added = await this.submissions.uploadReplacementArtworks(request.submissionId, files, uploaded, operation?.id);
       await this.prisma.$transaction(async tx => {
         await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${`submission-review:${request.submissionId}`},0))`;
         const current = await this.resolve(dto.token, tx); check(current);
@@ -95,6 +105,7 @@ export class SubmissionRevisionsService {
           originalFileName: file.originalFileName, mimeType: file.mimeType, fileSizeBytes: file.fileSizeBytes, orderIndex: remaining.length + index })) });
         await tx.artistSubmissionRevisionRequest.update({ where: { id: current.id }, data: { completedAt: new Date(), reply: dto.reply?.trim() || null } });
         await tx.artistSubmission.update({ where: { id: request.submissionId }, data: { status: "PENDING" } });
+        await this.uploads.commit(tx, operation?.id);
       });
       committed = true;
       const removed = request.submission.artworks.filter(work => removeIds.includes(work.id));
@@ -105,6 +116,7 @@ export class SubmissionRevisionsService {
       } catch { /* A mail failure must not undo a completed correction. */ }
       return { success: true, message: "Izmjene su poslate. ArtBoard tim će ponovo pregledati tvoju prijavu." };
     } finally {
+      if (!committed) await this.uploads.abandon(operation?.id).catch(() => {});
       if (!committed) await Promise.allSettled(uploaded.map(file => this.storage.deleteFile(file.path)));
     }
   }

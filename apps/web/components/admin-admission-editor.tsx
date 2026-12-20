@@ -57,7 +57,7 @@ export function AdminAdmissionEditor({submission}:{submission:ArtistSubmissionLi
         if(dirty)await persist();
         const r=await requestArtistSubmissionRevision(record.id,{message:message.trim(),artworkIds:selectedFlags});hydrate(r.submission);
         showAlert({kind:r.emailSent?"success":"info",title:r.emailSent?"Zahtjev je poslat":"Mail nije poslat",message:r.message});
-      }else{const saved=await persist(action==="approve"?"APPROVED":action==="reject"?"REJECTED":form.status);showAlert({kind:saved.accountSetupEmailSent===false?"info":"success",title:action==="approve"?"Prijava je odobrena":action==="reject"?"Prijava je odbijena":"Izmjene su sačuvane",message:saved.accountSetupEmailSent===false?"Profil i nalog su kreirani, ali mail sa pristupnim podacima nije poslat. Korisnik može zatražiti promjenu lozinke na stranici za prijavu.":""});}
+      }else{const saved=await persist(action==="approve"?"APPROVED":action==="reject"?"REJECTED":form.status);showAlert({kind:saved.accountSetupEmailSent===false||saved.publicationPending?"info":"success",title:action==="approve"?"Prijava je odobrena":action==="reject"?"Prijava je odbijena":"Izmjene su sačuvane",message:saved.publicationPending?"Prijava je odobrena. Objavljivanje fotografija se ponavlja nakon privremenog problema sa skladi?tem.":saved.accountSetupEmailSent===false?"Profil i nalog su kreirani, ali mail sa pristupnim podacima nije poslat. Korisnik može zatražiti promjenu lozinke na stranici za prijavu.":""});}
       setDialog(null);
     }catch(e){showAlert({kind:"error",title:"Izmjene nijesu sačuvane",message:e instanceof Error?e.message:"Pokušaj ponovo."})}
     finally{saving.current=false;setBusy("")}

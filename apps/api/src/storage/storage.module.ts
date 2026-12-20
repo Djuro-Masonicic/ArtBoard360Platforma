@@ -1,5 +1,6 @@
 import { Global, Module } from "@nestjs/common";
 
+import { UploadLifecycleService } from "./upload-lifecycle.service";
 import { R2StorageService } from "./r2-storage.service";
 
 /**
@@ -8,7 +9,7 @@ import { R2StorageService } from "./r2-storage.service";
  */
 @Global()
 @Module({
-  providers: [R2StorageService],
-  exports: [R2StorageService],
+  providers: [R2StorageService, UploadLifecycleService],
+  exports: [R2StorageService, UploadLifecycleService],
 })
 export class StorageModule {}

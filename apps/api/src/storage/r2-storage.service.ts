@@ -2,12 +2,14 @@ import { validateSourceContent } from "../common/uploads/content";
 import { emitExisting as emit } from '../observability/telemetry';
 import {
   GetObjectCommand,
+  DeleteObjectCommand,
   PutObjectCommand,
   S3Client,
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { BadRequestException, Injectable, InternalServerErrorException, ServiceUnavailableException } from "@nestjs/common";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
+import { readDeploymentProfile } from "../config/deployment-profile";
 import { extname } from "node:path";
 import sharp from "sharp";
 
@@ -280,6 +282,9 @@ export class R2StorageService {
   }
 
   async uploadFile(input: UploadFileInput): Promise<StoredObject> {
+    if (readDeploymentProfile() === "vps" && input.entityType.startsWith("submission-")) {
+      throw new BadRequestException("Submission originals require private upload staging.");
+    }
     this.validateUpload(input.fileSizeBytes, input.mimeType, input.entityType);
     if (!input.visibility && !["portfolio-pdf", "promotion-png", "qr-card-png", "qr-card-pdf"].includes(input.entityType)) await validateSourceContent(input.body, input.mimeType, input.fileSizeBytes);
     const isPrivate = input.visibility === "private";
@@ -366,6 +371,7 @@ export class R2StorageService {
     mimeType: string,
     fileSizeBytes: number,
   ) {
+    if (readDeploymentProfile() === "vps") throw new BadRequestException("Managed upload staging is required.");
     this.validateUpload(fileSizeBytes, mimeType, entityType);
 
     const path = this.buildStoragePath(recordId, entityType, fileName);
@@ -394,6 +400,70 @@ export class R2StorageService {
       emit('storage.failed', { error: error });
       throw new InternalServerErrorException("Could not create a signed upload URL.");
     }
+  }
+
+
+  async readLegacySubmissionPdf(id: string, key: string) {
+    if (!key.startsWith(`artist-submissions/${id}/portfolio-pdf/`) || key.includes("..")) throw new BadRequestException();
+    const object = await this.createClient().send(new GetObjectCommand({ Bucket: env.r2BucketName, Key: key }), { abortSignal: AbortSignal.timeout(20_000) });
+    if (!object.Body || (object.ContentLength ?? 0) > env.maxUploadFileSizeBytes) throw new BadRequestException();
+    const chunks: Buffer[] = []; let size = 0;
+    for await (const chunk of object.Body as AsyncIterable<Uint8Array>) { size += chunk.length; if (size > env.maxUploadFileSizeBytes) { (object.Body as any).destroy?.(); throw new BadRequestException(); } chunks.push(Buffer.from(chunk)); }
+    return Buffer.concat(chunks, size);
+  }
+
+  private managedBucket() {
+    if (!env.r2PrivatePdfBucketName || env.r2PrivatePdfBucketName === env.r2BucketName) throw new ServiceUnavailableException("Private storage is required.");
+    return env.r2PrivatePdfBucketName;
+  }
+  private assertManagedPrivateKey(key: string) {
+    if (!/^upload-quarantine\/v3\/[0-9a-f-]{36}\/[0-9a-f-]{36}\/(incoming|sealed)$/.test(key)) throw new BadRequestException("Invalid private upload key.");
+  }
+  async signManagedPut(key: string, mimeType: string, size: number, seconds: number) {
+    this.assertManagedPrivateKey(key);
+    if (!key.endsWith("/incoming") || seconds < 1 || seconds > 300) throw new BadRequestException();
+    return getSignedUrl(this.createClient(), new PutObjectCommand({ Bucket: this.managedBucket(), Key: key,
+      ContentType: mimeType, ContentLength: size }), { expiresIn: seconds, signableHeaders: new Set(["content-type", "content-length"]) });
+  }
+  async readManagedPrivate(key: string, maximum: number, signal?: AbortSignal) {
+    this.assertManagedPrivateKey(key);
+    const object = await this.createClient().send(new GetObjectCommand({ Bucket: this.managedBucket(), Key: key }), { abortSignal: signal ? AbortSignal.any([signal, AbortSignal.timeout(20_000)]) : AbortSignal.timeout(20_000) });
+    if (!object.Body || (object.ContentLength ?? 0) > maximum) throw new BadRequestException("Invalid upload size.");
+    const chunks: Buffer[] = []; let bytes = 0;
+    for await (const chunk of object.Body as AsyncIterable<Uint8Array>) { bytes += chunk.length; if (bytes > maximum) { (object.Body as any).destroy?.(); throw new BadRequestException("Invalid upload size."); } chunks.push(Buffer.from(chunk)); }
+    return Buffer.concat(chunks, bytes);
+  }
+  async sealManagedPrivate(key: string, body: Buffer, mimeType: string, digest: string) {
+    this.assertManagedPrivateKey(key);
+    if (!key.endsWith("/sealed") || createHash("sha256").update(body).digest("hex") !== digest) throw new BadRequestException();
+    await this.putManagedImmutable(this.managedBucket(), key, body, mimeType, digest);
+  }
+  async publishManagedImage(key: string, body: Buffer, mimeType: string, digest: string, signal?: AbortSignal) {
+    if (!/^(artists|artist-submissions)\/[0-9a-f-]{36}\/managed-v3\/[0-9a-f-]{36}\.(jpg|png|webp|avif)$/.test(key) || !this.allowedImageMimeTypes.has(mimeType)) throw new BadRequestException();
+    if (createHash("sha256").update(body).digest("hex") !== digest) throw new BadRequestException("Upload integrity mismatch.");
+    await this.putManagedImmutable(env.r2BucketName, key, body, mimeType, digest, signal);
+  }
+  private async putManagedImmutable(bucket: string, key: string, body: Buffer, mimeType: string, digest: string, signal?: AbortSignal) {
+    try {
+      await this.createClient().send(new PutObjectCommand({ Bucket: bucket, Key: key, Body: body,
+        ContentLength: body.length, ContentType: mimeType, IfNoneMatch: "*", Metadata: { sha256: digest },
+        ...(mimeType === "application/pdf" ? { ContentDisposition: "attachment" } : {}) }),
+      { abortSignal: signal ? AbortSignal.any([signal, AbortSignal.timeout(20_000)]) : AbortSignal.timeout(20_000) });
+    } catch (error: any) {
+      // A retry may follow a successful write whose acknowledgement was lost.
+      // Verify full bytes, not merely attacker-controlled metadata or an ETag.
+      if (error?.$metadata?.httpStatusCode !== 412) throw new ServiceUnavailableException("Object storage is temporarily unavailable.");
+      const object = await this.createClient().send(new GetObjectCommand({ Bucket: bucket, Key: key }), { abortSignal: AbortSignal.timeout(20_000) });
+      if (!object.Body || object.ContentLength !== body.length) throw new ServiceUnavailableException("Object integrity could not be verified.");
+      const hash = createHash("sha256"); let bytes = 0;
+      for await (const chunk of object.Body as AsyncIterable<Uint8Array>) { bytes += chunk.length; if (bytes > body.length) { (object.Body as any).destroy?.(); throw new ServiceUnavailableException(); } hash.update(chunk); }
+      if (bytes !== body.length || hash.digest("hex") !== digest) throw new ServiceUnavailableException("Object integrity could not be verified.");
+    }
+  }
+  async deleteManagedPrivate(key: string, signal?: AbortSignal) {
+    this.assertManagedPrivateKey(key); // No public bucket/key deletion capability here.
+    await this.createClient().send(new DeleteObjectCommand({ Bucket: this.managedBucket(), Key: key }),
+      { abortSignal: signal ? AbortSignal.any([signal, AbortSignal.timeout(20_000)]) : AbortSignal.timeout(20_000) });
   }
 
   /**
