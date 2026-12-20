@@ -19,7 +19,8 @@ This local correction does not approve deployment or replace any frozen image.
   Separate actual migrator/bootstrap tests preserve CLI negative coverage. Legacy
   source-mounted evidence remains clearly distinguished and is not image proof.
 - The actual-image mixed workload samples each telemetry setting for 60 seconds;
-  this is a bounded diagnostic, not a sustained production capacity guarantee.
+  the draft writer stays below the existing per-minute application limit. This
+  is a bounded diagnostic, not a sustained production capacity guarantee.
 
 No application feature, dependency manifest, migration, provider, shared TEST
 configuration, production role policy or output quality change is included.
