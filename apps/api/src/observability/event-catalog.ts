@@ -32,4 +32,6 @@ export const catalog = {
   'observation.buffer.status': ['runtime', 'INFO', 'Error capture queue status; check drops and database readiness'],
 } as const;
 export type EventName = keyof typeof catalog;
+export const mailOperations = ['admin_notification','premium_billing','payment_failure','generator_confirmation','portfolio_confirmation','deletion_ack','deletion_admin','contact','submission_revision','submission_admin','opportunity_admin','opportunity_confirmation','opportunity_review','account_setup','password_reset','opportunity_application','other'] as const;
+export type MailOperation = typeof mailOperations[number];
 export const modules = [...new Set(Object.values(catalog).map(entry => entry[0]))];

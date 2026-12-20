@@ -21,6 +21,7 @@ export function ArtistArtworkGallery({ artistName, artworks }: ArtistArtworkGall
   const swipeStart = useRef<{ x: number; y: number } | null>(null);
   const activeArtwork = activeIndex !== null ? sortedArtworks[activeIndex] : null;
   const displayedIndex = activeIndex ?? 0;
+  useEffect(()=>{if(activeIndex!==null)window.dispatchEvent(new Event('artboard:artwork-view'))},[activeIndex]);
 
   useEffect(() => {
     if (activeIndex === null) {

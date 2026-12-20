@@ -15,6 +15,28 @@ datasource db {
   provider = "postgresql"
 }
 
+model AnalyticsEvent {
+  id String @id @db.Uuid
+  occurredAt DateTime @default(now()) @db.Timestamptz(6)
+  kind String @db.VarChar(8)
+  actorId String? @db.Uuid
+  visitorId String? @db.Uuid
+  sessionId String? @db.Uuid
+  page String? @db.VarChar(24)
+  operationId String? @db.Uuid
+  outcome String? @db.VarChar(12)
+  @@unique([kind,operationId,outcome])
+  @@index([kind,occurredAt,actorId], map: "AnalyticsEvent_kind_time_actor")
+  // Partial actor/time index is maintained in SQL.
+}
+model AnalyticsDaily {
+  day DateTime @db.Date
+  kind String @db.VarChar(8)
+  page String @db.VarChar(24)
+  total BigInt
+  @@id([day,kind,page])
+}
+
 // Observability is opt-in. These additive tables do not alter business snapshots.
 model ApplicationError {
   id            String   @id @db.Uuid
@@ -266,6 +288,7 @@ model ArtistAccount {
     portfolioExportUsage PortfolioExportUsage[]
 
   @@index([email])
+  @@index([createdAt], map: "ArtistAccount_analytics_createdAt")
 }
 
 model PromotionDraft {
@@ -303,6 +326,7 @@ model PromotionGeneration {
   @@unique([artistAccountId, versionNumber])
   @@index([status, leaseUntil, createdAt])
   @@index([artistAccountId, createdAt])
+  @@index([createdAt], map: "PromotionGeneration_analytics_createdAt")
 }
 
 model PromotionGeneratedFile {
@@ -360,6 +384,7 @@ model QrCardExport {
   @@unique([artistAccountId, operationKey])
   @@unique([artistAccountId, versionNumber])
   @@index([artistAccountId, createdAt])
+  @@index([createdAt], map: "QrCardExport_analytics_createdAt")
 }
 
 // Requests are reviewed by staff; this model never schedules physical deletion.
@@ -898,6 +923,7 @@ model PortfolioExportUsage {
   version         PortfolioVersion? @relation(fields: [versionId], references: [id], onDelete: Restrict, onUpdate: NoAction)
 
   @@index([status, expiresAt], map: "PortfolioExportUsage_expiring_reservations")
+  @@index([createdAt], map: "PortfolioExportUsage_analytics_createdAt")
 }
 
 model ArtistSubmission {
@@ -936,6 +962,7 @@ model ArtistSubmission {
 
   @@index([email])
   @@index([status, createdAt])
+  @@index([createdAt], map: "ArtistSubmission_analytics_createdAt")
 }
 
 // One-use correction links. Only a SHA-256 token hash is persisted.

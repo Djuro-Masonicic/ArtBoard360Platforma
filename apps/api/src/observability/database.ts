@@ -14,7 +14,7 @@ export async function boundedTransaction<T>(prisma: PrismaService, operation: (t
   }, { maxWait: 250, timeout: 1500 });
 }
 
-export type AuditAction = 'logs.list' | 'logs.summary' | 'logs.detail' | 'submission.review' | 'submission.revision_requested' | 'opportunity.update';
+export type AuditAction = 'logs.list' | 'logs.summary' | 'logs.detail' | 'submission.review' | 'submission.revision_requested' | 'opportunity.update' | 'analytics.users' | 'analytics.features' | 'analytics.visitors';
 export async function audit(tx: Prisma.TransactionClient, action: AuditAction, entityId?: string, beforeStatus?: string, afterStatus?: string, range?: { from: Date; to: Date }) {
   if (!observationConfig.audit) return;
   const context = requestContext.getStore();
@@ -87,7 +87,8 @@ export async function verifyAuditRole(tx: Prisma.TransactionClient) {
     AND NOT pg_has_role(current_user, d.datdba, 'MEMBER')
     AND NOT pg_has_role(current_user, c.relowner, 'MEMBER')
     AND NOT has_schema_privilege(current_user, 'public', 'CREATE')
-    AND NOT has_table_privilege(current_user, c.oid, 'UPDATE,DELETE,TRUNCATE,TRIGGER') AS safe
+    AND NOT has_table_privilege(current_user, c.oid, 'UPDATE,DELETE,TRUNCATE,TRIGGER')
+    AND NOT has_any_column_privilege(current_user, c.oid, 'UPDATE') AS safe
     FROM pg_roles r JOIN pg_database d ON d.datname=current_database()
     JOIN pg_class c ON c.oid=to_regclass('public."AuditLog"') WHERE r.rolname=current_user`;
   if (rows.length !== 1 || rows[0]?.safe !== true) throw Error('Audit requires migrated tables and a restricted non-owner runtime role');

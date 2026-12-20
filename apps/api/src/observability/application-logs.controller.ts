@@ -22,7 +22,7 @@ export class ObservationReadGuard implements CanActivate {
   private readonly limiter = new LogReadLimiter();
   canActivate(context: ExecutionContext) {
     const actor = context.switchToHttp().getRequest<AdminRequest>().adminUser;
-    if (!observationConfig.admin || !actor || !observationConfig.readers.has(actor.id)) {
+    if (!observationConfig.admin || !actor || !observationConfig.readers.has(actor.id.toLowerCase())) {
       emit('admin.logs.denied'); throw new ForbiddenException('Application log access is disabled or not granted');
     }
     if (!this.limiter.allow(actor.id)) throw new HttpException('Too many log reads; retry in one minute', 429);

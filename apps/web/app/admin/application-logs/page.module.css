@@ -1,4 +1,5 @@
 .page{display:grid;gap:24px;color:#282a2f;letter-spacing:-.015em}
+.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:20px}.metric{font-size:clamp(28px,3vw,42px)}.chart{padding:0;list-style:none;display:grid;gap:12px}.chart li{display:grid;grid-template-columns:110px 1fr 40px;align-items:center;gap:12px;font-size:13px}.chart meter{width:100%;height:20px;accent-color:#7439ff}
 .card{background:#fff;border-radius:28px;padding:32px;min-width:0;box-shadow:0 12px 40px #282a2f05}
 .card h1{font-size:clamp(30px,3.5vw,50px);line-height:1.1;font-weight:700;margin:12px 0 20px;letter-spacing:-.015em}
 .card h2{font-size:24px;line-height:1.2;font-weight:700}.card h3{font-size:17px;font-weight:600;line-height:1.4;margin:12px 0 6px}

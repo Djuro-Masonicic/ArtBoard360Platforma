@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { getAdminSessionUser } from "@/lib/admin-session";
 import { getArtistSessionUser } from "@/lib/artist-session";
 import { SiteChrome } from "@/components/site-chrome";
+import { AnalyticsTracker } from "@/components/analytics-tracker";
 import { SmoothScrollProvider } from "@/components/smooth-scroll-provider";
 import { UiFeedbackProvider } from "@/components/ui-feedback-provider";
 import { UiLoadingOverlay } from "@/components/ui-loading-overlay";
@@ -119,5 +120,5 @@ async function SessionSiteChrome({ children }: Readonly<{ children: React.ReactN
         }
       : null;
 
-  return <SiteChrome session={headerSession}>{children}</SiteChrome>;
+  return <SiteChrome session={headerSession}><Suspense fallback={null}><AnalyticsTracker enabled={process.env.ANALYTICS_VISITORS_ENABLED==='true'} excluded={!!adminSession}/></Suspense>{children}</SiteChrome>;
 }

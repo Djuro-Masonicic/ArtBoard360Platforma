@@ -1,0 +1,27 @@
+import Link from 'next/link';
+import {requireAdminSession} from '@/lib/admin-session';
+import {analytics} from '@/services/analytics';
+import {ApiError} from '@/services/api';
+import styles from '@/app/admin/application-logs/page.module.css';
+type Kind='users'|'features'|'visitors';
+const title={users:'Analitika korisnika',features:'Analitika funkcionalnosti',visitors:'Posjete i pregledi'};
+const names:Record<string,string>={dau:'DAU',wau:'WAU',mau:'MAU',active:'Aktivni u periodu',returning:'Povratnici (zabilježeni ranije)',total:'Novi nalozi',views:'Pregledi',visitors:'Procjena posjetilaca po tabu',sessions:'Sesije (30 min)',generator:'Generator',qr:'QR kartice',portfolio:'Portfolio PDF',submission:'Prijave',READY:'Završeno',QUEUED:'U redu',PROCESSING:'U obradi',FAILED:'Neuspjelo',COMMITTED:'Završeno',RESERVED:'Rezervisano',RELEASED:'Oslobođeno / isteklo',APPROVED:'Odobreno',PENDING:'Na čekanju',REJECTED:'Odbijeno',completed:'Isporuka završena',failed:'Isporuka neuspjela',cancelled:'Zahtjev prekinut',attempted:'Zabilježeni zahtjevi'};
+export async function AdminAnalytics({kind,searchParams}:{kind:Kind;searchParams?:Promise<Record<string,string|string[]|undefined>>}){
+ const{token}=await requireAdminSession(),params=await searchParams||{},days=params.days==='30'?30:params.days==='1'?1:7;
+ const to=new Date().toISOString(),from=new Date(Date.now()-days*86400000).toISOString();let result;
+ try{result=await analytics(kind,token,{from,to})}catch(error){const status=error instanceof ApiError?error.status:503;return <section className={styles.card}><h1>{title[kind]}</h1><p>{status===403?'Pristup nije omogućen ovom administratoru.':status===429?'Limit pregleda je dostignut. Pokušaj za minut.':'Analitika nije dostupna ili prikupljanje nije uključeno. Provjeri konfiguraciju, migraciju i bazu.'}</p><Link href={'/admin/analytics/'+kind} prefetch={false}>Ponovi pregled</Link></section>}
+ const data=result.data,totals=kind==='users'?[...(data.summary||[]),...(data.period||[]),...(data.registrations||[])]:kind==='visitors'?data.summary||[]:[];
+ const daily=data.daily||[],max=Math.max(1,...daily.map(row=>Number(row.total)));
+ return <div className={styles.page}>
+  <header className={styles.card}><p className={styles.eyebrow}>ArtBoard analitika</p><h1>{title[kind]}</h1>
+   <p>{kind==='users'?'DAU, WAU i MAU: različiti prijavljeni umjetnici koji su uspješno sačuvali profil, rad ili dokument, ili pokrenuli izvoz. Prozor se završava sada; dnevne granice su po vremenu Crne Gore.':kind==='features'?'Prihvaćene operacije po vremenu kreiranja, prikazane u trenutnom stanju. Jedan trajni ID je jedna operacija; ponovni pokušaj i ponovno preuzimanje nijesu novi uspjesi.':'Dobrovoljno praćenje uz analitičku saglasnost. Identifikatori važe samo u tabu. Procjene nijesu broj ljudi niti broj prijavljenih korisnika.'}</p>
+   <p className={styles.notice}>{kind==='features'?'RELEASED ne dokazuje odustajanje: može biti greška ili istek rezervacije. Generator/QR nemaju zaseban trajni CANCELLED status. Guest tabela ispod mjeri opažene isporuke, ne nova generisanja niti čuvanje fajla na uređaju.':'Best-effort evidencija može izgubiti događaje pri padu procesa ili baze. Povratnici su prepoznati samo unutar zadržane 90-dnevne evidencije. Nema rekonstrukcije ranije aktivnosti.'}</p>
+   <form className={styles.filters}><label>Period<select name="days" defaultValue={days}><option value="1">Posljednja 24 sata</option><option value="7">Posljednjih 7 dana</option><option value="30">Posljednjih 30 dana</option></select></label><button className={styles.button}>Primijeni</button></form>
+   <div className={styles.status}>Red: {result.capture.queued} · Odbačeno: {result.capture.dropped} · Neuspjeli upisi: {result.capture.failures}{result.capture.cooldown?' · Upis je privremeno zaustavljen':''}</div>
+  </header>
+  {!!totals.length&&<section className={styles.metrics} aria-label="Sažetak">{totals.flatMap((row,index)=>Object.entries(row).map(([key,value])=><article className={styles.card} key={index+key}><p>{names[key]||key}</p><strong className={styles.metric}>{value}</strong></article>))}</section>}
+  {kind!=='features'&&<section className={styles.card}><h2>{kind==='users'?'Dnevno aktivni umjetnici':'Dnevni pregledi'}</h2><p className={styles.notice}>Europe/Podgorica · izabrani period može sadržati djelimične dane.</p>{!daily.length?<p>Nema zabilježenih aktivnosti u izabranom periodu.</p>:<ol className={styles.chart}>{daily.map(row=><li key={row.day}><span>{row.day}</span><meter min={0} max={max} value={Number(row.total)} aria-label={row.day}/><strong>{row.total}</strong></li>)}</ol>}</section>}
+  {kind==='features'&&<section className={styles.card}><h2>Prihvaćene poslovne operacije</h2>{!data.operations?.length?<p>Nema operacija za izabrani period.</p>:<ul className={styles.list}>{data.operations.map(row=><li key={row.feature+row.status}>{names[row.feature]||row.feature} · {names[row.status]||row.status}: <strong>{row.total}</strong></li>)}</ul>}<h2>Guest Portfolio — opaženi zahtjevi za isporuku</h2>{!data.guestDelivery?.length?<p>Nema zabilježenih isporuka. To ne dokazuje da nije bilo kupovina ili generisanja.</p>:<ul>{data.guestDelivery.map(row=><li key={row.outcome}>{names[row.outcome]||row.outcome}: {row.total}</li>)}</ul>}</section>}
+  {kind==='visitors'&&<section className={styles.card}><h2>Vrste pregledanih stranica</h2><ul className={styles.list}>{(data.pages||[]).map(row=><li key={row.page}>{row.page}: <strong>{row.total}</strong></li>)}</ul></section>}
+ </div>;
+}

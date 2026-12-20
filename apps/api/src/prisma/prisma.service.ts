@@ -6,6 +6,7 @@ import { env } from "../config/env";
 import { databasePoolConfig } from "../config/database-connection";
 import { stopBackgroundWorkers } from "../common/managed-worker";
 import { drainObservability } from "../observability/lifecycle";
+import { drainAnalytics } from "../analytics/lifecycle";
 import { emitExisting } from "../observability/telemetry";
 
 /**
@@ -32,6 +33,7 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
 
   async onModuleDestroy() {
     await stopBackgroundWorkers();
+    await drainAnalytics();
     await drainObservability();
     await this.$disconnect();
   }

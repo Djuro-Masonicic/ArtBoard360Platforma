@@ -1,5 +1,6 @@
 import { Module } from "@nestjs/common";
 import { ObservabilityModule } from "./observability/observability.module";
+import { AnalyticsModule } from "./analytics/analytics.module";
 import { HealthModule } from "./health/health.module";
 import { PromotionsModule } from "./modules/promotions/promotions.module";
 import { QrCardsModule } from "./modules/qr-cards/qr-cards.module";
@@ -28,6 +29,7 @@ import { PaymentsModule } from "./modules/payments/payments.module";
 @Module({
   imports: [
     ObservabilityModule,
+    AnalyticsModule,
     HealthModule,
     PromotionsModule,
     QrCardsModule,

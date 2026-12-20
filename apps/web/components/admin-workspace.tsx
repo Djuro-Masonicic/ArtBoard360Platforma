@@ -8,6 +8,9 @@ import styles from "./admin-workspace.module.css";
 
 const links = [
   { href: "/admin/application-logs", label: "Aplikativne greške", helper: "Dijagnostika i evidencija", icon: Activity },
+  { href: "/admin/analytics/users", label: "Analitika korisnika", helper: "Aktivnost i novi nalozi", icon: Users },
+  { href: "/admin/analytics/features", label: "Analitika funkcionalnosti", helper: "Operacije i ishodi", icon: Activity },
+  { href: "/admin/analytics/visitors", label: "Posjete i pregledi", helper: "Dobrovoljna analitika", icon: Activity },
   { href: "/admin", label: "Pregled", helper: "Sažetak platforme", icon: LayoutDashboard },
   { href: "/admin/admissions", label: "Prijave", helper: "Pregled i odobravanje", icon: FileText },
   { href: "/admin/artists", label: "Umjetnici", helper: "Profili i sadržaj", icon: Users },

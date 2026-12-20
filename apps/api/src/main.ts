@@ -6,6 +6,7 @@ import { NestFactory } from "@nestjs/core";
 import { AppModule } from "./app.module";
 import { GlobalHttpExceptionFilter } from "./common/filters/http-exception.filter";
 import { observeHttp } from "./observability/http";
+import { analyticsIngress } from "./analytics/ingress";
 import { emitExisting as emit, safeNestLogger } from "./observability/telemetry";
 import { env } from "./config/env";
 import { markStopping } from "./health/health.module";
@@ -22,6 +23,7 @@ async function bootstrap() {
 });
 
   app.use(observeHttp);
+  app.use('/internal/analytics',analyticsIngress);
 
   // Register before Nest's body parser/guards so malformed JSON and rejected
   // signatures also leave an audit trail. Only AllSecure endpoints are covered.
