@@ -21,6 +21,15 @@ test('source overrides and Photo Dump counts cannot switch renderer revisions',(
   assert(r.supportsSvg(c,{...source,works}));assert.equal(r.selected(c).slides,1);
   assert(r.promotionTextIssues({...c,artworkEdits:[]},{...source,works}).some(i=>i.field==='works.w0.title'));
 });
+
+test('regional Latin, Serbian/Montenegrin Cyrillic, NFC, symbols and hidden input have one bounded native contract',()=>{
+  for(const value of ['\u010c\u0106\u017d\u0160\u0110 \u010d\u0107\u017e\u0161\u0111 \u015a\u0179\u015b\u017a','\u0402\u0408\u0409\u040a\u040b\u040f \u0452\u0458\u0459\u045a\u045b\u045f','Latin \u0421\u0301\u0435\u043a\u0438\u0440\u0430 \u0417\u0301\u0435\u043d\u0438\u0446\u0430','Cafe\u0301 S\u0301 Z\u0301 C\u030c','& < > " \' \u20ac $ \u00a3 \u2014 \u2013 \u2026 \u201c\u201d'])assert.deepEqual(text.unsupportedCharacters(value),[],value);
+  for(const value of ['\u0301','x\u0301','\u{1f600}','A\u200dB','A\u200bB','A\u2060B','A\ufeffB','A\u00adB','A\u202eB','A\u0000B','A\u000bB','A\u007fB','\ud800'])assert(text.unsupportedCharacters(value).length,value);
+  for(const field of ['name','instagram','title','description','publicationTitle','collectionTitle'])assert(r.promotionTextIssues({...config,[field]:'\u{1f600}'},source).some(i=>i.field===field),field);
+  assert(r.promotionTextIssues({...config,artworkEdits:[{artworkId:'w0',description:'\u200b'}]},source).some(i=>i.field.endsWith('.description')));
+  const c={...config,name:'\u0421\u0301\u0417\u0301 '.repeat(12),title:'VrloDugaRijec'.repeat(10)};
+  const svg=r.graphicSvg({config:c,source},0,{});assert(svg&&!/NaN|Infinity/.test(svg));assert(!promotionTextOutlines(svg).includes('<text'));
+});
 test('every accepted primary/fallback glyph and uppercase/lowercase is present and outlineable at all weights',()=>{
   const tables=require('@artboard/promotion-renderer/svg-fallback-metrics.json');
   for(const cut of ['Regular','Bold'])assert.equal(createHash('sha256').update(fs.readFileSync(path.join(__dirname,'../../web/public/generator-fonts',tables[cut].font))).digest('hex'),tables[cut].sha256);

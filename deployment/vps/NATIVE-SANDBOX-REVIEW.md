@@ -1,3 +1,5 @@
+> **Historical report ? superseded for deployment.** The approved current release is browser-free. Browser installation, custom seccomp candidates, browser ENV and Chromium acceptance instructions in this document must not be applied. Use RELEASE-ACCEPTANCE.md, ENVIRONMENT.md and NATIVE-GENERATOR-ACCEPTANCE.md. Historical findings remain unchanged below.
+
 # Native Debian evidence and exact-source seccomp proposal
 
 19.12.2026. **REVIEW ONLY — no new security profile has been applied**, locally or

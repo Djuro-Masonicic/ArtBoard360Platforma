@@ -1,11 +1,11 @@
 {
-  "verifiedOn": "2026-12-19",
+  "verifiedOn": "2026-12-20",
   "method": "Docker Hub bearer-authenticated read-only OCI manifest lookup",
   "target": "linux/amd64",
   "node": {
     "tag": "node:22.24.0-bookworm-slim",
-    "indexDigest": "sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070",
-    "amd64Digest": "sha256:7d44e1134e45410e9d513b5b0ca605e0d5b2140eee40fcf77e85f3dded87e4ce"
+    "indexDigest": "sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e",
+    "amd64Digest": "sha256:3f85f6ebae3420802287ac84c5d8f12390b5b594d1348c23940151ea59a2e3e6"
   },
   "disposablePostgres": {
     "tag": "postgres:18.7-bookworm",

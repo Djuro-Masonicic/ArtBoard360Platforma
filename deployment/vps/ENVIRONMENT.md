@@ -31,9 +31,6 @@ M9. Do not print an expanded production `docker compose config` into shared logs
 | `PROMOTION_WORKER_ENABLED` | API / V,P | true | Explicit true/false required; example false. False prevents queue claiming/polling, does not remove HTTP endpoints |
 | `PORTFOLIO_RECOVERY_WORKER_ENABLED` | API / V,P | true | Explicit true/false required; example false. False prevents periodic reservation recovery |
 | `WORKER_SHUTDOWN_TIMEOUT_MS` | API / O,P | 30000 | VPS integer 1..60000; legacy maximum 120000 preserved. Invalid fails. VPS leaves at least 15s before Compose 75s stop allowance; review other shutdown hooks too |
-| `CHROMIUM_SANDBOX_ENABLED` | removed | ignored | No browser launch path; not required in any application environment |
-| `PLAYWRIGHT_BROWSERS_PATH` | removed | ignored | Browser binaries are absent from the native-only VPS image; do not set |
-| `PROMOTION_CHROME_EXECUTABLE` | removed | ignored | No executable discovery or fallback, including TEST |
 | `PORT` / `API_PORT` | API / O,P | first configured, then 4000 | Compose sets PORT=4000; numeric parser rejects NaN, existing parser otherwise unchanged |
 | `NODE_OPTIONS` | API/Web runtime / O,P | inherited Node default | Compose heap caps 1536/768 MiB. Heap is only part of RSS; no guarantee against native-memory OOM |
 
@@ -104,7 +101,7 @@ Existing hardcoded recipient fallbacks are an explicit remaining launch gate.
 | `API_BASE_URL` | Web runtime / O,P | Legacy server fallback after INTERNAL_API_BASE_URL; then publicEnv fallback; not necessary in new Compose |
 | `NEXT_TELEMETRY_DISABLED` | build/Web runtime / O,P | New image/Compose sets 1 |
 | `HOME` | image runtime / P | API /tmp/artboard-api, Web /tmp/artboard-web, migrator /tmp/artboard-migrator; writable tmpfs, no host home |
-| `ARTBOARD_RELEASE` | Compose interpolation / R,P | Required immutable approved release identifier; no default. Current worktree is uncommitted and is not yet an approved release |
+| `ARTBOARD_RELEASE` | Compose interpolation / R,P | Required immutable reviewed release identifier; no default. Image identity and source fingerprint must match its build receipt; a local commit does not authorize deployment |
 | `ARTBOARD_CONFIG_DIR` | Compose interpolation / O,P | /etc/artboard/application. Files read by invoking Compose process, not made world-readable |
 | `PUBLIC_API_ORIGIN` | Compose -> Web build / R,P | No default; missing fails Compose; HTTPS origin check in build |
 | `PUBLIC_SITE_ORIGIN` | Compose -> Web build / R,P | No default; approved target https://artstudio360.me, origin only |
@@ -154,8 +151,34 @@ tools retain their existing TEST-host guards and are not production entrypoints.
 - Public CA root-owned 0644 inside a protected parent, bind mounted read-only and
   readable by API/migrator UID 999. No server private key enters an app container.
 - `/var/lib/artboard/api` belongs to 999:987, `/var/lib/artboard/web` to 997:986,
-  each 0700. API temporary browser data uses tmpfs; Web mount is only `.next/cache`.
+  each 0700. API temporary rendering data uses tmpfs; Web mount is only `.next/cache`.
 - Real secret rotation is external to Git; recreate affected containers. Session
   secret rotation invalidates relevant signatures and requires a separate user plan.
 - Templates deliberately fail with unchanged placeholders; copying an example is
   not permission to connect to production. No active TEST URLs/tokens are supplied.
+
+## Browser-free production contract (current)
+
+There is no production browser installation, browser selector or HTML fallback.
+`CHROMIUM_SANDBOX_ENABLED`, `PLAYWRIGHT_BROWSERS_PATH` and
+`PROMOTION_CHROME_EXECUTABLE` are **retired names**, not application inputs. Remove
+them from new VPS configuration; they are mentioned only to identify obsolete
+instructions. Native rendering has no new renderer-enable ENV flag. Development
+Playwright tests use an operator-installed browser outside the final images.
+
+Public targets for this release are `https://artstudio360.me`, public media
+`https://media.artstudio360.me`, buckets `artboard-prod-public` and
+`artboard-prod-private`. `SITE_BASE_URL` is origin-only; QR destinations include
+`/artboard/umjetnik/<slug>`. Do not add `/artboard` to the base URL or duplicate it.
+`PUBLIC_API_ORIGIN=https://artstudio360.me` uses the existing host reverse proxy;
+the Web server uses `INTERNAL_API_BASE_URL=http://api:4000` on `artboard-prod`.
+No additional public API hostname is required by this contract.
+
+All optional parsing behavior above is the existing application behavior, not a
+promise that arbitrary numeric values are safe. Leave upload size/expiry/token
+TTL at the listed defaults initially. No browser/font/quality ENV tuning is
+required. API/Web/migrator/bootstrap have no provider build secrets. R2 credentials
+belong only in runtime API config; migrator/bootstrap receive DB access only.
+Resend credentials remain absent initially, with **all** recipient redirects
+absent. Payments, billing and the two background workers remain explicitly off.
+There is no automatic seed/import or production data initialization on API start.

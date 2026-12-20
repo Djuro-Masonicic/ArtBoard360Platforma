@@ -1,10 +1,43 @@
 'use strict';
-// npm may retain optional Prisma/TypeScript peer tools after omitting dev/peer.
-// They are build/migration tools; compiled API and JS Next config need neither.
-// This helper runs only inside the production-dependencies Docker stage.
+// Docker-stage-only, service-specific dependency closure. Resolve actual installed
+// locations (including nested/optional native packages), never guesses by name.
 const fs=require('node:fs'),path=require('node:path');
 if(process.cwd()!=='/app')throw Error('Runtime pruning is Docker-stage only');
-for(const relative of ['node_modules/playwright','node_modules/playwright-core','node_modules/@playwright','node_modules/prisma','node_modules/typescript','node_modules/.bin/prisma','node_modules/.bin/tsc','node_modules/.bin/tsserver']){
-  const target=path.resolve('/app',relative);if(!target.startsWith('/app/node_modules/'))throw Error('Invalid prune path');
-  fs.rmSync(target,{recursive:true,force:true});
+const service=process.argv[2];
+if(!['api','web'].includes(service))throw Error('An explicit runtime service is required');
+const excluded=new Set(['playwright','playwright-core','@playwright/test','prisma','typescript','tsx','ts-node-dev','ts-node']);
+const retained=new Set(),visited=new Set();
+function resolvePackage(name,from){
+  for(let dir=from;dir.startsWith('/app');dir=path.dirname(dir)){
+    const candidate=path.join(dir,'node_modules',name);
+    if(fs.existsSync(path.join(candidate,'package.json')))return candidate;
+    if(dir==='/app')break;
+  }
 }
+function visit(dir){
+  const actual=fs.realpathSync(dir);if(visited.has(actual))return;visited.add(actual);
+  const manifest=JSON.parse(fs.readFileSync(path.join(actual,'package.json'),'utf8'));
+  const optional=manifest.optionalDependencies||{},peers=manifest.peerDependencies||{};
+  for(const name of new Set([...Object.keys(manifest.dependencies||{}),...Object.keys(optional),...Object.keys(peers)])){
+    if(excluded.has(name))continue;
+    const found=resolvePackage(name,actual);
+    if(!found){if(name in optional||manifest.peerDependenciesMeta?.[name]?.optional)continue;throw Error('Missing runtime dependency '+name+' from '+manifest.name);}
+    retained.add(found);visit(found);
+  }
+}
+visit('/app/apps/'+service);
+function pruneModules(dir){
+  if(!fs.existsSync(dir))return;
+  for(const entry of fs.readdirSync(dir,{withFileTypes:true})){
+    const target=path.join(dir,entry.name);
+    if(entry.name==='.bin'){fs.rmSync(target,{recursive:true,force:true});continue;}
+    if(entry.name.startsWith('.'))continue;
+    if(entry.name.startsWith('@')){pruneModules(target);if(!fs.readdirSync(target).length)fs.rmdirSync(target);continue;}
+    if(!retained.has(target))fs.rmSync(target,{recursive:true,force:true});
+    else if(!entry.isSymbolicLink())pruneModules(path.join(target,'node_modules'));
+  }
+}
+for(const dir of ['/app/node_modules','/app/apps/api/node_modules','/app/apps/web/node_modules'])pruneModules(dir);
+// Stable COPY source even when every dependency is hoisted.
+fs.mkdirSync('/app/apps/'+service+'/node_modules',{recursive:true});
+console.log(JSON.stringify({service,retainedPackages:visited.size-1,browserRuntime:false}));

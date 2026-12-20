@@ -41,7 +41,6 @@
     "csv-parse": "^6.0.0",
     "dejavu-fonts-ttf": "^2.37.3",
     "multer": "^2.0.2",
-    "nodemailer": "^8.0.11",
     "pdfjs-dist": "^6.1.200",
     "pdfkit": "^0.19.1",
     "pg": "^8.16.0",

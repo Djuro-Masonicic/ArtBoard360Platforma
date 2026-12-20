@@ -2,13 +2,17 @@
 const {spawnSync}=require('node:child_process'),{randomBytes}=require('node:crypto'),path=require('node:path'),fs=require('node:fs');
 const root=path.resolve(__dirname,'../../..'),project='artboard-phase1-'+randomBytes(5).toString('hex');
 const nativeOnly=process.argv.includes('--native-only');
-if(process.argv.slice(2).some(arg=>arg!=='--native-only'&&!arg.startsWith('--image-release=')))throw Error('Unknown smoke argument');
+const productionOrigins=process.argv.includes('--production-origins');
+if(process.argv.slice(2).some(arg=>!['--native-only','--production-origins'].includes(arg)&&!arg.startsWith('--image-release=')))throw Error('Unknown smoke argument');
 const imageRelease=process.argv.slice(2).find(arg=>arg.startsWith('--image-release='))?.replace(/^--image-release=/,'');
 if(imageRelease&&!/^artboard-phase1-[a-f0-9]{10}$/.test(imageRelease))throw Error('Only task-owned fixture image tags can be reused');
 const resultDir=path.join(root,'deployment/vps/results',project);fs.mkdirSync(resultDir,{recursive:true});
 const sourceHash=require('./source-fingerprint.cjs')(root);
 const receiptDir=path.join(root,'deployment/vps/results/build-receipts');fs.mkdirSync(receiptDir,{recursive:true});
-const env={...process.env,COMPOSE_PARALLEL_LIMIT:'1',SMOKE_PROJECT:project,ARTBOARD_RELEASE:imageRelease||project,PUBLIC_API_ORIGIN:'https://api.example.invalid',PUBLIC_SITE_ORIGIN:'https://site.example.invalid'};
+// Public build constants only. SSR build fetches still use the local mock server.
+// This never changes fixture network isolation or reads production configuration.
+const buildInputs={publicApiOrigin:productionOrigins?'https://artstudio360.me':'https://api.example.invalid',publicSiteOrigin:productionOrigins?'https://artstudio360.me':'https://site.example.invalid',publicAllsecureIntegrationKey:''};
+const env={...process.env,COMPOSE_PARALLEL_LIMIT:'1',SMOKE_PROJECT:project,ARTBOARD_RELEASE:imageRelease||project,PUBLIC_API_ORIGIN:buildInputs.publicApiOrigin,PUBLIC_SITE_ORIGIN:buildInputs.publicSiteOrigin,PUBLIC_ALLSECURE_INTEGRATION_KEY:buildInputs.publicAllsecureIntegrationKey};
 // Ignore parent process secrets and any implicit repository .env.
 for(const key of Object.keys(env))if(/^(DATABASE_URL|DIRECT_URL|R2_|RESEND_|ALLSECURE_|ADMIN_|EMAIL_TEST_|PAYMENT_TEST_)/.test(key))delete env[key];
 const compose=['compose','--project-name',project,'--env-file','deployment/vps/test/compose.env.example','-f','deployment/vps/compose.production.yml','-f','deployment/vps/compose.smoke.yml','--profile','migration','--profile','bootstrap','--profile','verification'];
@@ -29,12 +33,13 @@ try{
   if(imageRelease){
     const receipt=JSON.parse(fs.readFileSync(path.join(receiptDir,imageRelease+'.json'),'utf8'));
     if(receipt.sourceHash!==sourceHash)throw Error('Image source mismatch: rebuild required');
+    if(JSON.stringify(receipt.buildInputs)!==JSON.stringify(buildInputs))throw Error('Public build input mismatch: rebuild required');
     for(const [name,id]of Object.entries(receipt.images))if(JSON.parse(docker(['image','inspect',name]))[0].Id!==id)throw Error('Image identity changed: rebuild required');
   }else{
     docker([...compose,'build','api','web','migrator','admin-bootstrap','postgres','render-tests']);
     const images={};for(const kind of ['api','web','migrator','bootstrap','fixture-postgres','render-smoke']){const name='artboard-'+kind+':'+project;images[name]=JSON.parse(docker(['image','inspect',name]))[0].Id;}
     if(require('./source-fingerprint.cjs')(root)!==sourceHash)throw Error('Source changed during build; restart on a stable source tree');
-    fs.writeFileSync(path.join(receiptDir,project+'.json'),JSON.stringify({sourceHash,images},null,2));
+    fs.writeFileSync(path.join(receiptDir,project+'.json'),JSON.stringify({sourceHash,buildInputs,images},null,2));
   }
   resources=true;docker([...compose,'run','--rm','--no-deps','fixture-permissions']);
   docker([...compose,'up','-d','--wait','postgres']);
@@ -45,6 +50,7 @@ try{
   docker([...compose,'run','--rm','--no-deps','render-tests','node','deployment/vps/test/rendering.cjs']);
   docker([...compose,'run','--rm','--no-deps','render-tests','node','deployment/vps/test/native-promotions.cjs']);
   for(const [service,uid,gid]of [['api',999,987],['web',997,986]]){
+    docker([...compose,'exec','-T',service,'node','-e',fs.readFileSync(path.join(__dirname,'browser-free.cjs'),'utf8')]);
     const statePath=service==='api'?'/var/lib/artboard/api':'/app/apps/web/.next/cache';
     const script="const fs=require('fs'),assert=require('assert/strict');assert.equal(process.getuid(),"+uid+");assert.equal(process.getgid(),"+gid+");for(const pkg of ['typescript','prisma','tsx','ts-node-dev'])assert.equal(fs.existsSync('/app/node_modules/'+pkg),false,'development tooling '+pkg);let failed=false;try{fs.writeFileSync('/app/must-not-write','x')}catch{failed=true}assert.ok(failed);fs.writeFileSync('/tmp/fixture','x');fs.unlinkSync('/tmp/fixture');const s=fs.statSync('"+statePath+"');assert.equal(s.uid,"+uid+");assert.equal(s.gid,"+gid+");assert.equal(s.mode&0o777,0o700);fs.writeFileSync('"+statePath+"/fixture','x');fs.unlinkSync('"+statePath+"/fixture');console.log('non-root/read-only/tmpfs/state/production dependencies PASS');";
     docker([...compose,'exec','-T',service,'node','-e',script]);

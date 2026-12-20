@@ -3,9 +3,10 @@
 const primary = require('./svg-font-metrics.json');
 const fallback = require('./svg-fallback-metrics.json');
 const normalizeText = value => String(value ?? '').normalize('NFC');
-const allowedFallback = code => code >= 0x20 && code <= 0x24f || code >= 0x400 && code <= 0x52f || code >= 0x1e00 && code <= 0x1eff;
+const allowedFallback = code => code === 0x301 || code >= 0x20 && code <= 0x24f || code >= 0x400 && code <= 0x52f || code >= 0x1e00 && code <= 0x1eff;
 function textFont(character) {
   const code = character.codePointAt(0);
+  if (/\p{Cf}/u.test(character) || /\p{Cc}/u.test(character)) return null;
   // Fonts may map Unicode noncharacters to .notdef; those are never valid input.
   if (code >= 0xfdd0 && code <= 0xfdef || (code & 0xffff) >= 0xfffe) return null;
   if (primary.widths[code] !== undefined) return 'Alcyone';
@@ -13,7 +14,13 @@ function textFont(character) {
 }
 function unsupportedCharacters(value) {
   const text=normalizeText(value);
-  return [...new Set([...text,...text.toUpperCase(),...text.toLowerCase()].filter(c => !textFont(c) && !/[\t\r\n\f]/.test(c)))];
+  return [...new Set([text,text.toUpperCase(),text.toLowerCase()].flatMap(value => [...value].filter((c,i,chars) => {
+    // Montenegrin Cyrillic S/Z acute has no NFC precomposed code point.
+    // Only these explicit combining sequences use the fallback's mark anchors.
+    if(c==='\u0301')return !/[\u0421\u0441\u0417\u0437]/u.test(chars[i-1]||'');
+    if(/\p{M}/u.test(c)&&!textFont(chars[i-1]||''))return true;
+    return !textFont(c)&&!/[\t\r\n]/.test(c);
+  })))];
 }
 function fontRuns(value) {
   const runs = [];

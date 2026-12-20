@@ -55,7 +55,9 @@ test('paged preview of collection continuations matches marked final pixels and 
  for(const style of ['MINIMAL','EDITORIAL','CARDS']){
   const p=await collectionFixture(style);p.collections[0].description='Collection description. '.repeat(135)+' FINAL_DESCRIPTION';
   p.designConfig.documentSelection.sections.cover=true;p.designConfig.documentSelection.sections.contact=true;
-  const expected=JSON.parse((await portfolioScreenPreview(await generatePortfolioPdf(p,{watermark:true}),true)).buffer);
+  // Paged screen previews deliberately bake the existing pattern watermark.
+  // Compare identical policies, rather than the legacy centred-mark export.
+  const expected=JSON.parse((await portfolioScreenPreview(await generatePortfolioPdf(p,{watermark:true,watermarkPattern:true}),true)).buffer);
   const scope='collection-continuation-'+style,actual=JSON.parse((await portfolioPagedPreview(p,scope)).buffer);
   assert.equal(actual.pageCount,expected.pageCount);assert(actual.pageKinds.filter(kind=>kind==='collection').length>1);
   for(const [index,page]of actual.pages.entries()){

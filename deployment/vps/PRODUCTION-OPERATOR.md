@@ -1,7 +1,10 @@
 > Native-only update: see [GENERATOR-NATIVE-ONLY.md](GENERATOR-NATIVE-ONLY.md).
-> The working tree now removes the production browser renderer. Earlier image IDs,
-> fingerprints and Chromium gates below describe the previous build; rebuild and
-> repeat acceptance before transfer. No worker activation or deployment is implied.
+> The current reviewed images remove the production browser renderer. The exact
+> release image identities, fingerprint, local tests and residual CVEs are in
+> [RELEASE-ACCEPTANCE.md](RELEASE-ACCEPTANCE.md) and
+> [SECURITY-REVIEW.md](SECURITY-REVIEW.md). Earlier Phase 1 Chromium reports are
+> historical. Native Netcup acceptance is still required; no worker activation
+> or deployment is implied.
 
 # Integrated VPS operator handoff
 
@@ -233,10 +236,10 @@ health checks. Do not reverse migrations as an automatic rollback shortcut.
   verify browser binaries/packages are absent. Historical Chromium compatibility
   is deliberately retired by the native-only scope, not claimed as a passed test.
   No candidate seccomp profile or other security exception is needed or applied.
-- Current CVE scans of API/Web/migrator/bootstrap, recording scanner version,
-  database timestamp, image IDs and findings. Offline image-archive scanning
-  avoids a Docker socket mount; an unavailable scanner/DB means **NOT SCANNED**.
-  Never use skip-update with an unverified stale DB as a successful current scan.
+- Review/accept the residual CVEs in SECURITY-REVIEW.md and repeat scans when
+  deploying later than the recorded database's freshness window. All four final
+  images have current local archive scans and SBOMs, without a Docker socket.
+  An unavailable scanner/DB means **NOT SCANNED**, never a successful clean scan.
 - Final same-origin Nginx API route validation, production resource identity,
   credentials/recipient review, restore drill, capacity and application smoke
   under maintenance; explicit later approval for workers/public cutover.

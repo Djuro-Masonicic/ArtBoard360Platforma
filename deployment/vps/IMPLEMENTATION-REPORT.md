@@ -1,3 +1,5 @@
+> **Historical report ? superseded for deployment.** The approved current release is browser-free. Browser installation, custom seccomp candidates, browser ENV and Chromium acceptance instructions in this document must not be applied. Use RELEASE-ACCEPTANCE.md, ENVIRONMENT.md and NATIVE-GENERATOR-ACCEPTANCE.md. Historical findings remain unchanged below.
+
 # ArtBoard360 — Phase 1 implementation report
 
 > Historical implementation evidence. The subsequent targeted final review,

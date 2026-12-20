@@ -20,6 +20,13 @@ if(require(path.join(root,'apps/api/dist/src/config/deployment-profile')).readDe
     artworks:[{id:'work',imageUrl:data,title:'Sintetički rad',description:'Bez stvarnih podataka.',orderIndex:0,isSelected:true,availability:'UNKNOWN'}],cvSections:{version:1,education:[],experience:[],exhibitions:[],awards:[],certificates:[],publications:[],skills:'Slikarstvo',programs:''}};
   const pdf=await generatePortfolioPdf(project,{watermark:true});assert.equal(pdf.subarray(0,5).toString(),'%PDF-');
   const preview=await portfolioScreenPreview(pdf,true);assert.ok(preview.pageCount>0);
+  const {PortfolioGuestService}=require(path.join(root,'apps/api/dist/src/modules/portfolio-projects/portfolio-guest.service'));
+  const guest=new PortfolioGuestService();
+  const guestSnapshot=await guest.snapshot(JSON.stringify({project:{artistName:'Guest Fixture',email:'fixture@example.invalid',coverImageUrl:'upload:0',biography:'Guest PDF, bez mreze.'},artworks:[{imageUrl:'upload:0',title:'Guest rad',orderIndex:0,isSelected:true}]}),[{buffer:image,size:image.length,mimetype:'image/jpeg'}]);
+  assert(guestSnapshot.artworks[0].imageUrl.startsWith('data:image/jpeg;base64,'));
+  const guestPreview=await guest.preview(guestSnapshot);assert.equal(guestPreview.buffer.subarray(0,5).toString(),'%PDF-');assert(guestPreview.count>0);
+  const guestLive=await guest.livePreview(guestSnapshot);assert(guestLive.pageCount>0);
+  await assert.rejects(guest.snapshot(JSON.stringify({project:{artistName:'Guest Fixture',email:'fixture@example.invalid',coverImageUrl:'https://fixture.invalid/image'},artworks:[]}),[]));
   const {QrCardGenerator}=require(path.join(root,'apps/api/dist/src/modules/qr-cards/qr-card.generator'));
   const {cardTemplates,cardDimensions}=req('@artboard/qr-card-renderer');
   const generator=new QrCardGenerator({readQrSourceImage:async()=>data});
@@ -43,5 +50,5 @@ if(require(path.join(root,'apps/api/dist/src/config/deployment-profile')).readDe
   assert.equal(resolveLegacyMediaUrl(data),data);
   assert.throws(()=>req.resolve('playwright-core'),{code:'MODULE_NOT_FOUND'});
   assert(!fs.existsSync('/opt/artboard-browsers'));
-  console.log(JSON.stringify({platform:process.platform,node:process.version,sharp:sharp.versions.sharp,portfolioPdfBytes:pdf.length,previewPages:preview.pageCount,qrCards:count,qrDecodedFormats:2,legacyAliases:Object.keys(mapping).length,browserRuntime:'ABSENT',maxRssKiB:process.resourceUsage().maxRSS,dbWrites:0,storageWrites:0,emails:0}));
+  console.log(JSON.stringify({platform:process.platform,node:process.version,sharp:sharp.versions.sharp,portfolioPdfBytes:pdf.length,previewPages:preview.pageCount,guestPdfBytes:guestPreview.buffer.length,guestPreviewPages:guestLive.pageCount,guestNetworkInput:'REJECTED',qrCards:count,qrDecodedFormats:2,legacyAliases:Object.keys(mapping).length,browserRuntime:'ABSENT',maxRssKiB:process.resourceUsage().maxRSS,dbWrites:0,storageWrites:0,emails:0}));
 })().catch(error=>{console.error('Rendering fixture failed: '+error.name+': '+error.message);process.exitCode=1});

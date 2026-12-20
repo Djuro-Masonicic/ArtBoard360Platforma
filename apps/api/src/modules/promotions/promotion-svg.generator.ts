@@ -38,7 +38,7 @@ export function promotionTextOutlines(svg: string) {
       const scale=size/font.unitsPerEm,run=font.layout(segments.map(segment=>segment.text).join(''),{liga:false,clig:false});let cursor=0;
       const paths=run.glyphs.map((glyph:any,i:number)=>{
         if(glyph.id===0)throw new Error('Missing promotion glyph');
-        const position=run.positions[i],x=cursor+position.xOffset;cursor+=position.xAdvance+spacing/scale;
+        const position=run.positions[i],x=cursor+position.xOffset;cursor+=position.xAdvance+(run.positions[i+1]?.xAdvance===0?0:spacing/scale);
         if(absolute)return `<path d="${glyph.path.scale(scale,-scale).translate(Number(attr('x'))+x*scale,Number(attr('y'))-position.yOffset*scale).toSVG()}"${attr('stroke')?` stroke="${attr('stroke')}" stroke-width="${Number(attr('stroke-width')||0)}"`:''}/>`;
         return `<path transform="translate(${x} ${-position.yOffset})" d="${glyph.path.toSVG()}"${attr('stroke')?` stroke="${attr('stroke')}" stroke-width="${Number(attr('stroke-width')||0)/scale}"`:''}/>`;
       }).join('');
@@ -53,7 +53,7 @@ export function promotionTextOutlines(svg: string) {
       return run.glyphs.map((glyph:any,i:number)=>{
         if(glyph.id===0)throw new Error('Missing promotion glyph');
         const position=run.positions[i],x=cursor+position.xOffset*scale;
-        cursor+=position.xAdvance*scale+spacing;
+        cursor+=position.xAdvance*scale+(run.positions[i+1]?.xAdvance===0?0:spacing);
         if(absolute)return `<path d="${glyph.path.scale(scale,-scale).translate(Number(attr('x'))+x,Number(attr('y'))-position.yOffset*scale).toSVG()}"${attr('stroke')?` stroke="${attr('stroke')}" stroke-width="${Number(attr('stroke-width')||0)}"`:''}/>`;
         return `<path transform="translate(${x} ${-position.yOffset*scale}) scale(${scale} ${-scale})" d="${glyph.path.toSVG()}"${attr('stroke')?` stroke="${attr('stroke')}" stroke-width="${Number(attr('stroke-width')||0)/scale}"`: ''}/>`;
       }).join('');

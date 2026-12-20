@@ -8,7 +8,7 @@ const xml = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const num = v => String(Math.round(v * 10000) / 10000);
 const normal = s => normalizeText(s).replace(/[\t\r\n\f ]+/g, ' ');
 function metric(s) { return fonts[s.fontWeight] || bold; }
-function advance(t, s) { const m = metric(s), a = [...t]; return a.reduce((w, c, i) => w + (m.widths[c.codePointAt(0)] ?? .6) * s.fontSize + s.tracking + (i ? (m.kern[a[i - 1] + c] || 0) * s.fontSize : 0), 0); }
+function advance(t, s) { const m = metric(s), a = [...t]; return a.reduce((w, c, i) => w + (m.widths[c.codePointAt(0)] ?? .6) * s.fontSize + (/\p{M}/u.test(a[i+1]||'')?0:s.tracking) + (i ? (m.kern[a[i - 1] + c] || 0) * s.fontSize : 0), 0); }
 function length(v, base, s) { if (v == null || v === 'auto')
     return null; if (typeof v === 'number')
     return v; if (String(v).endsWith('%'))

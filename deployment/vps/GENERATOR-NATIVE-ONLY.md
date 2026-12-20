@@ -1,6 +1,6 @@
 # Generator native-only transition
 
-This working-tree change supersedes the historical Chromium fallback requirement
+The native-only implementation supersedes the historical Chromium fallback requirement
 in the Phase 1/integration reports. It is not deployment or worker activation
 approval. Original commits and previously transferred images are unchanged.
 
@@ -15,6 +15,10 @@ Cyrillic missing from Alcyone use the pinned, already installed DejaVu Sans
 Regular/Bold faces. The same font files and metrics serve browser SVG previews
 and exported outlines. Their license accompanies the public files. New text is
 normalized to NFC; input is not silently truncated, transliterated or stripped.
+Montenegrin Cyrillic С́/З́ (both cases) use U+0301 with the bundled DejaVu mark
+anchors. Standalone acute marks and unsupported combining sequences are rejected;
+common decomposed Latin accents compose through NFC. Invisible format controls,
+including soft hyphen, are rejected even if a font contains a glyph for them.
 Emoji, unsupported scripts and format characters produce a field-specific 400
 before a generation transaction, quota reservation, image read or upload.
 Drafts remain editable so users can correct unsupported text.
@@ -72,6 +76,10 @@ bounded offline native acceptance against the actual rebuilt image before
 cutover. The original 409-slide VPS evidence applies to the older image only.
 
 ## Completed local verification (20 December 2026)
+
+The following is **checkpoint evidence**, not acceptance of the later dependency
+and runtime-hardening image. Use the final release report and its new receipt for
+transfer; these earlier fingerprints must never be substituted for a new build.
 
 - Full isolated Linux pipeline: `artboard-phase1-0397432106`, every command
   exited zero, including API/Web builds, both Prisma clients, positive/negative

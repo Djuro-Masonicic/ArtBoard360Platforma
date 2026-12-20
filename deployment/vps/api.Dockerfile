@@ -1,9 +1,9 @@
 # syntax=docker/dockerfile:1
 # Official multi-arch index verified from registry-1.docker.io; build linux/amd64.
-FROM node:22.24.0-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070 AS base
+FROM node:22.24.0-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e AS base
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates openssl && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends ca-certificates openssl && rm -rf /var/lib/apt/lists/*
 
 FROM base AS dependencies
 COPY package.json package-lock.json tsconfig.base.json ./
@@ -25,9 +25,11 @@ RUN npm run prisma:generate --workspace @artboard/api && npm run build --workspa
 
 FROM dependencies AS production-dependencies
 COPY deployment/vps/prune-runtime.cjs ./deployment/vps/prune-runtime.cjs
-RUN npm prune --omit=dev --omit=peer --ignore-scripts --no-audit --no-fund && node deployment/vps/prune-runtime.cjs
+RUN npm prune --omit=dev --omit=peer --ignore-scripts --no-audit --no-fund && node deployment/vps/prune-runtime.cjs api
 
 FROM base AS api
+# No package manager or global build tooling in the final runtime.
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack && rm -f /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/pnpm /usr/local/bin/pnpx /usr/local/bin/yarn /usr/local/bin/yarnpkg
 ENV NODE_ENV=production HOME=/tmp/artboard-api
 RUN groupadd --gid 987 artboard-api && useradd --uid 999 --gid 987 --no-create-home artboard-api && mkdir -p /var/lib/artboard/api && chown 999:987 /var/lib/artboard/api && chmod 0700 /var/lib/artboard/api
 COPY --from=production-dependencies /app/node_modules ./node_modules
@@ -49,6 +51,7 @@ CMD ["node", "apps/api/dist/src/main.js"]
 # Prisma CLI/dev tooling belongs to one-shot images, never the API startup.
 FROM build AS migrator
 ENV NODE_ENV=production HOME=/tmp/artboard-migrator
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack && rm -f /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/pnpm /usr/local/bin/pnpx /usr/local/bin/yarn /usr/local/bin/yarnpkg
 RUN groupadd --gid 987 artboard-api && useradd --uid 999 --gid 987 --no-create-home artboard-api
 USER 999:987
 CMD ["node", "deployment/vps/migrate.cjs"]

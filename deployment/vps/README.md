@@ -1,7 +1,15 @@
 # ArtBoard VPS — Phase 1 deployment
 
-**Integrated release handoff (19-20 December):** start with
-[INTEGRATION-REVIEW.md](INTEGRATION-REVIEW.md),
+> **Historical implementation narrative.** Chromium installation, browser ENV,
+> sandbox diagnostics and browser cancellation instructions below are obsolete
+> for the approved native-only release. Use ENVIRONMENT.md,
+> PRODUCTION-OPERATOR.md and NATIVE-GENERATOR-ACCEPTANCE.md for the current
+> contract. Do not apply sandbox-review candidates or run sandbox-smoke against
+> the browser-free image. Prior results/IDs are preserved as historical evidence.
+
+**Current browser-free release:** start with
+[RELEASE-ACCEPTANCE.md](RELEASE-ACCEPTANCE.md),
+[SECURITY-REVIEW.md](SECURITY-REVIEW.md),
 [PRODUCTION-OPERATOR.md](PRODUCTION-OPERATOR.md) and
 [NATIVE-GENERATOR-ACCEPTANCE.md](NATIVE-GENERATOR-ACCEPTANCE.md).
 The following Phase 1 narrative preserves its historical baseline; its earlier
