@@ -1,10 +1,12 @@
 import { publicEnv, serverEnv } from "@/lib/env";
+import { upstreamRequestId, webObservation } from "@/lib/observability";
 
 export class ApiError extends Error {
   constructor(
     message: string,
     public readonly status: number,
     public readonly details?: unknown,
+    public readonly requestId?: string,
   ) {
     super(message);
   }
@@ -32,9 +34,10 @@ export async function apiFetch<T>(
     ...init,
     cache: "no-store",
     headers,
-  });
+  }).catch(error => { webObservation('web.upstream.failed', 'api'); throw error; });
 
   if (!response.ok) {
+    if (response.status >= 500) webObservation('web.upstream.failed', 'api', upstreamRequestId(response), response.status);
     let payload: unknown = undefined;
 
     try {
@@ -48,7 +51,7 @@ export async function apiFetch<T>(
         ? String((payload as { message: string }).message)
         : `Request failed with status ${response.status}`;
 
-    throw new ApiError(message, response.status, payload);
+    throw new ApiError(message, response.status, payload, upstreamRequestId(response));
   }
 
   return response.json() as Promise<T>;

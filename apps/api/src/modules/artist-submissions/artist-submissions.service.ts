@@ -1,3 +1,5 @@
+import { emitExisting as emit } from '../../observability/telemetry';
+import { audit } from '../../observability/database';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
 import { ArtistSubmissionStatus, Prisma, SocialPlatform } from "@prisma/client";
 import { randomBytes, randomUUID } from "node:crypto";
@@ -271,7 +273,7 @@ export class ArtistSubmissionsService {
         });
       } catch (error) {
         emailNotificationSent = false;
-        console.error("Artist submission was stored, but the admin notification email failed.", error);
+        emit('email.failed', { error: error });
       }
 
       return {
@@ -290,7 +292,7 @@ export class ArtistSubmissionsService {
             try {
               await this.storageService.deleteFile(file.path);
             } catch (cleanupError) {
-              console.error("Could not clean up uploaded submission file after a failure.", cleanupError);
+              emit('storage.failed', { error: cleanupError });
             }
           }),
         );
@@ -467,6 +469,7 @@ export class ArtistSubmissionsService {
         }
       }
 
+      await audit(tx, 'submission.review', id, latest.status, updated.status);
       return updated;
     });
 
@@ -486,7 +489,7 @@ export class ArtistSubmissionsService {
         accountSetupEmailSent = true;
       } catch (error) {
         accountSetupEmailSent = false;
-        console.error("Artist profile was created, but the account setup email failed.", error);
+        emit('email.failed', { error: error });
       }
     }
 
@@ -500,7 +503,7 @@ export class ArtistSubmissionsService {
           try {
             await this.storageService.deleteFile(artwork.storagePath);
           } catch (error) {
-            console.error("Submission artwork was removed from the database, but storage cleanup failed.", error);
+            emit('storage.failed', { error: error });
           }
         }),
       );

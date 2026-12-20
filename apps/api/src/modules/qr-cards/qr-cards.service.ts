@@ -1,3 +1,4 @@
+import { emit } from '../../observability/telemetry';
 import {
   BadRequestException,
   ConflictException,
@@ -363,7 +364,9 @@ export class QrCardsService {
           },
           data: { status: "FAILED", errorCode: "INTERRUPTED" },
         });
-    } catch {
+      if (committed.count) emit('qr.completed', { entityId: reserved.row.id });
+    } catch (error) {
+      emit('qr.failed', { entityId: reserved.row.id, error });
       await this.prisma.qrCardExport.updateMany({
         where: {
           id: reserved.row.id,

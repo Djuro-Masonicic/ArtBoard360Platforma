@@ -1,3 +1,4 @@
+import { emit } from '../../observability/telemetry';
 import {
   Injectable,
   BadRequestException,
@@ -72,6 +73,7 @@ export class AuthService implements OnModuleInit {
     });
 
     if (!adminUser || !(await verifyPassword(dto.password, adminUser.passwordHash))) {
+      emit('auth.login.rejected');
       throw new UnauthorizedException("Pogresan email ili lozinka.");
     }
 
@@ -81,6 +83,8 @@ export class AuthService implements OnModuleInit {
         lastLoginAt: new Date(),
       },
     });
+
+    emit('auth.login.succeeded', { actorType: 'ADMIN', actorId: updatedAdminUser.id });
 
     return {
       token: this.signAdminToken(updatedAdminUser.id, updatedAdminUser.email),
@@ -102,6 +106,7 @@ export class AuthService implements OnModuleInit {
       !artistAccount.isActive ||
       !(await verifyPassword(dto.password, artistAccount.passwordHash))
     ) {
+      emit('auth.login.rejected');
       throw new UnauthorizedException("Pogresan email ili lozinka.");
     }
 
@@ -116,6 +121,8 @@ export class AuthService implements OnModuleInit {
         artist: true,
       },
     });
+
+    emit('auth.login.succeeded', { actorType: 'ARTIST', actorId: updatedArtistAccount.id });
 
     return {
       token: this.signArtistToken(updatedArtistAccount.id, updatedArtistAccount.email),
@@ -318,7 +325,7 @@ export class AuthService implements OnModuleInit {
           expiresAt,
         });
       } catch (error) {
-        console.error("Artist password reset email failed.", error);
+        emit('auth.email.failed', { error: error });
       }
     }
 
@@ -480,7 +487,7 @@ export class AuthService implements OnModuleInit {
       },
     });
 
-    console.info(`Seeded default admin user for ${email}.`);
+    emit('auth.bootstrap.completed');
   }
 
   private signAdminToken(adminUserId: string, email: string) {

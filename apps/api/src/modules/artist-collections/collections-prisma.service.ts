@@ -9,7 +9,7 @@ import { stopBackgroundWorkers } from "../../common/managed-worker";
 @Injectable()
 export class CollectionsPrismaService extends PrismaClient implements OnModuleDestroy {
   constructor() {
-    super({ adapter: new PrismaPg(databasePoolConfig(env.databaseUrl)) });
+    super({ adapter: new PrismaPg(databasePoolConfig(env.databaseUrl)), log: [] });
   }
   async onModuleDestroy() { await stopBackgroundWorkers(); await this.$disconnect(); }
 }

@@ -1,3 +1,4 @@
+import { emitExisting as emit } from '../observability/telemetry';
 import { Injectable, InternalServerErrorException } from "@nestjs/common";
 import { Resend } from "resend";
 
@@ -495,9 +496,7 @@ export class ResendMailService {
     });
     const brandedText = /\bArtBoard\b/i.test(input.text) ? input.text : `ArtBoard\n\n${input.text}`;
 
-    console.info(
-      input.sensitive ? `[mail] Starting ${input.mailType}.` : `[mail] Starting ${input.mailType}. to=${recipients.join(",")} cc=${(cc ?? []).join(",")}${isTestDelivery ? ` originalTo=${originalRecipients.join(",")}` : ""}`,
-    );
+    emit('email.started');
 
     try {
       const response = await this.client!.emails.send({
@@ -512,19 +511,16 @@ export class ResendMailService {
       }, input.idempotencyKey ? { idempotencyKey: input.idempotencyKey } : undefined);
 
       if (response.error) {
-        console.error(`[mail] Resend returned an error for ${input.mailType}.`, input.sensitive ? response.error.name : response.error);
         throw new InternalServerErrorException(
           `Resend could not send ${input.mailType}: ${response.error.message}`,
         );
       }
 
-      console.info(
-        `[mail] Sent ${input.mailType} in ${Date.now() - startedAt}ms. messageId=${response.data?.id ?? "unknown"}`,
-      );
+      emit('email.accepted', { durationMs: Date.now() - startedAt });
 
       return response;
     } catch (error) {
-      console.error(`[mail] Failed ${input.mailType} after ${Date.now() - startedAt}ms.`, input.sensitive ? "Delivery failed" : error);
+      emit('email.failed', { error, durationMs: Date.now() - startedAt });
 
       throw new InternalServerErrorException(
         `Could not send ${input.mailType}. Check Resend configuration and API access.`,

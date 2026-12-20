@@ -1,3 +1,4 @@
+import { emitExisting as emit } from '../../observability/telemetry';
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 
 import { PrismaService } from "../../prisma/prisma.service";
@@ -73,7 +74,7 @@ export class ArtworksService {
       try {
         await this.storageService.deleteFile(uploadedFile.path);
       } catch (cleanupError) {
-        console.error("Could not clean up orphaned R2 object after database failure.", cleanupError);
+        emit('storage.failed', { error: cleanupError });
       }
       throw error;
     }
@@ -265,7 +266,7 @@ export class ArtworksService {
       try {
         await this.storageService.deleteFile(artwork.storagePath);
       } catch (error) {
-        console.error("Could not delete artwork object after metadata removal.", error);
+        emit('storage.failed', { error: error });
       }
     }
 

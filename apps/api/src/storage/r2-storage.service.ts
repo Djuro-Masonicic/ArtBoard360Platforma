@@ -1,3 +1,4 @@
+import { emitExisting as emit } from '../observability/telemetry';
 import {
   GetObjectCommand,
   PutObjectCommand,
@@ -305,10 +306,7 @@ export class R2StorageService {
           publicUrl: isPrivate ? `r2-private:${path}` : this.getPublicUrl(path),
         };
       } catch (error) {
-        console.error(
-          `R2 upload failed for ${input.entityType} (${input.fileName}, ${input.mimeType}, ${input.fileSizeBytes} bytes) at path ${path} on attempt ${attempt}.`,
-          error,
-        );
+        emit('storage.failed', { error: error });
 
         if (attempt === 2) {
           throw new InternalServerErrorException("The file could not be uploaded to object storage.");
@@ -389,7 +387,7 @@ export class R2StorageService {
         publicUrl: this.getPublicUrl(path),
       };
     } catch (error) {
-      console.error("R2 presigned upload generation failed.", error);
+      emit('storage.failed', { error: error });
       throw new InternalServerErrorException("Could not create a signed upload URL.");
     }
   }
@@ -403,7 +401,7 @@ export class R2StorageService {
    * every reference writer. This method does not enqueue a cleanup job.
    */
   async deleteFile(path: string) {
-    console.warn("R2 physical deletion deferred; object retained for separately approved cleanup.", { path });
+    emit('storage.cleanup.deferred');
     return { deleted: false, deferred: true } as const;
   }
 }

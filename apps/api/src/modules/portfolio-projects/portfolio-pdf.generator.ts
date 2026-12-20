@@ -1,3 +1,4 @@
+import { emitExisting as emit } from '../../observability/telemetry';
 import PDFDocument from "pdfkit";
 import { AsyncLocalStorage } from "node:async_hooks";
 import sharp from "sharp";
@@ -2810,7 +2811,7 @@ class PortfolioTemplateContext {
         });
       }
     } catch (error) {
-      console.error(`Failed to render image for ${label}`, error);
+      emit('portfolio.image.failed', { error: error });
       this.placeholder(x, y, width, height, label);
     }
   }
@@ -3088,13 +3089,11 @@ async function loadRemotePortfolioImage(url: string) {
     const originalBuffer = Buffer.from(await response.arrayBuffer());
     const contentType = response.headers.get("content-type") ?? "unknown";
 
-    console.log(
-      `[pdf] fetched image ${url.slice(0, 120)} (${contentType}, ${originalBuffer.length} bytes)`,
-    );
+    emit('portfolio.image.completed');
 
     return normalizeImageForPdf(originalBuffer, contentType, url);
   } catch (error) {
-    console.error(`[pdf] failed to fetch image ${url.slice(0, 120)}`, error);
+    emit('portfolio.image.failed', { error: error });
     return null;
   }
 }
@@ -3120,16 +3119,11 @@ async function normalizeImageForPdf(
       })
       .toBuffer();
 
-    console.log(
-      `[pdf] converted image for PDF ${url.slice(0, 120)} (${buffer.length} -> ${converted.length} bytes)`,
-    );
+    emit('portfolio.image.completed');
 
     return converted;
   } catch (error) {
-    console.error(
-      `[pdf] could not convert image for PDF ${url.slice(0, 120)}`,
-      error,
-    );
+    emit('portfolio.image.failed', { error: error });
     return null;
   }
 }

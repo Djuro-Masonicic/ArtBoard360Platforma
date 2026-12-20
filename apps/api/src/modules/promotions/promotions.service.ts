@@ -7,6 +7,8 @@ import { rendererVersionFor,normalizeConfig,normalizeSource,promotionTextIssues,
 import { PrismaService } from '../../prisma/prisma.service';
 import { env } from '../../config/env';
 import { ManagedWorker } from '../../common/managed-worker';
+import { emit } from '../../observability/telemetry';
+import { requestContext } from '../../observability/request-context';
 import { PromotionStorage } from './promotion.storage';
 import { PromotionGenerator,type PromotionSnapshot } from './promotion.generator';
 import { usesSvgPromotion } from './promotion-svg.generator';
@@ -167,9 +169,13 @@ export class PromotionsService implements OnModuleInit,OnModuleDestroy {
         return claimed;
       });
       if(!row)return;
+      return requestContext.run({correlationId:row.id,actorType:'ARTIST',actorId:row.artistAccountId}, async()=>{
+      const started=performance.now();
+      const observed={service:'worker' as const,entityId:row.id,attempt:row.attempts};
+      emit('generator.attempt.started',observed);
       let lastHeartbeat: Promise<unknown> = Promise.resolve();
       let heartbeatRunning=false;
-      const heartbeat=setInterval(()=>{if(signal.aborted||heartbeatRunning)return;heartbeatRunning=true;lastHeartbeat=this.prisma.promotionGeneration.updateMany({where:{id:row.id,status:'PROCESSING',leaseToken:token},data:{leaseUntil:new Date(Date.now()+240000)}}).catch(()=>{}).finally(()=>{heartbeatRunning=false;});},30000);heartbeat.unref();
+      const heartbeat=setInterval(()=>{if(signal.aborted||heartbeatRunning)return;heartbeatRunning=true;lastHeartbeat=this.prisma.promotionGeneration.updateMany({where:{id:row.id,status:'PROCESSING',leaseToken:token},data:{leaseUntil:new Date(Date.now()+240000)}}).catch(error=>{emit('generator.heartbeat.failed',{...observed,error});}).finally(()=>{heartbeatRunning=false;});},30000);heartbeat.unref();
       try{
         const files:Array<{slide:number;storagePath:string;contentHash:string;sizeBytes:number}>=[];
         await this.generator.generate(row.snapshot as unknown as PromotionSnapshot,async(body,slide)=>{
@@ -186,9 +192,12 @@ export class PromotionsService implements OnModuleInit,OnModuleDestroy {
           if(update.count!==1)throw new ConflictException('Lease expired');
           await tx.promotionGeneratedFile.createMany({data:files.map(f=>({...f,generationId:row.id}))});
         });
-      }catch{
+        emit('generator.completed',{...observed,durationMs:performance.now()-started});
+      }catch(error){
         if(signal.aborted)return; // Leave lease for ordinary restart recovery.
+        emit('generator.attempt.failed',{...observed,error,durationMs:performance.now()-started});
         await this.prisma.promotionGeneration.updateMany({where:{id:row.id,status:'PROCESSING',leaseToken:token},data:{status:'FAILED',completedAt:new Date(),leaseToken:null,leaseUntil:null,errorCode:'GENERATION_FAILED'}});
       }finally{clearInterval(heartbeat);await lastHeartbeat;}
+      });
   }
 }

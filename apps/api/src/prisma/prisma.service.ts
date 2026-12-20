@@ -5,6 +5,8 @@ import { PrismaClient } from "@prisma/client";
 import { env } from "../config/env";
 import { databasePoolConfig } from "../config/database-connection";
 import { stopBackgroundWorkers } from "../common/managed-worker";
+import { drainObservability } from "../observability/lifecycle";
+import { emitExisting } from "../observability/telemetry";
 
 /**
  * PrismaService owns the database connection lifecycle.
@@ -17,16 +19,20 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
 
     super({
       adapter,
-      log: env.nodeEnv === "development" ? ["warn", "error"] : ["error"],
+      // Query/connection exceptions are classified at the application boundary.
+      // Prisma's raw console logger may contain SQL parameters or connection URLs.
+      log: [],
     });
   }
 
   async onModuleInit() {
-    await this.$connect();
+    try { await this.$connect(); }
+    catch (error) { emitExisting('framework.error', { error }); throw error; }
   }
 
   async onModuleDestroy() {
     await stopBackgroundWorkers();
+    await drainObservability();
     await this.$disconnect();
   }
 }

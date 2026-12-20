@@ -1,3 +1,4 @@
+import { emitExisting as emit } from '../observability/telemetry';
 type Job = (signal: AbortSignal) => Promise<void>;
 const workers = new Set<ManagedWorker>();
 /** Synchronous signal barrier: no async hook ordering window for new claims. */
@@ -14,9 +15,9 @@ export class ManagedWorker {
   get acceptingJobs() { return this.enabled && !this.stopping && !this.abort.signal.aborted; }
   stopAccepting() { this.stopping = true; clearInterval(this.timer); }
   start(intervalMs: number, task: Job) {
-    console.info("[worker:" + this.name + "] " + (this.enabled ? "enabled" : "disabled"));
+    emit('worker.state', { service: 'worker', state: this.enabled ? 'enabled' : 'disabled' });
     if (!this.enabled || this.stopping || this.timer) return;
-    this.timer = setInterval(() => { void this.run(task).catch(() => console.error("[worker:" + this.name + "] execution failed")); }, intervalMs);
+    this.timer = setInterval(() => { void this.run(task).catch(error => emit('worker.failed', { service: 'worker', error })); }, intervalMs);
     this.timer.unref();
   }
   run(task: Job): Promise<void> {
@@ -27,16 +28,16 @@ export class ManagedWorker {
   stop(): Promise<void> {
     if (this.drain) return this.drain;
     this.stopAccepting();
-    console.info("[worker:" + this.name + "] draining");
+    emit('worker.state', { service: 'worker', state: 'draining' });
     this.drain = (async () => {
       let deadline: ReturnType<typeof setTimeout> | undefined;
       try {
         await Promise.race([(this.active ?? Promise.resolve()).catch(() => {}), new Promise<never>((_, reject) => {
           deadline = setTimeout(() => { this.abort.abort(); reject(new Error("Worker drain timeout")); }, this.timeoutMs);
         })]);
-        workers.delete(this); console.info("[worker:" + this.name + "] stopped");
+        workers.delete(this); emit('worker.state', { service: 'worker', state: 'stopped' });
       } catch {
-        console.error("[worker:" + this.name + "] drain failed; database disconnect withheld");
+        emit('worker.drain.failed', { service: 'worker' });
         throw new Error("Worker drain failed: " + this.name);
       } finally { clearTimeout(deadline); }
     })();

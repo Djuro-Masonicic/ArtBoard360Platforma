@@ -1,3 +1,4 @@
+import { upstreamRequestId, webObservation } from "@/lib/observability";
 import { getArtistSessionToken } from "@/lib/artist-session";
 import { serverEnv } from "@/lib/env";
 const uuid =
@@ -66,10 +67,14 @@ async function proxy(
         "Cache-Control": "private, no-store",
         "X-Content-Type-Options": "nosniff",
       });
+    const requestId = upstreamRequestId(r);
+    if (requestId) headers.set('X-Request-ID', requestId);
+    if (r.status >= 500) webObservation('web.upstream.failed', 'generator', requestId, r.status);
     if (r.headers.has("content-disposition"))
       headers.set("Content-Disposition", r.headers.get("content-disposition")!);
     return new Response(r.body, { status: r.status, headers });
   } catch {
+    webObservation('web.upstream.failed', 'generator');
     return Response.json(
       {
         message:

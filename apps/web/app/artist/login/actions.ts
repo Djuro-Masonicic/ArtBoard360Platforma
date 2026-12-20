@@ -1,4 +1,5 @@
 "use server";
+import { webObservation } from "@/lib/observability";
 
 import { redirect } from "next/navigation";
 
@@ -70,5 +71,6 @@ export async function loginArtistAction(
 
 export async function logoutArtistAction() {
   await clearArtistSessionToken();
+  webObservation('auth.logout.cookie_cleared', 'artist');
   redirect("/artist/login");
 }

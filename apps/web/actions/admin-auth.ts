@@ -1,4 +1,5 @@
 "use server";
+import { webObservation } from "@/lib/observability";
 
 import { redirect } from "next/navigation";
 
@@ -43,5 +44,6 @@ export async function loginAdminAction(
 
 export async function logoutAdminAction() {
   await clearAdminSessionToken();
+  webObservation('auth.logout.cookie_cleared', 'admin');
   redirect("/login");
 }

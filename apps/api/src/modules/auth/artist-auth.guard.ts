@@ -2,6 +2,7 @@ import { CanActivate, ExecutionContext, Injectable, UnauthorizedException } from
 import type { Request } from "express";
 
 import { AuthService, type ArtistSessionUser } from "./auth.service";
+import { verifiedActor } from "../../observability/request-context";
 
 export type ArtistRequest = Request & {
   artistUser?: ArtistSessionUser;
@@ -25,6 +26,7 @@ export class ArtistAuthGuard implements CanActivate {
     }
 
     request.artistUser = await this.authService.getAuthenticatedArtistUser(accessToken);
+    verifiedActor('ARTIST', request.artistUser.id);
     return true;
   }
 }

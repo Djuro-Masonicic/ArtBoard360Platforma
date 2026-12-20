@@ -1,3 +1,5 @@
+import { emitExisting as emit, observationConfig } from '../../observability/telemetry';
+import { audit } from '../../observability/database';
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
 import {
   Opportunity,
@@ -196,7 +198,7 @@ export class OpportunitiesService {
         });
       } catch (error) {
         emailNotificationSent = false;
-        console.error("Opportunity submission was stored, but the admin notification failed.", error);
+        emit('email.failed', { error: error });
       }
 
       return {
@@ -211,7 +213,7 @@ export class OpportunitiesService {
         try {
           await this.storageService.deleteFile(uploadedCover.path);
         } catch (cleanupError) {
-          console.error("Could not clean up opportunity cover after submission failure.", cleanupError);
+          emit('storage.failed', { error: cleanupError });
         }
       }
       throw error;
@@ -329,12 +331,13 @@ export class OpportunitiesService {
     if (dto.isDraft !== undefined) data.isDraft = dto.isDraft;
     if ((dto.submissionStatus ?? existing.submissionStatus) !== OpportunitySubmissionStatus.APPROVED) data.isDraft = true;
 
-    const updated = await this.prisma.opportunity.update({
-      where: {
-        id,
-      },
-      data,
-    });
+    const updated = observationConfig.audit ? await this.prisma.$transaction(async tx => {
+      await tx.$queryRaw`SELECT "id" FROM "Opportunity" WHERE "id"=${id}::uuid FOR UPDATE`;
+      const before = await tx.opportunity.findUniqueOrThrow({ where: { id } });
+      const saved = await tx.opportunity.update({ where: { id }, data });
+      await audit(tx, 'opportunity.update', id, before.submissionStatus, saved.submissionStatus);
+      return saved;
+    }) : await this.prisma.opportunity.update({ where: { id }, data });
 
     const decisionChanged =
       dto.submissionStatus !== undefined &&
@@ -352,7 +355,7 @@ export class OpportunitiesService {
         reviewNotificationSent = true;
       } catch (error) {
         reviewNotificationSent = false;
-        console.error("Opportunity status was saved, but the submitter notification failed.", error);
+        emit('email.failed', { error: error });
       }
     }
 
@@ -372,7 +375,7 @@ export class OpportunitiesService {
       try {
         await this.storageService.deleteFile(deleted.coverImageStoragePath);
       } catch (error) {
-        console.error("Opportunity was deleted, but its cover could not be removed.", error);
+        emit('storage.failed', { error: error });
       }
     }
 

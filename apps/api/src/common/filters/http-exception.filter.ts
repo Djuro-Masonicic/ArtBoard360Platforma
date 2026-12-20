@@ -7,6 +7,8 @@ import {
 } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import { Request, Response } from "express";
+import { emit, routeTemplate } from "../../observability/telemetry";
+import { requestContext } from "../../observability/request-context";
 
 /**
  * A single error shape keeps the frontend and future API consumers from having
@@ -18,6 +20,13 @@ export class GlobalHttpExceptionFilter implements ExceptionFilter {
     const context = host.switchToHttp();
     const request = context.getRequest<Request>();
     const response = context.getResponse<Response>();
+    response.setHeader('Cache-Control', 'private, no-store');
+    const report = () => {
+      const observation = requestContext.getStore();
+      if (observation?.errorReported) return;
+      if (observation) observation.errorReported = true;
+      emit('http.failed', { error: exception, routeId: routeTemplate(request.route?.path), method: request.method, statusCode: exception instanceof HttpException ? exception.getStatus() : 500 });
+    };
 
     if (exception instanceof Prisma.PrismaClientKnownRequestError) {
       if (exception.code === "P2002") {
@@ -33,6 +42,7 @@ export class GlobalHttpExceptionFilter implements ExceptionFilter {
 
     if (exception instanceof HttpException) {
       const statusCode = exception.getStatus();
+      if (statusCode >= 500) report();
       const payload = exception.getResponse();
 
       response.status(statusCode).json({
@@ -47,7 +57,7 @@ export class GlobalHttpExceptionFilter implements ExceptionFilter {
       return;
     }
 
-    console.error("Unhandled exception", exception);
+    report();
 
     response.status(HttpStatus.INTERNAL_SERVER_ERROR).json({
       statusCode: HttpStatus.INTERNAL_SERVER_ERROR,

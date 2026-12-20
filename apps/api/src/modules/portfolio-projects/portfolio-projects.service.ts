@@ -1,3 +1,4 @@
+import { emitExisting as emit, emit as record } from '../../observability/telemetry';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, Optional, UnauthorizedException } from "@nestjs/common";
 import { randomBytes, randomUUID } from "node:crypto";
 import { PortfolioCommerceService, contentHash, frozenPortfolio } from "./portfolio-commerce.service";
@@ -461,7 +462,7 @@ export class PortfolioProjectsService {
       try {
         await this.storageService.deleteFile(uploadedFile.path);
       } catch (cleanupError) {
-        console.error("Could not clean up orphaned portfolio artwork object.", cleanupError);
+        emit('storage.failed', { error: cleanupError });
       }
 
       throw error;
@@ -532,8 +533,9 @@ export class PortfolioProjectsService {
         await this.commerce!.finish(tx, usage.id, version.id);
         return tx.portfolioProject.update({ where: { id }, data: { latestPdfUrl: uploaded.publicUrl, latestPdfStoragePath: uploaded.path, status: PortfolioProjectStatus.GENERATED }, include: portfolioProjectInclude });
       });
+      record('portfolio.export.completed', { entityId: id, correlationId: id });
       return this.serialize(updated);
-    } catch (error) { await this.commerce.release(usage.id); throw error; }
+    } catch (error) { record('portfolio.export.failed', { entityId: id, correlationId: id, error }); await this.commerce.release(usage.id); throw error; }
   }
 
   async generatePreviewPdf(id: string, artistAccountId?: string) {
@@ -835,7 +837,7 @@ export class PortfolioProjectsService {
       try {
         await this.storageService.deleteFile(uploadedFile.path);
       } catch (cleanupError) {
-        console.error("Could not clean up orphaned portfolio media object.", cleanupError);
+        emit('storage.failed', { error: cleanupError });
       }
 
       throw error;

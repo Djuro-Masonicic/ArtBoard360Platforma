@@ -1,12 +1,13 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BriefcaseBusiness, FileText, LayoutDashboard, Mail, Megaphone, Settings, ShieldCheck, Trash2, Users } from "lucide-react";
+import { Activity, BriefcaseBusiness, FileText, LayoutDashboard, Mail, Megaphone, Settings, ShieldCheck, Trash2, Users } from "lucide-react";
 import { logoutAdminAction } from "@/actions/admin-auth";
 import { ArtBoardHeaderLogo } from "@/components/artboard-header-logo";
 import styles from "./admin-workspace.module.css";
 
 const links = [
+  { href: "/admin/application-logs", label: "Aplikativne greške", helper: "Dijagnostika i evidencija", icon: Activity },
   { href: "/admin", label: "Pregled", helper: "Sažetak platforme", icon: LayoutDashboard },
   { href: "/admin/admissions", label: "Prijave", helper: "Pregled i odobravanje", icon: FileText },
   { href: "/admin/artists", label: "Umjetnici", helper: "Profili i sadržaj", icon: Users },

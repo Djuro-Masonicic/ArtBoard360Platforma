@@ -15,6 +15,51 @@ datasource db {
   provider = "postgresql"
 }
 
+// Observability is opt-in. These additive tables do not alter business snapshots.
+model ApplicationError {
+  id            String   @id @db.Uuid
+  occurredAt    DateTime @db.Timestamptz(6)
+  ingestedAt    DateTime @default(now()) @db.Timestamptz(6)
+  service       String   @db.VarChar(16)
+  environment   String   @db.VarChar(24)
+  module        String   @db.VarChar(24)
+  eventName     String   @db.VarChar(80)
+  level         String   @db.VarChar(8)
+  message       String   @db.VarChar(240)
+  errorCode     String   @db.VarChar(32)
+  requestId     String?  @db.Uuid
+  correlationId String?  @db.Uuid
+  actorType     String   @db.VarChar(8)
+  actorId       String?  @db.Uuid
+  entityId      String?  @db.Uuid
+  durationMs    Int?
+  attempt       Int?
+  release       String   @db.VarChar(40)
+  fingerprint   String   @db.VarChar(64)
+  metadata      Json     @default("{}")
+
+  @@index([occurredAt(sort: Desc), id(sort: Desc)])
+  @@index([module, occurredAt(sort: Desc), id(sort: Desc)])
+  @@index([requestId, occurredAt(sort: Desc)])
+  @@index([fingerprint, occurredAt(sort: Desc)])
+  @@index([actorId, occurredAt(sort: Desc)])
+}
+
+model AuditLog {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  occurredAt    DateTime @default(now()) @db.Timestamptz(6)
+  actorId       String   @db.Uuid
+  action        String   @db.VarChar(40)
+  entityId      String?  @db.Uuid
+  requestId     String?  @db.Uuid
+  release       String   @db.VarChar(40)
+  beforeSummary Json     @default("{}")
+  afterSummary  Json     @default("{}")
+
+  @@index([occurredAt(sort: Desc), id(sort: Desc)])
+  @@index([entityId, action, occurredAt(sort: Desc)])
+}
+
 
 enum ArtistSubmissionStatus{
   PENDING

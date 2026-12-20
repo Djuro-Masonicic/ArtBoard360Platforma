@@ -5,19 +5,23 @@ import { NestFactory } from "@nestjs/core";
 
 import { AppModule } from "./app.module";
 import { GlobalHttpExceptionFilter } from "./common/filters/http-exception.filter";
-import { RequestLoggingInterceptor } from "./common/interceptors/request-logging.interceptor";
+import { observeHttp } from "./observability/http";
+import { emitExisting as emit, safeNestLogger } from "./observability/telemetry";
 import { env } from "./config/env";
 import { markStopping } from "./health/health.module";
 import { AllSecureAuditMiddleware } from "./modules/payments/allsecure-audit.middleware";
 
 async function bootstrap() {
  const app = await NestFactory.create(AppModule, {
+  logger: safeNestLogger,
   rawBody: true,
   cors: {
     origin: env.webOrigins,
     credentials: true,
   },
 });
+
+  app.use(observeHttp);
 
   // Register before Nest's body parser/guards so malformed JSON and rejected
   // signatures also leave an audit trail. Only AllSecure endpoints are covered.
@@ -37,7 +41,6 @@ async function bootstrap() {
   // These global helpers make local debugging easier without forcing extra
   // boilerplate into every module.
   app.useGlobalFilters(new GlobalHttpExceptionFilter());
-  app.useGlobalInterceptors(new RequestLoggingInterceptor());
   app.enableShutdownHooks();
   process.prependListener("SIGTERM", markStopping);
   process.prependListener("SIGINT", markStopping);
@@ -46,7 +49,11 @@ async function bootstrap() {
   // so the server has to bind to all interfaces instead of localhost only.
   await app.listen(env.apiPort, "0.0.0.0");
 
-  console.info(`API listening on 0.0.0.0:${env.apiPort}`);
+  emit('runtime.started');
 }
 
-void bootstrap();
+void bootstrap().catch(error => {
+  emit('framework.error', { error });
+  // Preserve fatal startup semantics without printing raw connection exceptions.
+  process.exit(1);
+});

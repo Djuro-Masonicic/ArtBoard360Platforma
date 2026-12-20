@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, GoneException, Injectable, NotFoundException } from "@nestjs/common";
 import { createHash, randomBytes } from "node:crypto";
+import { audit } from '../../observability/database';
 import { Prisma } from "@prisma/client";
 import { PrismaService } from "../../prisma/prisma.service";
 import { R2StorageService } from "../../storage/r2-storage.service";
@@ -33,6 +34,7 @@ export class SubmissionRevisionsService {
       await tx.artistSubmissionRevisionRequest.updateMany({ where: { submissionId: id, supersededAt: null, completedAt: null }, data: { supersededAt: now } });
       const request = await tx.artistSubmissionRevisionRequest.create({ data: { submissionId: id, tokenHash: hash(token), recipientEmail: submission.email, message, artworkIds, expiresAt: new Date(now.getTime() + 7 * 86400000) } });
       await tx.artistSubmission.update({ where: { id }, data: { status: "PENDING" } });
+      await audit(tx, 'submission.revision_requested', id, submission.status, 'PENDING');
       return { submission, request, duplicate: false };
     });
     let emailSent = state.duplicate;

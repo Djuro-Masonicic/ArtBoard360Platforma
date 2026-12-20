@@ -2,6 +2,7 @@ import { CanActivate, ExecutionContext, Injectable, UnauthorizedException } from
 import type { Request } from "express";
 
 import { AuthService, type AdminSessionUser } from "./auth.service";
+import { verifiedActor } from "../../observability/request-context";
 
 export type AdminRequest = Request & {
   adminUser?: AdminSessionUser;
@@ -25,6 +26,7 @@ export class AdminAuthGuard implements CanActivate {
     }
 
     request.adminUser = await this.authService.getAuthenticatedAdminUser(accessToken);
+    verifiedActor('ADMIN', request.adminUser.id);
     return true;
   }
 }
