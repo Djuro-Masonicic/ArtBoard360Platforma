@@ -14,7 +14,7 @@ const assert=require('node:assert/strict'),http=require('node:http'),{once}=requ
 (async()=>{
  const {NestFactory}=require('@nestjs/core'),{ValidationPipe}=require('@nestjs/common'),{AppModule}=require('/app/apps/api/dist/src/app.module'),{PrismaService}=require('/app/apps/api/dist/src/prisma/prisma.service'),{R2StorageService}=require('/app/apps/api/dist/src/storage/r2-storage.service'),{ResendMailService}=require('/app/apps/api/dist/src/mail/resend-mail.service');
  const app=await NestFactory.create(AppModule,{logger:false});let writes=0;const buckets=new Set(),objects=new Map(),dedup=new Map(),deletes=[];let hold=0,failPublic=0;
- const storage=app.get(R2StorageService),client=storage.createClient();
+ const storage=app.get(R2StorageService),client=storage.createClient({requestChecksumCalculation:"WHEN_REQUIRED"});
  const sha=b=>require('crypto').createHash('sha256').update(b).digest('hex');
  client.send=async command=>{const i=command.input,key=i.Bucket+'/'+i.Key;
   if(command.constructor.name==='PutObjectCommand'){

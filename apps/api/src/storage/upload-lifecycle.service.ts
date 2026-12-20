@@ -16,12 +16,13 @@ type ObjectRow = { id: string; operationId: string; entityType: UploadEntityType
  incomingKey: string; sealedKey: string; publicKey: string; sha256: string | null; validatedAt: Date | null; publishedAt: Date | null; publicationRequested: boolean };
 const digest = (body: Buffer) => createHash("sha256").update(body).digest("hex");
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-const extension: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/avif": "avif", "application/pdf": "pdf" };
+const extension: Record<string, string> = { "image/jpeg": "jpg", "image/jpg": "jpg", "image/pjpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/avif": "avif", "application/pdf": "pdf" };
 
 @Injectable()
 export class UploadLifecycleService implements OnModuleInit, OnModuleDestroy {
   readonly enabled = readDeploymentProfile() === "vps";
   private readonly worker?: ManagedWorker;
+  private finalizing = false;
   constructor(private readonly prisma: PrismaService, private readonly storage: R2StorageService) {
     if (this.enabled) {
       const flag = process.env.UPLOAD_RECOVERY_WORKER_ENABLED;
@@ -37,7 +38,7 @@ export class UploadLifecycleService implements OnModuleInit, OnModuleDestroy {
     const id = randomUUID();
     await this.prisma.$transaction(async tx => {
       if (purpose === "SIGNED") {
-        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${"upload-sign:" + ownerId},0))`;
+        await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${"upload-sign:" + ownerId},0))`;
         const counts = await tx.$queryRaw<{ n: bigint }[]>`SELECT count(*) n FROM "UploadOperation" WHERE "ownerId"=${ownerId ?? null}::uuid AND purpose='SIGNED' AND state='OPEN' AND "createdAt">CURRENT_TIMESTAMP - interval '5 minutes'`;
         if (Number(counts[0]!.n) >= 32) throw new ServiceUnavailableException("Upload capacity is busy. Please retry.");
       }
@@ -151,10 +152,16 @@ export class UploadLifecycleService implements OnModuleInit, OnModuleDestroy {
     const rows = await this.prisma.$queryRaw<(ObjectRow & { ownerId: string; state: string })[]>`SELECT f.*,o."ownerId",o.state FROM "UploadObject" f JOIN "UploadOperation" o ON o.id=f."operationId" WHERE f."publicKey"=${publicPath} AND o.purpose='SIGNED' AND o."ownerId"=${ownerId}::uuid AND (o.state='COMMITTED' OR (o.state='OPEN' AND o."expiresAt">CURRENT_TIMESTAMP))`;
     const f = rows[0]; if (!f) throw new NotFoundException();
     if (!f.validatedAt) {
-      const body = await this.storage.readManagedPrivate(f.incomingKey, f.fileSizeBytes);
-      if (body.length !== f.fileSizeBytes) throw new BadRequestException("Uploaded size does not match the declaration.");
-      await validateSourceContent(body, f.mimeType, f.fileSizeBytes);
-      await this.seal(f, body); // New sealed key never signed or writable by client.
+      // Admission precedes the S3 body read, not just native decoding. Parallel
+      // authenticated completions must not each buffer a full source object.
+      if (this.finalizing) throw new ServiceUnavailableException("File validation is busy. Please retry.");
+      this.finalizing = true;
+      try {
+        const body = await this.storage.readManagedPrivate(f.incomingKey, f.fileSizeBytes);
+        if (body.length !== f.fileSizeBytes) throw new BadRequestException("Uploaded size does not match the declaration.");
+        await validateSourceContent(body, f.mimeType, f.fileSizeBytes);
+        await this.seal(f, body); // New sealed key never signed or writable by client.
+      } finally { this.finalizing = false; }
     }
     return f;
   }

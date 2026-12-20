@@ -155,8 +155,9 @@ export class R2StorageService {
   ]);
   private readonly allowedPdfMimeTypes = new Set(["application/pdf"]);
 
-  private createClient() {
+  private createClient(options: { requestChecksumCalculation?: "WHEN_REQUIRED" } = {}) {
     return new S3Client({
+      ...options,
       region: "auto",
       endpoint: `https://${env.r2AccountId}.r2.cloudflarestorage.com`,
       forcePathStyle: true,
@@ -422,7 +423,7 @@ export class R2StorageService {
   async signManagedPut(key: string, mimeType: string, size: number, seconds: number) {
     this.assertManagedPrivateKey(key);
     if (!key.endsWith("/incoming") || seconds < 1 || seconds > 300) throw new BadRequestException();
-    return getSignedUrl(this.createClient(), new PutObjectCommand({ Bucket: this.managedBucket(), Key: key,
+    return getSignedUrl(this.createClient({ requestChecksumCalculation: "WHEN_REQUIRED" }), new PutObjectCommand({ Bucket: this.managedBucket(), Key: key,
       ContentType: mimeType, ContentLength: size }), { expiresIn: seconds, signableHeaders: new Set(["content-type", "content-length"]) });
   }
   async readManagedPrivate(key: string, maximum: number, signal?: AbortSignal) {

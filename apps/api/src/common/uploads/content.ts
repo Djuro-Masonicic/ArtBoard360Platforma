@@ -12,6 +12,7 @@ import { readDeploymentProfile } from "../../config/deployment-profile";
 export async function validateSourceContent(body: Buffer, mimeType: string, declaredSize: number) {
   if (readDeploymentProfile() !== "vps") return;
   if (!Buffer.isBuffer(body) || body.length !== declaredSize || !body.length) throw new BadRequestException("Invalid upload size.");
+  if (mimeType === "image/jpg" || mimeType === "image/pjpeg") mimeType = "image/jpeg";
   let matches = false;
   if (mimeType === "image/png") matches = body.length >= 33 && body.subarray(0, 8).equals(Buffer.from([137,80,78,71,13,10,26,10])) && body.includes(Buffer.from("IEND"));
   else if (mimeType === "image/jpeg") matches = body.length >= 4 && body[0] === 255 && body[1] === 216 && body.includes(Buffer.from([255,217]));

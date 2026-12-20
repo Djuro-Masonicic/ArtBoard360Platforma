@@ -9,6 +9,7 @@ test('VPS signature checks reject wrong declared type, truncated markers and fal
 });
 test('VPS supported original image bytes and PDF bytes pass without re-encoding',async()=>{
  const sharp=api('sharp');for(const format of ['png','jpeg','webp','avif']){const body=await sharp({create:{width:4,height:7,channels:3,background:'#ab3d67'}})[format]().toBuffer(),copy=Buffer.from(body);await validateSourceContent(body,'image/'+format,body.length);assert.deepEqual(body,copy)}
+ const jpeg=await sharp({create:{width:4,height:7,channels:3,background:'#ab3d67'}}).jpeg().toBuffer();for(const alias of ['image/jpg','image/pjpeg'])await validateSourceContent(jpeg,alias,jpeg.length);
  const PDF=api('pdfkit');const pdf=await new Promise(resolve=>{const doc=new PDF(),chunks=[];doc.on('data',b=>chunks.push(b));doc.on('end',()=>resolve(Buffer.concat(chunks)));doc.text('Synthetic content validation');doc.end()});await validateSourceContent(pdf,'application/pdf',pdf.length);
  const encrypted=await new Promise(resolve=>{const doc=new PDF({userPassword:'Synthetic-only-password'}),chunks=[];doc.on('data',b=>chunks.push(b));doc.on('end',()=>resolve(Buffer.concat(chunks)));doc.text('Private encrypted original');doc.end()});await validateSourceContent(encrypted,'application/pdf',encrypted.length);
  const fake=Buffer.alloc(40);Buffer.from([137,80,78,71,13,10,26,10]).copy(fake);fake.write('IEND',20);await assert.rejects(validateSourceContent(fake,'image/png',fake.length));
