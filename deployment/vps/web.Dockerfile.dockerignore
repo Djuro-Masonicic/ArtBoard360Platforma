@@ -4,6 +4,7 @@
 !tsconfig.base.json
 !apps/api/package.json
 !apps/api/src/config/payment-merchant.json
+!apps/api/src/config/deployment-profile.ts
 !apps/api/src/modules/payments/*.ts
 !apps/web/package.json
 !apps/web/tsconfig.json
