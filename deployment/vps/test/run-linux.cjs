@@ -36,16 +36,27 @@ try{
     if(JSON.stringify(receipt.buildInputs)!==JSON.stringify(buildInputs))throw Error('Public build input mismatch: rebuild required');
     for(const [name,id]of Object.entries(receipt.images))if(JSON.parse(docker(['image','inspect',name]))[0].Id!==id)throw Error('Image identity changed: rebuild required');
   }else{
-    docker([...compose,'build','api','web','migrator','admin-bootstrap','postgres','render-tests']);
-    const images={};for(const kind of ['api','web','migrator','bootstrap','fixture-postgres','render-smoke']){const name='artboard-'+kind+':'+project;images[name]=JSON.parse(docker(['image','inspect',name]))[0].Id;}
+    docker([...compose,'build','api','web','migrator','admin-bootstrap','postgres','render-tests','source-tests']);
+    const images={};for(const kind of ['api','web','migrator','bootstrap','fixture-postgres','render-smoke','source-tests']){const name='artboard-'+kind+':'+project;images[name]=JSON.parse(docker(['image','inspect',name]))[0].Id;}
     if(require('./source-fingerprint.cjs')(root)!==sourceHash)throw Error('Source changed during build; restart on a stable source tree');
     fs.writeFileSync(path.join(receiptDir,project+'.json'),JSON.stringify({sourceHash,buildInputs,images},null,2));
   }
   resources=true;docker([...compose,'run','--rm','--no-deps','fixture-permissions']);
   docker([...compose,'up','-d','--wait','postgres']);
+  // A deliberately failed test must exit promptly and close every owned resource.
+  const cleanupStart=Date.now();
+  docker([...compose,'run','--rm','--no-deps','database-tests','node','deployment/vps/test/cleanup-check.cjs']);
+  if(Date.now()-cleanupStart>30000)throw Error('Failure cleanup acceptance exceeded deadline');
   docker([...compose,'run','--rm','--no-deps','database-tests']);
+  docker([...compose,'run','--rm','--no-deps','-T','admin-bootstrap'],{input:'DisposableOnly123!\n'});
+  for(const service of ['migrator','admin-bootstrap','render-tests']){
+    docker([...compose,'run','--rm','--no-deps',service,'node','-e',fs.readFileSync(path.join(__dirname,'browser-free.cjs'),'utf8')]);
+    const expected=Object.fromEntries(['grants.sql','roles.sql'].map(file=>[file,require('node:crypto').createHash('sha256').update(fs.readFileSync(path.join(root,'deployment/vps',file))).digest('hex')]));
+    const check="const fs=require('fs'),c=require('crypto'),a=require('assert/strict');for(const [f,h]of Object.entries("+JSON.stringify(expected)+"))a.equal(c.createHash('sha256').update(fs.readFileSync('/app/deployment/vps/'+f)).digest('hex'),h);for(const pkg of ['typescript','tsx','ts-node','ts-node-dev'"+(service==='migrator'?"":",'prisma'")+"])a.equal(fs.existsSync('/app/node_modules/'+pkg),false,pkg);console.log('SQL exact source hashes and one-shot dependency closure PASS')";
+    docker([...compose,'run','--rm','--no-deps',service,'node','-e',check]);
+  }
   docker([...compose,'run','--rm','--no-deps','database-tests','node','deployment/vps/test/unit.cjs']);
-  docker([...compose,'run','--rm','--no-deps','database-tests','node','--test','apps/api/test/promotion-native-only.test.cjs']);
+  docker([...compose,'run','--rm','--no-deps','source-tests']);
   docker([...compose,'up','-d','--wait','api','web']);
   docker([...compose,'run','--rm','--no-deps','render-tests','node','deployment/vps/test/rendering.cjs']);
   docker([...compose,'run','--rm','--no-deps','render-tests','node','deployment/vps/test/native-promotions.cjs']);

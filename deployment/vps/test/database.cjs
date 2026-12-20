@@ -3,6 +3,16 @@
 const assert=require('node:assert/strict'),path=require('node:path'),fs=require('node:fs'),{createRequire}=require('node:module'),{spawnSync,spawn}=require('node:child_process');
 const root=path.resolve(__dirname,'../../..'),req=createRequire(path.join(root,'apps/api/package.json'));
 const {bootstrapDatabaseConfig,migrationDatabaseConfig,verifiedDatabaseConfig}=require(path.join(root,'apps/api/dist/src/config/database-connection'));
+const resources=new Set(),children=new Set();
+function own(resource,method){resources.add({resource,method});return resource;}
+function killOwned(child,signal='SIGKILL'){try{if(process.platform==='linux')process.kill(-child.pid,signal);else child.kill(signal)}catch(error){if(error.code!=='ESRCH')throw error}}
+async function cleanup(){
+ for(const child of children)killOwned(child);
+ await Promise.all([...resources].map(async({resource,method})=>{let timer;try{await Promise.race([resource[method](),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Fixture connection cleanup deadline')),5000)})])}finally{clearTimeout(timer)}}));
+ resources.clear();
+}
+let closing;function closeOnce(){return closing??=cleanup()}
+for(const [signal,code]of [['SIGTERM',143],['SIGINT',130]])process.once(signal,()=>{void closeOnce().finally(()=>process.exit(code))});
 const raw='postgresql://artboard_app:fixture-password@postgres:5432/artboard',ca='/run/artboard-certs/postgresql-ca.crt';
 if(process.env.DATABASE_URL!==raw || process.env.VPS_DATABASE_HOST!=='postgres')throw Error('Disposable fixture target required');
 async function connection(url,cert,success=true,extra={}){
@@ -11,7 +21,8 @@ async function connection(url,cert,success=true,extra={}){
   assert.equal(connected,success,'TLS acceptance mismatch');
 }
 function cli(args,env=process.env,success=true,input){
-  const r=spawnSync(process.execPath,args,{cwd:root,env,input,encoding:'utf8',timeout:120000});
+  const r=spawnSync(process.execPath,args,{cwd:root,env,input,encoding:'utf8',timeout:120000,killSignal:'SIGKILL',detached:process.platform==='linux'});
+  if(r.error||r.signal){if(r.pid)killOwned({pid:r.pid});throw Error('Disposable CLI execution failed or timed out')}
   const diagnostic=((r.stdout||'')+'\n'+(r.stderr||'')).replace(/postgres(?:ql)?:\/\/[^\s]+/g,'[FIXTURE_DB_URL]').replaceAll('fixture-password','[FIXTURE_PASSWORD]');
   assert(!diagnostic.includes('DisposableOnly123!'));assert(!diagnostic.includes('DifferentDisposable123!'));
   console.log(JSON.stringify({fixtureCli:args.slice(1),exit:r.status,expectedSuccess:success}));
@@ -23,7 +34,9 @@ function cli(args,env=process.env,success=true,input){
   const plain=new(req('pg').Client)({connectionString:raw,ssl:false,connectionTimeoutMillis:3000});let accepted=false;
   try{await plain.connect();accepted=true}catch{}finally{await plain.end().catch(()=>{})}assert.equal(accepted,false);
   cli(['deployment/vps/migrate.cjs']);
-  const migrationDb=new(req('pg').Client)(migrationDatabaseConfig(process.env.DIRECT_URL));await migrationDb.connect();await migrationDb.query(fs.readFileSync(path.join(root,'deployment/vps/grants.sql'),'utf8'));
+  const migrationDb=own(new(req('pg').Client)(migrationDatabaseConfig(process.env.DIRECT_URL)),'end');await migrationDb.connect();
+  if(process.argv.includes('--cleanup-probe')){const p=spawn(process.execPath,['-e','setInterval(()=>{},1000)'],{detached:process.platform==='linux',stdio:'ignore'});children.add(p);await migrationDb.query('SELECT 1');throw Error('INTENTIONAL_CLEANUP_PROBE')}
+ await migrationDb.query(fs.readFileSync(path.join(root,'deployment/vps/grants.sql'),'utf8'));
   assert.equal(cli(['deployment/vps/migrate.cjs'],{...process.env,DIRECT_URL:undefined},false),2);
   const prismaCli=[req.resolve('prisma/build/index.js'),'migrate','status','--config','deployment/vps/prisma.config.ts'];
   cli(prismaCli);cli(prismaCli,{...process.env,PG_TLS_CA_FILE:'/run/artboard-certs/wrong-ca.crt'},false);
@@ -36,7 +49,7 @@ function cli(args,env=process.env,success=true,input){
     R2_ACCOUNT_ID:'fixture',R2_ACCESS_KEY_ID:'fixture',R2_SECRET_ACCESS_KEY:'fixture',R2_BUCKET_NAME:'fixture-public',R2_PRIVATE_PDF_BUCKET_NAME:'fixture-private',R2_PUBLIC_URL:'https://fixture.invalid'});
   const {PrismaService}=require(path.join(root,'apps/api/dist/src/prisma/prisma.service'));
   const {CollectionsPrismaService}=require(path.join(root,'apps/api/dist/src/modules/artist-collections/collections-prisma.service'));
-  const a=new PrismaService(),b=new CollectionsPrismaService();
+  const a=own(new PrismaService(),'$disconnect'),b=own(new CollectionsPrismaService(),'$disconnect');
   try{
     assert.ok(await a.artist.count()===0);assert.ok(await b.artistCollection.count()===0);
     const migrations=(await migrationDb.query('SELECT count(*)::int AS count FROM "_prisma_migrations" WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL')).rows;
@@ -45,7 +58,7 @@ function cli(args,env=process.env,success=true,input){
     const roles=await a.$queryRawUnsafe('SELECT rolsuper,rolcreatedb,rolcreaterole,rolreplication,rolbypassrls FROM pg_roles WHERE rolname=current_user');
     assert.ok(Object.values(roles[0]).every(x=>x===false));
     const before=await a.adminUser.count();assert.equal(before,0);
-    const {PrismaClient}=req('@prisma/client'),{PrismaPg}=req('@prisma/adapter-pg');const bootstrapDb=new PrismaClient({adapter:new PrismaPg(bootstrapDatabaseConfig(process.env.BOOTSTRAP_DATABASE_URL)),log:[]});
+    const {PrismaClient}=req('@prisma/client'),{PrismaPg}=req('@prisma/adapter-pg');const bootstrapDb=own(new PrismaClient({adapter:new PrismaPg(bootstrapDatabaseConfig(process.env.BOOTSTRAP_DATABASE_URL)),log:[]}),'$disconnect');
     const {bootstrapAdmin}=require(path.join(root,'apps/api/dist/scripts/bootstrap-admin'));
     const input={email:'fixture-admin@example.invalid',name:'Fixture Administrator',password:'DisposableOnly123!'};
     assert.equal(await bootstrapAdmin(bootstrapDb,input),'created');const old=(await a.adminUser.findUnique({where:{email:input.email}})).passwordHash;
@@ -87,7 +100,15 @@ function cli(args,env=process.env,success=true,input){
     fs.unlinkSync(invalidCa);
     console.log(JSON.stringify({profileTlsMatrix:negatives.length,consumers:['PrismaService','CollectionsPrismaService','migrator','bootstrap'],canonicalVps:'PASS',unsetTest:'legacy adapters preserved; VPS-only CLIs rejected',plaintext:'server rejection + all four URL override rejections'}));
     const parallelEnv={...bootstrapEnv,ADMIN_BOOTSTRAP_EMAIL:'parallel@example.invalid'};
-    function parallelCli(hold=false){return new Promise((resolve,reject)=>{const p=spawn(process.execPath,bootstrapCli,{cwd:root,env:parallelEnv,stdio:['pipe','pipe','pipe']});let output='';p.stdout.on('data',b=>output+=b);p.stderr.on('data',b=>output+=b);p.on('error',reject);p.on('close',code=>resolve({code,output}));if(hold)p.stdin.write('DisposableOnly123!');else p.stdin.end('DisposableOnly123!\n')})}
+    function parallelCli(hold=false){return new Promise((resolve,reject)=>{
+      const p=spawn(process.execPath,bootstrapCli,{cwd:root,env:parallelEnv,detached:process.platform==='linux',stdio:['pipe','pipe','pipe']});children.add(p);
+      let output='',settled=false;const timer=setTimeout(()=>{killOwned(p);if(!settled){settled=true;reject(Error('Owned bootstrap process deadline'))}},25000);
+      const collect=b=>{output+=b;if(output.length>65536){killOwned(p);if(!settled){settled=true;reject(Error('Owned process output bound'))}}};
+      p.stdout.on('data',collect);p.stderr.on('data',collect);p.stdin.on('error',()=>{});
+      p.on('error',()=>{clearTimeout(timer);children.delete(p);if(!settled){settled=true;reject(Error('Owned process spawn failed'))}});
+      p.on('close',code=>{clearTimeout(timer);children.delete(p);if(!settled){settled=true;resolve({code,output})}});
+      if(hold)p.stdin.write('DisposableOnly123!');else p.stdin.end('DisposableOnly123!\n');
+    })}
     const concurrent=await Promise.all([parallelCli(),parallelCli()]);assert(concurrent.every(r=>r.code===0));
     assert.equal(concurrent.filter(r=>r.output.includes('bootstrap: created')).length,1);assert.equal(concurrent.filter(r=>r.output.includes('bootstrap: already-exists')).length,1);
     assert(concurrent.every(r=>!r.output.includes('DisposableOnly123!')));assert.equal(await a.adminUser.count({where:{email:parallelEnv.ADMIN_BOOTSTRAP_EMAIL}}),1);
@@ -103,8 +124,7 @@ function cli(args,env=process.env,success=true,input){
     fs.chmodSync(passwordFile,0o644);cli(['apps/api/dist/scripts/bootstrap-admin.js'],fileEnv,false);fs.chmodSync(passwordFile,0o600);
     fs.symlinkSync(passwordFile,passwordFile+'.link');cli(['apps/api/dist/scripts/bootstrap-admin.js'],{...fileEnv,ADMIN_BOOTSTRAP_PASSWORD_FILE:passwordFile+'.link'},false);
     fs.unlinkSync(passwordFile+'.link');fs.writeFileSync(passwordFile,'x'.repeat(1025));cli(['apps/api/dist/scripts/bootstrap-admin.js'],fileEnv,false);fs.unlinkSync(passwordFile);
-    await bootstrapDb.$disconnect();await migrationDb.end();
     assert.equal(await a.adminUser.count(),3);console.log('Bootstrap concurrent CLI / artist refusal / input bounds / permissions / symlink / stdin deadline PASS');
-  }finally{await a.$disconnect();await b.$disconnect()}
+  }finally{/* All registered connections close in the outer failure-safe finally. */}
   console.log(JSON.stringify({postgres:'18.7 fixture',pgTls:'positive + wrong CA + wrong identity + plaintext rejection',migrations:'all deployed',prismaEngineTls:'positive + wrong CA + wrong identity',clients:2,role:'non-superuser',bootstrap:'idempotent'}));
-})().catch(error=>{console.error('Disposable database verification failed: '+error.name+': '+String(error.message).replaceAll('fixture-password','[FIXTURE_PASSWORD]'));process.exitCode=1});
+})().catch(error=>{console.error('Disposable database verification failed: '+error.name+': '+String(error.message).replaceAll('fixture-password','[FIXTURE_PASSWORD]'));process.exitCode=1}).finally(async()=>{try{await closeOnce()}catch{console.error('Disposable database cleanup failed');process.exit(1)}});

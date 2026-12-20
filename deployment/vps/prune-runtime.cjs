@@ -4,8 +4,8 @@
 const fs=require('node:fs'),path=require('node:path');
 if(process.cwd()!=='/app')throw Error('Runtime pruning is Docker-stage only');
 const service=process.argv[2];
-if(!['api','web'].includes(service))throw Error('An explicit runtime service is required');
-const excluded=new Set(['playwright','playwright-core','@playwright/test','prisma','typescript','tsx','ts-node-dev','ts-node']);
+if(!['api','web','migrator'].includes(service))throw Error('An explicit runtime service is required');
+const excluded=new Set(['playwright','playwright-core','@playwright/test','typescript','tsx','ts-node-dev','ts-node',...(service==='migrator'?[]:['prisma'])]);
 const retained=new Set(),visited=new Set();
 function resolvePackage(name,from){
   for(let dir=from;dir.startsWith('/app');dir=path.dirname(dir)){
@@ -25,7 +25,13 @@ function visit(dir){
     retained.add(found);visit(found);
   }
 }
-visit('/app/apps/'+service);
+const application=service==='web'?'web':'api';
+visit('/app/apps/'+application);
+if(service==='migrator'){
+ const cli=resolvePackage('prisma','/app/apps/api');
+ if(!cli)throw Error('Required Prisma CLI missing');
+ retained.add(cli);visit(cli);
+}
 function pruneModules(dir){
   if(!fs.existsSync(dir))return;
   for(const entry of fs.readdirSync(dir,{withFileTypes:true})){
@@ -39,5 +45,5 @@ function pruneModules(dir){
 }
 for(const dir of ['/app/node_modules','/app/apps/api/node_modules','/app/apps/web/node_modules'])pruneModules(dir);
 // Stable COPY source even when every dependency is hoisted.
-fs.mkdirSync('/app/apps/'+service+'/node_modules',{recursive:true});
+fs.mkdirSync('/app/apps/'+application+'/node_modules',{recursive:true});
 console.log(JSON.stringify({service,retainedPackages:visited.size-1,browserRuntime:false}));

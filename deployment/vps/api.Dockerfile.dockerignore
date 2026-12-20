@@ -16,6 +16,7 @@
 !apps/web/public/generator-fonts/DejaVuSans*.ttf
 !apps/web/public/generator-fonts/DejaVu-LICENSE.txt
 !apps/api/test/promotion-native-only.test.cjs
+!apps/api/test/security-native.cjs
 !packages/portfolio-document-plan/package.json
 !packages/portfolio-document-plan/*.cjs
 !packages/portfolio-document-plan/*.ts
@@ -32,6 +33,8 @@
 !packages/promotion-renderer/*.json
 !packages/promotion-renderer/*.css
 !deployment/vps/*.cjs
+!deployment/vps/grants.sql
+!deployment/vps/roles.sql
 !deployment/vps/prisma.config.ts
 !deployment/vps/test/*.cjs
 **/node_modules

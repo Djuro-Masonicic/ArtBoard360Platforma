@@ -1,9 +1,10 @@
 'use strict';
-// Executes inside an existing Linux test-tool image, with candidate dist/client
-// mounted read-only, a private TLS PG fixture and no external egress. Not an image receipt.
+// Executes in a private TLS fixture. The image-release runner uses compiled
+// application layers from the receipt-bound smoke image without source mounts.
+// Legacy source-mounted mode remains explicitly separate evidence.
 const assert=require('node:assert/strict'),{randomUUID}=require('node:crypto'),fs=require('node:fs'),http=require('node:http');
 if(process.env.SECURITY_FIXTURE!=='isolated-only'||process.getuid()!==999)throw Error('Isolated nonroot fixture required');
-const mode=process.argv[2],on=mode==='all',measureOn=mode==='measure-on',dbOn=on||measureOn||['logs','network','signal'].includes(mode),auditOn=on||measureOn||mode==='audit',analyticsOn=on||measureOn||mode==='analytics';
+const mode=process.argv[2],on=mode==='all'||mode==='runtime-all',measureOn=mode==='measure-on',dbOn=on||measureOn||['logs','network','signal'].includes(mode),auditOn=on||measureOn||mode==='audit',analyticsOn=on||measureOn||mode==='analytics';
 const password='SyntheticFixtureOnlyPassword',url=role=>`postgresql://${role}:${password}@postgres:5432/artboard`;
 const admin='10000000-0000-4000-8000-000000000001';
 Object.assign(process.env,{NODE_ENV:'production',APP_ENV:'production',ARTBOARD_DEPLOYMENT_PROFILE:'vps',VPS_RESOURCE_ACKNOWLEDGEMENT:'dedicated-production-resources',VPS_DATABASE_HOST:'postgres',DATABASE_URL:url('artboard_app'),PG_TLS_CA_FILE:'/fixture-ca/ca.crt',ADMIN_AUTO_SEED:'false',ADMIN_AUTH_SECRET:'SYNTHETIC-NOT-PRODUCTION-SECRET-ONLY-12345678',PROMOTION_WORKER_ENABLED:'false',PORTFOLIO_RECOVERY_WORKER_ENABLED:'false',BILLING_WORKER_ENABLED:'false',ALLSECURE_SANDBOX_ENABLED:'false',PREMIUM_RECURRING_ENABLED:'false',SITE_BASE_URL:'https://fixture.invalid',WEB_ORIGIN:'https://fixture.invalid',R2_ACCOUNT_ID:'fixture',R2_ACCESS_KEY_ID:'fixture',R2_SECRET_ACCESS_KEY:'fixture',R2_BUCKET_NAME:'fixture-public',R2_PRIVATE_PDF_BUCKET_NAME:'fixture-private',R2_PUBLIC_URL:'https://fixture.invalid',RESEND_API_KEY:'',RESEND_FROM_EMAIL:'ArtBoard <accounts@example.invalid>',ADMIN_NOTIFICATION_EMAIL:'admin@example.invalid',OBSERVABILITY_ENABLED:String(dbOn),OBSERVABILITY_DB_ENABLED:String(dbOn),OBSERVABILITY_AUDIT_ENABLED:String(auditOn),OBSERVABILITY_ADMIN_ENABLED:String(on),OBSERVABILITY_READER_ADMIN_IDS:admin,OBSERVABILITY_RETENTION_ENABLED:'false',ANALYTICS_USERS_ENABLED:String(analyticsOn),ANALYTICS_FEATURES_ENABLED:String(analyticsOn),ANALYTICS_VISITORS_ENABLED:String(analyticsOn),ANALYTICS_INGEST_SECRET:'SYNTHETIC-ANALYTICS-ONLY-1234567890123456',ANALYTICS_ADMIN_ENABLED:String(on),ANALYTICS_READER_ADMIN_IDS:admin,ANALYTICS_RETENTION_ENABLED:'false'});
@@ -29,6 +30,7 @@ async function main(){
    for(const profile of ['',' vps','vps ','VPS','unknown'])assert.throws(()=>fn(url(role),{...process.env,ARTBOARD_DEPLOYMENT_PROFILE:profile}));
   }
   console.log('PASS TLS role matrix: runtime/migrator/bootstrap, CA/identity/target/plaintext/profile rejection');
+  if(mode!=='runtime-all'){
   const {spawnSync}=require('node:child_process');
   function cli(file,extra={},args=[],input){const result=spawnSync(process.execPath,[file,...args],{cwd:'/app',env:{...process.env,DIRECT_URL:url('artboard_migrator'),BOOTSTRAP_DATABASE_URL:url('artboard_bootstrap'),ADMIN_BOOTSTRAP_CONFIRM:'create-initial-admin',ADMIN_BOOTSTRAP_EMAIL:'bootstrap@example.invalid',ADMIN_BOOTSTRAP_NAME:'Synthetic Bootstrap',...extra},input,encoding:'utf8',timeout:45000});return result;}
   assert.equal(cli('/app/deployment/vps/migrate.cjs').status,0,'Real migrator no-op against complete migration ledger');
@@ -39,6 +41,7 @@ async function main(){
    assert.notEqual(cli('/app/deployment/vps/migrate.cjs',extra).status,0);assert.notEqual(cli(bootstrapFile,extra,['--password-stdin'],'SyntheticBootstrap123!\n').status,0);
   }
   console.log('PASS actual migrator and bootstrap CLI: fixed roles, TLS negatives, idempotent initialization');
+  } // runtime-all: separate actual migrator/bootstrap images certify CLI coverage.
   const bootstrap=new Client(dbConfig.bootstrapDatabaseConfig(url('artboard_bootstrap')));await bootstrap.connect();
   await bootstrap.query('SELECT id,email FROM "ArtistAccount" LIMIT 1');
   for(const command of ['SELECT "passwordHash" FROM "ArtistAccount"','SELECT * FROM "AuditLog"','CREATE TABLE public.forbidden(id int)','DELETE FROM "AdminUser"'])await assert.rejects(bootstrap.query(command));
@@ -73,16 +76,16 @@ async function main(){
    const config={template:1,version:0,color:'light',language:'ME',name:'Measure Fixture',instagram:'@fixture',title:'Rad',description:'',signature:'logo',artworkIds:[]};
    const sharp=require('sharp'),{PromotionGenerator}=require('/app/apps/api/dist/src/modules/promotions/promotion.generator'),image=await sharp({create:{width:300,height:400,channels:3,background:'#7264ab'}}).png().toBuffer(),uri='data:image/png;base64,'+image.toString('base64'),renderer=new PromotionGenerator({readQrSourceImage:async()=>uri});
    const snapshot={rendererVersion:14,config:{...config,artworkIds:['work']},source:{name:config.name,avatar:null,form:'n',profileUrl:'https://fixture.invalid/a',shortUrl:'fixture.invalid/a',qrPath:'',qrView:'0 0 1 1',year:2026,works:[{id:'work',title:'Rad',imageUrl:uri}]}};
-   const latency=[],start=performance.now(),cpu=process.cpuUsage(),walStart=(await prisma.$queryRawUnsafe('SELECT pg_current_wal_insert_lsn()::text AS lsn'))[0].lsn;let writes=0,renders=0,revision=0,queuePeak=0;
+   const measureSeconds=60,latency=[],start=performance.now(),cpu=process.cpuUsage(),walStart=(await prisma.$queryRawUnsafe('SELECT pg_current_wal_insert_lsn()::text AS lsn'))[0].lsn;let writes=0,renders=0,revision=0,queuePeak=0;
    const pause=()=>new Promise(r=>setTimeout(r,30));
    await Promise.all([
-    ...Array.from({length:2},async()=>{while(performance.now()-start<30000){const at=performance.now();assert.equal((await request('/artists')).status,200);latency.push(performance.now()-at);await pause()}}),
-    (async()=>{while(performance.now()-start<30000){const at=performance.now(),r=await fetch(origin+'/artist/promotions/draft',{method:'PUT',headers:{'Content-Type':'application/json',Authorization:'Bearer '+session},body:JSON.stringify({config,revision}),signal:AbortSignal.timeout(8000)});assert.equal(r.status,200);revision=(await r.json()).revision;writes++;latency.push(performance.now()-at);if(measureOn){const errors=app.get(ObservationDatabase);errors.buffer.add(safeEvent('qr.failed'));queuePeak=Math.max(queuePeak,errors.buffer.status().queued)}await new Promise(r=>setTimeout(r,3100))}})(),
-    (async()=>{while(performance.now()-start<30000){await renderer.generate(snapshot,async body=>{assert.equal((await sharp(body).metadata()).width,1080);renders++});await pause()}})()
+    ...Array.from({length:2},async()=>{while(performance.now()-start<measureSeconds*1000){const at=performance.now();assert.equal((await request('/artists')).status,200);latency.push(performance.now()-at);await pause()}}),
+    (async()=>{while(performance.now()-start<measureSeconds*1000){const at=performance.now(),r=await fetch(origin+'/artist/promotions/draft',{method:'PUT',headers:{'Content-Type':'application/json',Authorization:'Bearer '+session},body:JSON.stringify({config,revision}),signal:AbortSignal.timeout(8000)});assert.equal(r.status,200);revision=(await r.json()).revision;writes++;latency.push(performance.now()-at);if(measureOn){const errors=app.get(ObservationDatabase);errors.buffer.add(safeEvent('qr.failed'));queuePeak=Math.max(queuePeak,errors.buffer.status().queued)}await new Promise(r=>setTimeout(r,3100))}})(),
+    (async()=>{while(performance.now()-start<measureSeconds*1000){await renderer.generate(snapshot,async body=>{assert.equal((await sharp(body).metadata()).width,1080);renders++});await pause()}})()
    ]);
    const used=process.cpuUsage(cpu);if(measureOn){await app.get(ObservationDatabase).buffer.flush();await app.get(require('/app/apps/api/dist/src/analytics/database').AnalyticsDatabase).queue.flush()}
    latency.sort((a,b)=>a-b);const wal=(await prisma.$queryRaw`SELECT pg_wal_lsn_diff(pg_current_wal_insert_lsn(),${walStart}::pg_lsn)::text AS bytes`)[0].bytes;
-   console.log('MEASURE '+JSON.stringify({mode,seconds:30,requests:latency.length,writes,renders,p50:latency[Math.floor(latency.length*.5)],p95:latency[Math.floor(latency.length*.95)],cpuMs:(used.user+used.system)/1000,peakRssKiB:process.resourceUsage().maxRSS,walBytes:wal,queuePeak,...(measureOn?{errors:app.get(ObservationDatabase).status(),analytics:app.get(require('/app/apps/api/dist/src/analytics/database').AnalyticsDatabase).queue.status()}:{} )}));
+   console.log('MEASURE '+JSON.stringify({mode,seconds:measureSeconds,requests:latency.length,writes,renders,p50:latency[Math.floor(latency.length*.5)],p95:latency[Math.floor(latency.length*.95)],cpuMs:(used.user+used.system)/1000,peakRssKiB:process.resourceUsage().maxRSS,walBytes:wal,queuePeak,...(measureOn?{errors:app.get(ObservationDatabase).status(),analytics:app.get(require('/app/apps/api/dist/src/analytics/database').AnalyticsDatabase).queue.status()}:{} )}));
    console.log('PASS mixed real HTTP read/draft write + native PNG workload '+mode);return;
   }
   await verifyRuntimeDatabaseRole(prisma);assert.equal(await prisma.artist.count(),await collections.artist.count());

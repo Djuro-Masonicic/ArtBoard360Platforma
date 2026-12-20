@@ -48,15 +48,26 @@ EXPOSE 4000
 HEALTHCHECK --interval=20s --timeout=4s --start-period=40s --retries=3 CMD ["node", "deployment/vps/healthcheck.cjs", "http://127.0.0.1:4000/health/ready"]
 CMD ["node", "apps/api/dist/src/main.js"]
 
-# Prisma CLI/dev tooling belongs to one-shot images, never the API startup.
-FROM build AS migrator
-ENV NODE_ENV=production HOME=/tmp/artboard-migrator
-RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack && rm -f /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/pnpm /usr/local/bin/pnpx /usr/local/bin/yarn /usr/local/bin/yarnpkg
-RUN groupadd --gid 987 artboard-api && useradd --uid 999 --gid 987 --no-create-home artboard-api
-USER 999:987
+# One-shot migrator has an explicit API + Prisma CLI dependency closure.
+FROM build AS migration-dependencies
+RUN node deployment/vps/prune-runtime.cjs migrator
+
+FROM api AS migrator
+COPY --from=migration-dependencies /app/node_modules ./node_modules
+COPY --from=migration-dependencies /app/apps/api/node_modules ./apps/api/node_modules
+COPY --from=build /app/apps/api/prisma ./apps/api/prisma
+COPY --from=build /app/apps/api/prisma.config.ts ./apps/api/prisma.config.ts
+COPY --from=build /app/apps/api/src/config/deployment-profile.ts ./apps/api/src/config/deployment-profile.ts
+COPY --from=build /app/deployment/vps/migrate.cjs /app/deployment/vps/migration-url.cjs /app/deployment/vps/prisma.config.ts /app/deployment/vps/grants.sql /app/deployment/vps/roles.sql ./deployment/vps/
+COPY --from=build /app/deployment/vps/test ./deployment/vps/test
+HEALTHCHECK NONE
+ENV HOME=/tmp/artboard-migrator
 CMD ["node", "deployment/vps/migrate.cjs"]
 
-FROM migrator AS bootstrap
+# Bootstrap needs compiled application code and runtime dependencies, not Prisma CLI.
+FROM api AS bootstrap
+HEALTHCHECK NONE
+COPY --from=build /app/deployment/vps/grants.sql /app/deployment/vps/roles.sql ./deployment/vps/
 CMD ["node", "apps/api/dist/scripts/bootstrap-admin.js", "--password-stdin"]
 
 # Disposable offline tests retain test dependencies and do not start AppModule.
@@ -65,7 +76,8 @@ CMD ["node", "deployment/vps/test/unit.cjs"]
 
 FROM api AS render-smoke
 COPY --from=build /app/deployment/vps/test ./deployment/vps/test
-COPY --from=build /app/deployment/vps/migration-url.cjs ./deployment/vps/migration-url.cjs
+COPY --from=build /app/deployment/vps/migration-url.cjs /app/deployment/vps/grants.sql /app/deployment/vps/roles.sql ./deployment/vps/
+COPY --from=build /app/apps/api/test/security-native.cjs ./security-native.cjs
 COPY --from=build /app/node_modules/jsqr ./node_modules/jsqr
 CMD ["node", "deployment/vps/test/rendering.cjs"]
 

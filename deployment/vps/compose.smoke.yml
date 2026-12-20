@@ -63,6 +63,11 @@ services:
     command: [node, deployment/vps/test/database.cjs]
     volumes: [fixture-ca:/run/artboard-certs:ro]
     networks: [production]
+  source-tests:
+    extends: {service: database-tests}
+    image: artboard-source-tests:${ARTBOARD_RELEASE}
+    build: {context: ../.., dockerfile: deployment/vps/api.Dockerfile, target: test}
+    command: [node, --test, apps/api/test/promotion-native-only.test.cjs]
   render-tests:
     image: artboard-render-smoke:${ARTBOARD_RELEASE}
     build: {context: ../.., dockerfile: deployment/vps/api.Dockerfile, target: render-smoke}

@@ -2,7 +2,9 @@
 // No build/pull/ENV loading/provider requests. Uses existing images read-only.
 const {spawnSync}=require('node:child_process'),fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),{randomUUID}=require('node:crypto');
 const root=path.resolve(__dirname,'../../..'),name='artboard-security-'+randomUUID(),label='artboard.security-fixture='+name;
-if(process.argv.slice(2).some(arg=>!['--network-only','--roles-only','--rollback-only'].includes(arg)))throw Error('Unknown isolated acceptance argument');
+const imageRelease=process.argv.slice(2).find(arg=>arg.startsWith('--image-release='))?.slice(16);
+if(imageRelease&&!/^artboard-phase1-[a-f0-9]{10}$/.test(imageRelease))throw Error('Invalid actual-image receipt tag');
+if(process.argv.slice(2).some(arg=>!['--network-only','--roles-only','--rollback-only'].includes(arg)&&!arg.startsWith('--image-release=')))throw Error('Unknown isolated acceptance argument');
 const dir=path.join(root,'.data',name);fs.mkdirSync(dir,{recursive:true});
 let network,db;const owned=[];
 function docker(args,input,fail=false){const r=spawnSync('docker',args,{input,encoding:'utf8',windowsHide:true,timeout:180000,maxBuffer:4e6});if(r.error)throw r.error;if(r.status&&!fail)throw Error('Isolated Docker command failed: '+String(r.stderr||r.stdout).slice(-2500));return r}
@@ -10,11 +12,19 @@ const bind=(source,target)=>['--mount',`type=bind,source=${path.resolve(root,sou
 function sql(text,fail=false){return docker(['exec','-i',db,'psql','-X','-U','postgres','-d','artboard','-v','ON_ERROR_STOP=1','-qtA'],text,fail)}
 try{
  const pg=JSON.parse(docker(['image','inspect','artboard-fixture-postgres:artboard-phase1-98d663397a']).stdout)[0].Id;
- const tool=JSON.parse(docker(['image','inspect','artboard-migrator:artboard-phase1-98d663397a']).stdout)[0].Id;
+ let tool=JSON.parse(docker(['image','inspect','artboard-migrator:artboard-phase1-98d663397a']).stdout)[0].Id;
  const frozenRoot=path.resolve(root,'../vps-generator-integration');
  const receipt=JSON.parse(fs.readFileSync(path.join(frozenRoot,'deployment/vps/results/build-receipts/artboard-phase1-98d663397a.json'),'utf8'));
  assert.equal(require(path.join(frozenRoot,'deployment/vps/test/source-fingerprint.cjs'))(frozenRoot),receipt.sourceHash,'Frozen source receipt mismatch');
  assert.equal(receipt.images['artboard-migrator:artboard-phase1-98d663397a'],tool);assert.equal(receipt.images['artboard-fixture-postgres:artboard-phase1-98d663397a'],pg);
+ if(imageRelease){
+  const candidate=JSON.parse(fs.readFileSync(path.join(root,'deployment/vps/results/build-receipts',imageRelease+'.json'),'utf8'));
+  assert.equal(candidate.sourceHash,require(path.join(root,'deployment/vps/test/source-fingerprint.cjs'))(root),'Actual-image source mismatch');
+  assert.deepEqual(candidate.buildInputs,{publicApiOrigin:'https://artstudio360.me',publicSiteOrigin:'https://artstudio360.me',publicAllsecureIntegrationKey:''});
+  tool=candidate.images['artboard-render-smoke:'+imageRelease];assert(tool,'Actual-image smoke identity required');
+  for(const [tag,id]of Object.entries(candidate.images))assert.equal(JSON.parse(docker(['image','inspect',tag]).stdout)[0].Id,id);
+  fs.writeFileSync(path.join(dir,'candidate-receipt.json'),JSON.stringify(candidate,null,2));
+ }
  network=docker(['network','create','--internal','--label',label,name]).stdout.trim();
  db=docker(['run','-d','--pull=never','--name',name+'-db','--label',label,'--network',network,'--network-alias','postgres','--network-alias','wrong-postgres','--user','999:987','--read-only','--cap-drop','ALL','--security-opt','no-new-privileges:true','--memory','512m','--memory-swap','512m','--cpus','1','--pids-limit','96','--tmpfs','/var/lib/postgresql:rw,nosuid,nodev,size=320m,uid=999,gid=987,mode=0700','--tmpfs','/tmp:rw,nosuid,nodev,size=32m,uid=999,gid=987,mode=0700',...bind('apps/api/test/security-fixture.sh','/fixture.sh'),'-e','PGHOST=/tmp','--entrypoint','sh',pg,'/fixture.sh']).stdout.trim();owned.push(db);
  let ready=false;for(let i=0;i<80;i++){if(docker(['exec',db,'pg_isready','-U','postgres'],undefined,true).status===0){ready=true;break}if(!JSON.parse(docker(['inspect',db]).stdout)[0].State.Running)break;Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,500)}if(!ready){const log=docker(['logs',db],undefined,true);fs.writeFileSync(path.join(dir,'db.log'),log.stdout+log.stderr);throw Error('TLS fixture readiness: '+(log.stdout+log.stderr).slice(-1800))}
@@ -36,10 +46,10 @@ try{
  sql(fs.readFileSync(path.join(root,'deployment/vps/grants.sql'),'utf8'));
  sql("ALTER ROLE artboard_migrator PASSWORD 'SyntheticFixtureOnlyPassword'; ALTER ROLE artboard_bootstrap PASSWORD 'SyntheticFixtureOnlyPassword';");
  for(const item of ['ca.crt','wrong.crt'])fs.writeFileSync(path.join(dir,item),docker(['exec',db,'cat','/tmp/certs/'+item]).stdout);
- const args=['run','--init','--rm','--pull=never','--name',name+'-app','--label',label,'--network',network,'--user','999:987','--read-only','--cap-drop','ALL','--security-opt','no-new-privileges:true','--memory','1536m','--memory-swap','1536m','--cpus','2','--pids-limit','128','--tmpfs','/tmp:rw,nosuid,nodev,size=128m,uid=999,gid=987,mode=0700',...bind('apps/api/dist','/app/apps/api/dist'),...bind('apps/api/prisma','/app/apps/api/prisma'),...bind('node_modules/.prisma','/app/node_modules/.prisma'),...bind('apps/api/test/security-native.cjs','/app/security-native.cjs'),...bind('deployment/vps','/app/deployment/vps'),...bind('.data/'+name,'/fixture-ca'),'-e','SECURITY_FIXTURE=isolated-only','-e','NODE_ENV=test','-e','APP_ENV=test','--entrypoint','node',tool,'/app/security-native.cjs'];
+ const args=['run','--init','--rm','--pull=never','--name',name+'-app','--label',label,'--network',network,'--user','999:987','--read-only','--cap-drop','ALL','--security-opt','no-new-privileges:true','--memory','1536m','--memory-swap','1536m','--cpus','2','--pids-limit','128','--tmpfs','/tmp:rw,nosuid,nodev,size=128m,uid=999,gid=987,mode=0700',...(imageRelease?[]:[...bind('apps/api/dist','/app/apps/api/dist'),...bind('apps/api/prisma','/app/apps/api/prisma'),...bind('node_modules/.prisma','/app/node_modules/.prisma'),...bind('apps/api/test/security-native.cjs','/app/security-native.cjs'),...bind('deployment/vps','/app/deployment/vps')]),...bind('.data/'+name,'/fixture-ca'),'-e','SECURITY_FIXTURE=isolated-only','-e','NODE_ENV=test','-e','APP_ENV=test','--entrypoint','node',tool,'/app/security-native.cjs'];
  if(!process.argv.includes('--roles-only')){
  if(!process.argv.includes('--rollback-only')){
- for(const mode of (process.argv.includes('--network-only')?[]:['off','audit','logs','analytics','all','measure-off','measure-on'])){
+ for(const mode of (process.argv.includes('--network-only')?[]:['off','audit','logs','analytics',imageRelease?'runtime-all':'all','measure-off','measure-on'])){
   if(mode==='off')for(const table of ['ApplicationError','AuditLog','AnalyticsEvent','AnalyticsDaily'])sql(`ALTER TABLE "${table}" RENAME TO "${table}_acceptance_hidden";`);
   const result=docker([...args,mode],undefined,true);fs.writeFileSync(path.join(dir,mode+'.log'),result.stdout+'\n'+result.stderr);
   if(mode==='off')for(const table of ['ApplicationError','AuditLog','AnalyticsEvent','AnalyticsDaily'])sql(`ALTER TABLE "${table}_acceptance_hidden" RENAME TO "${table}";`);
@@ -76,5 +86,7 @@ try{
  const app=docker(['inspect',name+'-app'],undefined,true);if(app.status===0){const item=JSON.parse(app.stdout)[0];assert.equal(item.Config.Labels['artboard.security-fixture'],name);docker(['rm','-f',item.Id]);const index=owned.indexOf(item.Id);if(index>=0)owned.splice(index,1)}
  for(const item of owned){assert.equal(JSON.parse(docker(['inspect',item]).stdout)[0].Config.Labels['artboard.security-fixture'],name);docker(['rm','-f',item])}
  if(network){assert.equal(JSON.parse(docker(['network','inspect',network]).stdout)[0].Labels['artboard.security-fixture'],name);docker(['network','rm',network])}
+ fs.writeFileSync(path.join(dir,'evidence-kind.json'),JSON.stringify({actualImage:Boolean(imageRelease),imageRelease:imageRelease||null,applicationSourceMounts:!imageRelease}));
+ console.log('Evidence directory: '+dir);
  console.log('Removed only owned disposable containers/network; no images changed. Evidence is ignored local data.');
 }
