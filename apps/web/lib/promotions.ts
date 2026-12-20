@@ -1,8 +1,9 @@
-import type { PromotionConfig,PromotionSource,PromotionUsage } from '@artboard/promotion-renderer';
+import { normalizeConfig, type PromotionConfig, type PromotionSource, type PromotionUsage } from '@artboard/promotion-renderer';
 // Only upgrade editable drafts. Historical generation snapshots must retain
 // their original fit. Older controls persisted contain as their default, so a
 // versioned choice distinguishes those settings from new deliberate choices.
 export function promotionEditorConfig(config:PromotionConfig):PromotionConfig {
+  config=normalizeConfig(config);
   if(!config.artworkEdits?.some(edit=>edit.crop&&edit.crop.fitVersion!==1))return config;
   return {...config,artworkEdits:config.artworkEdits.map(edit=>edit.crop&&edit.crop.fitVersion!==1
     ?{...edit,crop:{...edit.crop,fit:edit.crop.fit==='contain'?'cover':edit.crop.fit,fitVersion:1}}

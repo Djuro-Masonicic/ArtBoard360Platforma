@@ -31,9 +31,7 @@ export function readRuntimePolicy(source: NodeJS.ProcessEnv) {
     if ([source.R2_BUCKET_NAME, source.R2_PRIVATE_PDF_BUCKET_NAME].some(n => ["artboard-platform", "artboard-platform-private"].includes(n ?? ""))) throw new Error("Known TEST storage forbidden on VPS");
     if ((source.ADMIN_AUTH_SECRET ?? "").length < 32 || /REPLACE|change-me|dev-admin|example/i.test(source.ADMIN_AUTH_SECRET ?? "")) throw new Error("VPS ADMIN_AUTH_SECRET requires a distinct non-placeholder secret");
   }
-  const chromiumSandbox = flag("CHROMIUM_SANDBOX_ENABLED", vps, vps);
-  if (vps && !chromiumSandbox) throw new Error("Chromium sandbox required on VPS");
-  return { vps, autoSeedAdmin, shutdownTimeoutMs, chromiumSandbox,
+  return { vps, autoSeedAdmin, shutdownTimeoutMs,
     promotionWorkerEnabled: flag("PROMOTION_WORKER_ENABLED", true, vps),
     portfolioRecoveryWorkerEnabled: flag("PORTFOLIO_RECOVERY_WORKER_ENABLED", true, vps) };
 }

@@ -40,6 +40,7 @@ try{
   docker([...compose,'up','-d','--wait','postgres']);
   docker([...compose,'run','--rm','--no-deps','database-tests']);
   docker([...compose,'run','--rm','--no-deps','database-tests','node','deployment/vps/test/unit.cjs']);
+  docker([...compose,'run','--rm','--no-deps','database-tests','node','--test','apps/api/test/promotion-native-only.test.cjs']);
   docker([...compose,'up','-d','--wait','api','web']);
   docker([...compose,'run','--rm','--no-deps','render-tests','node','deployment/vps/test/rendering.cjs']);
   docker([...compose,'run','--rm','--no-deps','render-tests','node','deployment/vps/test/native-promotions.cjs']);
@@ -59,8 +60,7 @@ try{
   docker([...compose,'up','-d','--wait','postgres']);docker([...compose,'up','-d','--wait','api','web']);
   docker([...compose,'stop','api']);docker([...compose,'up','-d','--wait','api']);
   docker([...compose,'restart','web']);docker([...compose,'up','-d','--wait','web']);
-  if(nativeOnly)console.log('Chromium sandbox NOT RUN (--native-only); existing browser fallback blocker remains open.');
-  else docker([...compose,'run','--rm','--no-deps','render-tests','node','deployment/vps/test/rendering.cjs','--chromium']);
+  console.log('Generator is native-only; production browser runtime must be absent.');
   console.log('Linux '+(nativeOnly?'native-path ':'')+'smoke completed: '+resultDir);
 }catch(error){console.error('Linux smoke BLOCKED/FAILED: '+error.message);process.exitCode=1}
 finally{

@@ -41,14 +41,7 @@ if(require(path.join(root,'apps/api/dist/src/config/deployment-profile')).readDe
   const {resolveLegacyMediaUrl}=require(path.join(root,'apps/api/dist/src/config/legacy-media'));
   for(const [a,b]of Object.entries(mapping))assert.equal(resolveLegacyMediaUrl(a),b);
   assert.equal(resolveLegacyMediaUrl(data),data);
-  let chromium='NOT RUN';
-  if(process.argv.includes('--chromium')){
-    const {PromotionGenerator}=require(path.join(root,'apps/api/dist/src/modules/promotions/promotion.generator'));
-    const promo=new PromotionGenerator({readQrSourceImage:async()=>data});let slides=0;
-    await promo.generate({rendererVersion:2,config:{artworkIds:['work'],template:0,version:0,color:'light',language:'ME',name:'Fixture Umjetnik',instagram:'@fixture',title:'Fixture',description:'Offline fixture',signature:'logo'},
-      source:{name:'Fixture Umjetnik',avatar:data,form:'n',profileUrl:'https://site.example.invalid/artboard/umjetnik/fixture',shortUrl:'site.example.invalid/fixture',qrPath:'M4 4h1v1h-1z',qrView:'0 0 29 29',year:2026,works:[{id:'work',title:'Fixture',imageUrl:data}]}},
-      async body=>{assert.equal((await sharp(body).metadata()).width,1080);slides++});
-    assert.ok(slides>0);chromium='PASS (sandbox required in VPS policy)';
-  }
-  console.log(JSON.stringify({platform:process.platform,node:process.version,sharp:sharp.versions.sharp,portfolioPdfBytes:pdf.length,previewPages:preview.pageCount,qrCards:count,qrDecodedFormats:2,legacyAliases:Object.keys(mapping).length,chromium,maxRssKiB:process.resourceUsage().maxRSS,dbWrites:0,storageWrites:0,emails:0}));
+  assert.throws(()=>req.resolve('playwright-core'),{code:'MODULE_NOT_FOUND'});
+  assert(!fs.existsSync('/opt/artboard-browsers'));
+  console.log(JSON.stringify({platform:process.platform,node:process.version,sharp:sharp.versions.sharp,portfolioPdfBytes:pdf.length,previewPages:preview.pageCount,qrCards:count,qrDecodedFormats:2,legacyAliases:Object.keys(mapping).length,browserRuntime:'ABSENT',maxRssKiB:process.resourceUsage().maxRSS,dbWrites:0,storageWrites:0,emails:0}));
 })().catch(error=>{console.error('Rendering fixture failed: '+error.name+': '+error.message);process.exitCode=1});

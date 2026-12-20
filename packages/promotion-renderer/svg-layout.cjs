@@ -2,10 +2,11 @@
 // foreignObject, runtime HTML parsing or browser process. The supported CSS
 // vocabulary is deliberately bounded to the repository's graphic declarations.
 const bold = require('./svg-font-metrics.json'), cuts = require('./svg-type-metrics.json');
-const fonts = { 400: cuts.Regular, 500: cuts.Medium, 600: cuts.SemiBold, 700: bold, 800: cuts.Black, 900: cuts.Black };
+const {extendedMetrics,normalizeText} = require('./native-text.cjs');
+const fonts = Object.fromEntries(Object.entries({400:cuts.Regular,500:cuts.Medium,600:cuts.SemiBold,700:bold,800:cuts.Black,900:cuts.Black}).map(([weight,table])=>[weight,extendedMetrics(table,Number(weight))]));
 const xml = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[c]));
 const num = v => String(Math.round(v * 10000) / 10000);
-const normal = s => String(s ?? '').replace(/[\t\r\n\f ]+/g, ' ');
+const normal = s => normalizeText(s).replace(/[\t\r\n\f ]+/g, ' ');
 function metric(s) { return fonts[s.fontWeight] || bold; }
 function advance(t, s) { const m = metric(s), a = [...t]; return a.reduce((w, c, i) => w + (m.widths[c.codePointAt(0)] ?? .6) * s.fontSize + s.tracking + (i ? (m.kern[a[i - 1] + c] || 0) * s.fontSize : 0), 0); }
 function length(v, base, s) { if (v == null || v === 'auto')
@@ -398,7 +399,7 @@ function sceneSvg(tree, v) {
                 let tx = x + p[3] + (s.textAlign === 'center' ? (w - p[1] - p[3] - lineW) / 2 : s.textAlign === 'right' ? w - p[1] - p[3] - lineW : 0);
                 for (const r of line) {
                     const m = metric(r.s), lh = s.fontSize * s.lineHeight, baseline = ty + (lh - (m.ascent - m.descent) * r.s.fontSize) / 2 + m.ascent * r.s.fontSize, rs = r.s, stroke = st.WebkitTextStroke?.match(/^([\d.]+)px (.+)$/), fill = rs.textGradient ? paintFill(rs.textGradient, tx, ty, Math.max(1, advance(r.text, rs)), s.fontSize * s.lineHeight) : bgText ? paintFill(bg, x, y, w, h) : rs.color;
-                    body += `<text x="${num(tx)}" y="${num(baseline)}" font-family="Alcyone,sans-serif" font-size="${rs.fontSize}" font-weight="${rs.fontWeight}" letter-spacing="${num(rs.tracking)}" font-kerning="normal" font-variant-ligatures="none" xml:space="preserve" style="white-space:pre" fill="${fill}"${stroke ? ` stroke="${xml(stroke[2])}" stroke-width="${stroke[1]}"` : ''}>${xml(r.text)}</text>`;
+                    body += `<text x="${num(tx)}" y="${num(baseline)}" font-family="Alcyone,ArtBoard Cyrillic,sans-serif" font-size="${rs.fontSize}" font-weight="${rs.fontWeight}" letter-spacing="${num(rs.tracking)}" font-kerning="normal" font-variant-ligatures="none" xml:space="preserve" style="white-space:pre" fill="${fill}"${stroke ? ` stroke="${xml(stroke[2])}" stroke-width="${stroke[1]}"` : ''}>${xml(r.text)}</text>`;
                     tx += advance(r.text, rs);
                 }
                 ty += s.fontSize * s.lineHeight;

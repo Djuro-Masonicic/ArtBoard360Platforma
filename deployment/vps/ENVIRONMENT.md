@@ -31,11 +31,11 @@ M9. Do not print an expanded production `docker compose config` into shared logs
 | `PROMOTION_WORKER_ENABLED` | API / V,P | true | Explicit true/false required; example false. False prevents queue claiming/polling, does not remove HTTP endpoints |
 | `PORTFOLIO_RECOVERY_WORKER_ENABLED` | API / V,P | true | Explicit true/false required; example false. False prevents periodic reservation recovery |
 | `WORKER_SHUTDOWN_TIMEOUT_MS` | API / O,P | 30000 | VPS integer 1..60000; legacy maximum 120000 preserved. Invalid fails. VPS leaves at least 15s before Compose 75s stop allowance; review other shutdown hooks too |
-| `CHROMIUM_SANDBOX_ENABLED` | API / V,P | false, matching old Playwright launch | Explicit true required on VPS; false forbidden. Unsupported host sandbox blocks Generator; no automatic fallback |
-| `PLAYWRIGHT_BROWSERS_PATH` | API image / R,P | legacy managed defaults | Image sets /opt/artboard-browsers, installed using exact locked Playwright package. Do not override independently |
-| `PROMOTION_CHROME_EXECUTABLE` | legacy API / O,P | existing OS candidate search | Ignored in VPS profile, which requires the managed browser revision; retained for TEST compatibility |
+| `CHROMIUM_SANDBOX_ENABLED` | removed | ignored | No browser launch path; not required in any application environment |
+| `PLAYWRIGHT_BROWSERS_PATH` | removed | ignored | Browser binaries are absent from the native-only VPS image; do not set |
+| `PROMOTION_CHROME_EXECUTABLE` | removed | ignored | No executable discovery or fallback, including TEST |
 | `PORT` / `API_PORT` | API / O,P | first configured, then 4000 | Compose sets PORT=4000; numeric parser rejects NaN, existing parser otherwise unchanged |
-| `NODE_OPTIONS` | API/Web runtime / O,P | inherited Node default | Compose heap caps 1536/768 MiB. Heap is only part of RSS; no guarantee against native/Chromium OOM |
+| `NODE_OPTIONS` | API/Web runtime / O,P | inherited Node default | Compose heap caps 1536/768 MiB. Heap is only part of RSS; no guarantee against native-memory OOM |
 
 `verifiedDatabaseConfig` uses pg `rejectUnauthorized:true` and explicit identity
 checking against the URL hostname/IP. Migration config separately translates the

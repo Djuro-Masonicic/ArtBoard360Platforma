@@ -1,7 +1,7 @@
 FROM node:22-bookworm-slim AS node
 FROM postgres:16-bookworm
 COPY --from=node /usr/local/ /usr/local/
-RUN apt-get update && apt-get install -y --no-install-recommends chromium ca-certificates fonts-liberation && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY package.json package-lock.json tsconfig.base.json ./
 COPY apps/api/package.json apps/api/package.json
@@ -18,5 +18,5 @@ ENV DIRECT_URL=postgresql://capacity:capacity@127.0.0.1:55439/artboard_capacity
 ENV API_BASE_URL=http://127.0.0.1:4197 INTERNAL_API_BASE_URL=http://127.0.0.1:4197 NEXT_PUBLIC_API_BASE_URL=http://127.0.0.1:4197 NEXT_TELEMETRY_DISABLED=1
 RUN npm run prisma:generate --workspace @artboard/api && npm run build --workspace @artboard/api
 RUN node node_modules/next/dist/bin/next build apps/web --webpack
-ENV NODE_ENV=production PROMOTION_CHROME_EXECUTABLE=/usr/bin/chromium ARTBOARD_CAPACITY_LINUX=1
+ENV NODE_ENV=production ARTBOARD_CAPACITY_LINUX=1
 ENTRYPOINT ["node", "apps/api/scripts/capacity/linux-container.cjs"]

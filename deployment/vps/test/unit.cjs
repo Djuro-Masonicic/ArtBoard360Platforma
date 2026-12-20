@@ -7,9 +7,12 @@ delete process.env.ARTBOARD_DEPLOYMENT_PROFILE; // Unit suite never instantiates
 const {readRuntimePolicy} = require(path.join(api, 'src/config/runtime-policy'));
 const {verifiedDatabaseConfig, databasePoolConfig} = require(path.join(api, 'src/config/database-connection'));
 const policy = () => ({ NODE_ENV:'production', APP_ENV:'production', ARTBOARD_DEPLOYMENT_PROFILE:'vps', VPS_RESOURCE_ACKNOWLEDGEMENT:'dedicated-production-resources',
-  ADMIN_AUTO_SEED:'false', PROMOTION_WORKER_ENABLED:'false', PORTFOLIO_RECOVERY_WORKER_ENABLED:'false', CHROMIUM_SANDBOX_ENABLED:'true', WEB_ORIGIN:'https://fixture.invalid', SITE_BASE_URL:'https://fixture.invalid',
+  ADMIN_AUTO_SEED:'false', PROMOTION_WORKER_ENABLED:'false', PORTFOLIO_RECOVERY_WORKER_ENABLED:'false', WEB_ORIGIN:'https://fixture.invalid', SITE_BASE_URL:'https://fixture.invalid',
   R2_BUCKET_NAME:'fixture-production-public', R2_PRIVATE_PDF_BUCKET_NAME:'fixture-production-private', ADMIN_AUTH_SECRET:'0123456789abcdef'.repeat(4) });
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+const nativeSnapshot = () => ({rendererVersion:14,config:{template:0,version:0,artworkIds:['work'],name:'Fixture Artist',instagram:'@fixture',language:'ME',color:'light',description:'',signature:'logo'},source:{name:'Fixture Artist',shortUrl:'fixture.invalid/artist',works:[{id:'work',title:'Fixture Work',imageUrl:'https://fixture.invalid/work'}]}});
+async function waitForFixture(predicate){const until=Date.now()+5000;while(!predicate()&&Date.now()<until)await delay(1);assert(predicate(),'Fixture did not reach expected lifecycle state within 5 seconds');}
+
 
 test('one exact deployment profile contract; only undefined selects legacy TEST behavior', () => {
   assert.equal(readDeploymentProfile({}),undefined);
@@ -43,7 +46,7 @@ test('canonical VPS DB paths require a valid CA and the exact restricted target'
 });
 test('staging keeps legacy seed and worker defaults with no new variables', () => {
   const p = readRuntimePolicy({NODE_ENV:'production', APP_ENV:'staging'});
-  assert.equal(p.autoSeedAdmin,true); assert.equal(p.promotionWorkerEnabled,true); assert.equal(p.portfolioRecoveryWorkerEnabled,true); assert.equal(p.chromiumSandbox,false);
+  assert.equal(p.autoSeedAdmin,true); assert.equal(p.promotionWorkerEnabled,true); assert.equal(p.portfolioRecoveryWorkerEnabled,true);
 });
 test('business production never enables fallback startup seeding', () => {
   assert.equal(readRuntimePolicy({NODE_ENV:'production',APP_ENV:'production'}).autoSeedAdmin,false);
@@ -53,13 +56,13 @@ test('business production never enables fallback startup seeding', () => {
 });
 test('VPS defaults fail closed; safe explicit fixture accepted', () => {
   const base=policy(); assert.equal(readRuntimePolicy(base).vps,true);
-  for(const name of ['APP_ENV','NODE_ENV','ADMIN_AUTO_SEED','PROMOTION_WORKER_ENABLED','PORTFOLIO_RECOVERY_WORKER_ENABLED','CHROMIUM_SANDBOX_ENABLED','VPS_RESOURCE_ACKNOWLEDGEMENT']) {
+  for(const name of ['APP_ENV','NODE_ENV','ADMIN_AUTO_SEED','PROMOTION_WORKER_ENABLED','PORTFOLIO_RECOVERY_WORKER_ENABLED','VPS_RESOURCE_ACKNOWLEDGEMENT']) {
     const input={...base};delete input[name];assert.throws(()=>readRuntimePolicy(input),name);
   }
 });
 test('VPS rejects unsafe flags, routing, known TEST buckets and weak secrets', () => {
   for(const [key,value]of Object.entries({ADMIN_SEED_PASSWORD:'unsafe',ALLSECURE_SANDBOX_ENABLED:'true',BILLING_WORKER_ENABLED:'true',EMAIL_TEST_RECIPIENT:'fixture@example.invalid',
-    PAYMENT_TEST_COPY_EMAIL:'fixture@example.invalid',CHROMIUM_SANDBOX_ENABLED:'false',WEB_ORIGIN:'http://localhost:3000',R2_BUCKET_NAME:'artboard-platform',ADMIN_AUTH_SECRET:'short',
+    PAYMENT_TEST_COPY_EMAIL:'fixture@example.invalid',WEB_ORIGIN:'http://localhost:3000',R2_BUCKET_NAME:'artboard-platform',ADMIN_AUTH_SECRET:'short',
     WORKER_SHUTDOWN_TIMEOUT_MS:'Infinity',PROMOTION_WORKER_ENABLED:'yes'})) assert.throws(()=>readRuntimePolicy({...policy(),[key]:value}),key);
 });
 test('pg TLS explicitly verifies CA and actual URL identity without SSL URL overrides', () => {
@@ -122,14 +125,14 @@ test('migration native URL is strict and independent of application service cred
 test('active Generator drains once with lease finalization and no second claim', async () => {
   const {PromotionsService}=require(path.join(api,'src/modules/promotions/promotions.service'));
   let release,claims=0,ready=0,files=0;
-  const snapshot={rendererVersion:2,config:{template:0,version:0,artworkIds:['work']},source:{works:[{id:'work'}]}};
+  const snapshot=nativeSnapshot();
   const tx={$queryRaw:async()=>[{id:'queued'}],artistAccount:{findUnique:async()=>({isActive:true})},
-    promotionGeneration:{findUniqueOrThrow:async()=>({id:'queued',attempts:0}),update:async()=>{claims++;return {id:'queued',artistAccountId:'owner',snapshot}},updateMany:async({data})=>{if(data.status==='READY')ready++;return {count:1}}},
+    promotionGeneration:{findUniqueOrThrow:async()=>({id:'queued',attempts:0,snapshot:nativeSnapshot()}),update:async()=>{claims++;return {id:'queued',artistAccountId:'owner',snapshot}},updateMany:async({data})=>{if(data.status==='READY')ready++;return {count:1}}},
     promotionGeneratedFile:{createMany:async({data})=>{files=data.length}}};
   const service=new PromotionsService({$queryRaw:async()=>[{ready:true}],$transaction:async fn=>fn(tx)},
     {available:true,write:async()=> 'fixture/object'},
     {available:true,generate:async(_snapshot,onSlide)=>{await new Promise(resolve=>{release=resolve});await onSlide(Buffer.from('fixture'),0)}});
-  const active=service.tick();while(!release)await delay(1);await service.tick();assert.equal(claims,1);
+  const active=service.tick();await waitForFixture(()=>release);await service.tick();assert.equal(claims,1);
   let drained=false;const shutdown=service.onModuleDestroy().then(()=>{drained=true});await delay(5);assert.equal(drained,false);
   release();await active;await shutdown;await service.tick();assert.equal(claims,1);assert.equal(ready,1);assert.equal(files,1);
 });
@@ -139,7 +142,7 @@ test('shutdown during recovery preflight prevents starting owner transactions', 
   let release,queries=0,locks=0,released=0,quota=0;
   const tx={$queryRaw:async()=>{locks++;return []},portfolioExportUsage:{findMany:async()=>[{id:'reserved',quotaPeriodId:'period'}],update:async()=>{released++}},portfolioQuotaPeriod:{update:async()=>{quota++}}};
   const service=new PortfolioCommerceService({portfolioExportUsage:{findMany:async()=>{queries++;await new Promise(resolve=>{release=resolve});return [{artistAccountId:'owner'}]}},$transaction:async fn=>fn(tx)},{});
-  const active=service.recover();while(!release)await delay(1);await service.recover();assert.equal(queries,1);
+  const active=service.recover();await waitForFixture(()=>release);await service.recover();assert.equal(queries,1);
   let drained=false;const shutdown=service.onModuleDestroy().then(()=>{drained=true});await delay(5);assert.equal(drained,false);
   release();await active;await shutdown;await service.recover();assert.equal(queries,1);assert.equal(locks,0);assert.equal(released,0);assert.equal(quota,0);
 });
@@ -153,19 +156,19 @@ test('shutdown between run and its microtask skips the job; rejected jobs drain 
 test('Generator preflight cannot claim after the synchronous shutdown barrier',async()=>{
  const {PromotionsService}=require(path.join(api,'src/modules/promotions/promotions.service')),{stopAcceptingBackgroundWork}=require(path.join(api,'src/common/managed-worker'));let ready,claims=0;
  const service=new PromotionsService({$queryRaw:()=>new Promise(resolve=>{ready=resolve}),$transaction:async()=>{claims++}},{available:true},{available:true});
- const active=service.tick();while(!ready)await delay(1);stopAcceptingBackgroundWork();ready([{ready:true}]);await active;await service.onModuleDestroy();assert.equal(claims,0);
+ const active=service.tick();await waitForFixture(()=>ready);stopAcceptingBackgroundWork();ready([{ready:true}]);await active;await service.onModuleDestroy();assert.equal(claims,0);
 });
 
 test('in-flight recovery transaction finishes once but the next owner is not started',async()=>{
  const {PortfolioCommerceService}=require(path.join(api,'src/modules/portfolio-projects/portfolio-commerce.service'));let release,locks=0,updates=0;
  const tx={$queryRaw:async()=>{locks++;await new Promise(resolve=>{release=resolve});return []},portfolioExportUsage:{findMany:async()=>[{id:'reserved'}],update:async()=>{updates++}}};
  const service=new PortfolioCommerceService({portfolioExportUsage:{findMany:async()=>[{artistAccountId:'one'},{artistAccountId:'two'}]},$transaction:async fn=>fn(tx)},{});
- const active=service.recover();while(!release)await delay(1);const drain=service.onModuleDestroy();release();await active;await drain;assert.equal(locks,1);assert.equal(updates,1);
+ const active=service.recover();await waitForFixture(()=>release);const drain=service.onModuleDestroy();release();await active;await drain;assert.equal(locks,1);assert.equal(updates,1);
 });
 
 test('Generator stops inside a pending claim update by rolling its transaction back',async()=>{
  const {PromotionsService}=require(path.join(api,'src/modules/promotions/promotions.service'));let service,commits=0,rollbacks=0,renders=0;
- const tx={$queryRaw:async()=>[{id:'queued'}],promotionGeneration:{findUniqueOrThrow:async()=>({id:'queued',attempts:0}),update:async()=>{service.worker.stopAccepting();return {id:'queued'}}}};
+ const tx={$queryRaw:async()=>[{id:'queued'}],promotionGeneration:{findUniqueOrThrow:async()=>({id:'queued',attempts:0,snapshot:nativeSnapshot()}),update:async()=>{service.worker.stopAccepting();return {id:'queued'}}}};
  service=new PromotionsService({$queryRaw:async()=>[{ready:true}],$transaction:async fn=>{try{const r=await fn(tx);commits++;return r}catch(e){rollbacks++;throw e}}},{available:true},{available:true,generate:async()=>{renders++}});
  await assert.rejects(service.tick(),/rollback required/);await service.onModuleDestroy();assert.equal(commits,0);assert.equal(rollbacks,1);assert.equal(renders,0);
 });
@@ -173,11 +176,11 @@ test('Generator stops inside a pending claim update by rolling its transaction b
 test('Generator waits for a pending single-flight heartbeat before finalization',async()=>{
  const {PromotionsService}=require(path.join(api,'src/modules/promotions/promotions.service'));let heartbeat,releaseBeat,releaseRender,beats=0,finalized=0;
  const realInterval=global.setInterval,realClear=global.clearInterval;const sentinel={unref(){}};
- const snapshot={rendererVersion:2,config:{template:0,version:0,artworkIds:['work']},source:{works:[{id:'work'}]}};
- const tx={$queryRaw:async()=>[],artistAccount:{findUnique:async()=>({isActive:true})},promotionGeneration:{findUniqueOrThrow:async()=>({id:'queued',attempts:0}),update:async()=>({id:'queued',artistAccountId:'owner',snapshot}),updateMany:async()=>{finalized++;return {count:1}}},promotionGeneratedFile:{createMany:async()=>{}}};
+ const snapshot=nativeSnapshot();
+ const tx={$queryRaw:async()=>[],artistAccount:{findUnique:async()=>({isActive:true})},promotionGeneration:{findUniqueOrThrow:async()=>({id:'queued',attempts:0,snapshot:nativeSnapshot()}),update:async()=>({id:'queued',artistAccountId:'owner',snapshot}),updateMany:async()=>{finalized++;return {count:1}}},promotionGeneratedFile:{createMany:async()=>{}}};
  let claims=0;const service=new PromotionsService({$queryRaw:async()=>[{ready:true}],promotionGeneration:{updateMany:()=>{beats++;return new Promise(resolve=>{releaseBeat=resolve})}},$transaction:async fn=>{if(!claims++){const claimTx={...tx,$queryRaw:async()=>[{id:'queued'}]};return fn(claimTx)}return fn(tx)}},{available:true,write:async()=> 'fixture/object'},{available:true,generate:async(_s,onSlide)=>{await new Promise(resolve=>{releaseRender=resolve});await onSlide(Buffer.from('fixture'),0)}});
  global.setInterval=fn=>{heartbeat=fn;return sentinel};global.clearInterval=t=>{if(t!==sentinel)realClear(t)};
- try{const active=service.tick();while(!releaseRender)await delay(1);heartbeat();heartbeat();assert.equal(beats,1);releaseRender();await delay(3);assert.equal(finalized,0);releaseBeat({count:1});await active;await service.onModuleDestroy();assert.equal(finalized,1)}finally{global.setInterval=realInterval;global.clearInterval=realClear}
+ try{const active=service.tick();await waitForFixture(()=>releaseRender);heartbeat();heartbeat();assert.equal(beats,1);releaseRender();await delay(3);assert.equal(finalized,0);releaseBeat({count:1});await active;await service.onModuleDestroy();assert.equal(finalized,1)}finally{global.setInterval=realInterval;global.clearInterval=realClear}
 });
 
 test('both actual Prisma shutdown hooks await active workers before disconnect', async () => {

@@ -1,24 +1,26 @@
-# Native Netcup acceptance: SVG Generator / lifecycle / PDF / QR
+# Native Netcup acceptance: native-only Generator / lifecycle / PDF / QR
 
 Operator-run only, after source review and separate permission to transfer/test.
 This is **not application deployment**, does not mount application config or
 credentials, and never accesses PostgreSQL/R2/mail/payments. Host maintenance
-must remain HTTP 503. Chromium is retained but **not launched** by this suite.
-Its native sandbox compatibility and current CVE scanning remain separate gates.
+must remain HTTP 503. Chromium and Playwright are absent from this API image;
+no browser compatibility or custom seccomp step is needed for the native-only
+Generator. Current CVE scanning and actual native host acceptance remain open.
 
-Use corrected build receipt `results/build-receipts/artboard-phase1-14aa90b456.json`
-and the exact API/smoke image IDs embedded below and in INTEGRATION-REVIEW.md.
+Use build receipt `results/build-receipts/artboard-phase1-0397432106.json`
+and the exact API/smoke image IDs embedded below. This is a new, uncommitted
+native-only working-tree build based on integration commit
+`9d50a847c6c7fb7a1bdc6135c05f456f061822d6`, not the earlier 85-file build.
 The render-smoke image adds only offline test code/jsQR to the exact API layers.
 Fixture images built with `.invalid` public origins are not the eventual public
 Web release; a production-origin Web rebuild gets its own image ID/scan/acceptance.
 
-The approved 85-file integration commit is
-`064a8d6dc35ce7becda05bfbcdce294f5d0c619b`. This follow-up changes only this
-operator document. Markdown is excluded by the existing source-fingerprint
-selection and Docker build allowlists; neither rule nor the receipt is changed.
-The verified fingerprint remains
-`e5855d1bfc2fbf296c48652251e18fae053cbf767c2e81793ffa16179f9efe33`.
-The guards below must still stop on any actual source/image mismatch.
+Markdown is excluded by the existing source-fingerprint selection and Docker
+build allowlists; neither rule nor the receipt is changed. The native-only
+build fingerprint is
+`7bfb7a3820a9091e0c22fbd4edacf6a7e0ba676696eb4600c682d66c8ebdd73d`.
+The guards below must still stop on any actual source/image mismatch. Retain
+all older receipts unchanged; they describe different source and images.
 
 ## A. Local Windows PowerShell: offline image bundle
 
@@ -35,10 +37,10 @@ not a guarantee against another process consuming disk space during export.
 ```powershell
 $ErrorActionPreference = 'Stop'
 Set-Location 'C:\Users\djuro\OneDrive\Desktop\ArtBoardPlatforma\.data\vps-generator-integration'
-$receiptPath = 'deployment/vps/results/build-receipts/artboard-phase1-14aa90b456.json'
+$receiptPath = 'deployment/vps/results/build-receipts/artboard-phase1-0397432106.json'
 $receipt = Get-Content -LiteralPath $receiptPath -Raw | ConvertFrom-Json
-$apiId = 'sha256:6c523d103d0898a8082e9146e764877a21d13d57df6a6990e3c7acc45646fb2c'
-$smokeId = 'sha256:c64a1708056ddb3998f3f2c95af73e126adb87c4f951f77f6b2aea96712717da'
+$apiId = 'sha256:566ddf36b59059d909d486ca97299e413d161a90fd5988f117cb00562818aad3'
+$smokeId = 'sha256:73e994f63d4caa7e70c081f6a1874f995aee530f481589381b59e7f64c1703c5'
 if (@($receipt.images.PSObject.Properties.Value) -notcontains $apiId) { throw 'API receipt mismatch' }
 if (@($receipt.images.PSObject.Properties.Value) -notcontains $smokeId) { throw 'Smoke receipt mismatch' }
 $sourceHash = node -e "process.stdout.write(require('./deployment/vps/test/source-fingerprint.cjs')(process.cwd()))"
@@ -66,7 +68,7 @@ while ($ancestor) {
   $ancestor = [IO.Path]::GetDirectoryName($ancestor)
 }
 New-Item -ItemType Directory -Path $bundleDir -Force | Out-Null
-$archive = Join-Path $bundleDir 'artboard-native-corrected-p1.tar'
+$archive = Join-Path $bundleDir 'artboard-native-only-r14.tar'
 $partial = $archive + '.partial'
 $checksum = $archive + '.sha256'
 foreach ($candidate in @($archive, $partial, $checksum)) {
@@ -84,10 +86,10 @@ $archiveHash = (Get-FileHash -LiteralPath $partial -Algorithm SHA256).Hash.ToLow
 if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant() -ne $archiveHash) { throw 'Archive SHA256 changed after finalization' }
 $checksumStream = [IO.File]::Open($checksum, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::None)
 try {
-  $checksumBytes = [Text.Encoding]::ASCII.GetBytes("$archiveHash  artboard-native-corrected-p1.tar`n")
+  $checksumBytes = [Text.Encoding]::ASCII.GetBytes("$archiveHash  artboard-native-only-r14.tar`n")
   $checksumStream.Write($checksumBytes, 0, $checksumBytes.Length)
 } finally { $checksumStream.Dispose() }
-if ([IO.File]::ReadAllText($checksum).Trim() -ne "$archiveHash  artboard-native-corrected-p1.tar") { throw 'Checksum file verification failed' }
+if ([IO.File]::ReadAllText($checksum).Trim() -ne "$archiveHash  artboard-native-only-r14.tar") { throw 'Checksum file verification failed' }
 Write-Host "Verified archive SHA256: $archiveHash"
 $target = Read-Host 'Approved deploy user@VPS hostname (SSH, not a public registry)'
 if ($target -notmatch '^[a-zA-Z0-9_.-]+@[a-zA-Z0-9_.-]+$') { throw 'Invalid SSH destination' }
@@ -118,16 +120,16 @@ sudo -v
 test "$(sudo docker version --format '{{.Server.Version}} {{.Server.GitCommit}}')" = '29.10.2 d47b472'
 HOST_SECURITY=$(sudo docker info --format '{{json .SecurityOptions}}')
 printf '%s\n' "$HOST_SECURITY" | grep -F 'name=seccomp,profile=builtin' >/dev/null
-ARCHIVE="$HOME/artboard-native-corrected-p1.tar"
+ARCHIVE="$HOME/artboard-native-only-r14.tar"
 test -f "$ARCHIVE" && test -f "$ARCHIVE.sha256"
-(cd -- "$HOME" && sha256sum --check artboard-native-corrected-p1.tar.sha256)
+(cd -- "$HOME" && sha256sum --check artboard-native-only-r14.tar.sha256)
 sudo docker image load --input "$ARCHIVE"
-API_ID='sha256:6c523d103d0898a8082e9146e764877a21d13d57df6a6990e3c7acc45646fb2c'
-SMOKE_ID='sha256:c64a1708056ddb3998f3f2c95af73e126adb87c4f951f77f6b2aea96712717da'
+API_ID='sha256:566ddf36b59059d909d486ca97299e413d161a90fd5988f117cb00562818aad3'
+SMOKE_ID='sha256:73e994f63d4caa7e70c081f6a1874f995aee530f481589381b59e7f64c1703c5'
 for IMAGE in "$API_ID" "$SMOKE_ID"; do
   test "$(sudo docker image inspect "$IMAGE" --format '{{.Id}} {{.Os}} {{.Architecture}}')" = "$IMAGE linux amd64"
 done
-EVIDENCE=$(mktemp -d "$HOME/artboard-native-p1.XXXXXXXX")
+EVIDENCE=$(mktemp -d "$HOME/artboard-native-r14.XXXXXXXX")
 test "$(stat -c '%a' "$EVIDENCE")" = 700
 TOKEN=${EVIDENCE##*/}
 OWN_LABEL="artboard.native-acceptance=$TOKEN"
@@ -179,7 +181,7 @@ a.match(s,/^NoNewPrivs:\s+1$/m);a.match(s,/^Seccomp:\s+2$/m);
 const lsm=fs.readFileSync("/proc/self/attr/current","utf8").replace(/\0/g,"").trim();
 a.equal(lsm,"docker-default (enforce)");a.throws(()=>fs.writeFileSync("/app/must-not-write","x"));
 a.equal(process.env.DATABASE_URL,undefined);a.equal(process.env.RESEND_API_KEY,undefined);
-const hashes={};for(const f of ["deployment/vps/test/native-promotions.cjs","deployment/vps/test/unit.cjs","deployment/vps/test/rendering.cjs","apps/api/dist/src/config/deployment-profile.js","apps/api/dist/src/modules/promotions/promotion.generator.js","apps/web/app/fonts/Alcyone-Regular.woff2"])
+const hashes={};for(const f of ["deployment/vps/test/native-promotions.cjs","deployment/vps/test/unit.cjs","deployment/vps/test/rendering.cjs","apps/api/dist/src/config/deployment-profile.js","apps/api/dist/src/modules/promotions/promotion.generator.js","apps/web/app/fonts/Alcyone-Regular.woff2","apps/web/public/generator-fonts/DejaVuSans.ttf","apps/web/public/generator-fonts/DejaVuSans-Bold.ttf","packages/promotion-renderer/native-text.cjs","packages/promotion-renderer/svg-fallback-metrics.json"])
 hashes[f]=crypto.createHash("sha256").update(fs.readFileSync(f)).digest("hex");
 console.log(JSON.stringify({uid:process.getuid(),gid:process.getgid(),lsm,node:process.version,security:"PASS",hashes}));
 require("./deployment/vps/test/"+process.argv[1]+".cjs");' "$SUITE")
@@ -222,8 +224,8 @@ application ENV or provider payloads. Expected:
 - Each test reports `security: PASS`, enforced AppArmor and Seccomp mode 2, all
   capability masks zero. No dropped safety check or fallback LSM assertion.
 - Generator: **31 variants / 51 palettes / 409 slides**, 1080 x1440 PNG, ordered
-  outputs, size checks, source immutability, abort/cancellation, **zero browser
-  lookups**. PDF/preview, 12 QR cards, both decoded formats, 1,396 aliases pass.
+  outputs, size checks, Latin/Cyrillic inputs, source immutability,
+  abort/cancellation, **browser package/binary absence**. PDF/preview, 12 QR cards, both decoded formats, 1,396 aliases pass.
 - Unit suite has zero failed/cancelled tests. The intentional unsafe-drain test
   logs `drain failed`; its test must pass. This message alone is not a failure.
 - All three exits zero, OOM false, no timeout or leftover labelled container.
@@ -237,8 +239,9 @@ This suite does not exercise real queue DB claims, R2 I/O or email; those claims
 come only from isolated SQL/unit evidence and later separately approved functional
 acceptance. Do not label this a full production load/security/CVE acceptance.
 
-Stop here and review results before any next native Chromium baseline or custom
-profile investigation. This document never authorizes a seccomp candidate.
+Stop here and review the native-only results before any deployment, worker
+activation or public cutover. No Chromium baseline, custom profile or security
+exception is part of this architecture. This document never authorizes one.
 
 ## D. Cleanup boundary
 
@@ -250,6 +253,6 @@ archive deletion (does not delete evidence or images):
 
 ```bash
 set -Eeuo pipefail
-test -f "$HOME/artboard-native-corrected-p1.tar.sha256"
-rm -- "$HOME/artboard-native-corrected-p1.tar" "$HOME/artboard-native-corrected-p1.tar.sha256"
+test -f "$HOME/artboard-native-only-r14.tar.sha256"
+rm -- "$HOME/artboard-native-only-r14.tar" "$HOME/artboard-native-only-r14.tar.sha256"
 ```

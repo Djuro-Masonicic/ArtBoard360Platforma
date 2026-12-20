@@ -1,9 +1,9 @@
 import { HeadBucketCommand, S3Client } from "@aws-sdk/client-s3";
-import { existsSync } from "node:fs";
-import { dirname, resolve } from "node:path";
-import { chromium } from "playwright-core";
+import sharp from "sharp";
 import { env } from "../src/config/env";
-import { promotionChromeExecutable } from "../src/modules/promotions/promotion.generator";
+import { PromotionGenerator } from "../src/modules/promotions/promotion.generator";
+import { svgPromotionAvailable } from "../src/modules/promotions/promotion-svg.generator";
+import { rendererVersionFor } from "@artboard/promotion-renderer";
 
 // Read-only diagnostics. No database access, uploads, object deletes or secrets
 // in the output. Run inside the API container to inspect its actual environment.
@@ -27,29 +27,22 @@ async function main() {
     } finally { client.destroy(); }
   }
 
-  const executablePath = promotionChromeExecutable();
+  const fontsReady = svgPromotionAvailable();
   let renderReady = false;
   let renderError: string | null = null;
-  if (executablePath) {
+  if(fontsReady) {
     try {
-      const browser = await chromium.launch({ executablePath, headless: true, timeout: 15_000 });
-      try {
-        const page = await browser.newPage({ javaScriptEnabled: false });
-        await page.route("**/*", route => route.abort());
-        await page.setContent("<!doctype html><title>ArtBoard export check</title><p>ArtBoard export check</p>");
-        const png = await page.screenshot({ type: "png", timeout: 15_000 });
-        renderReady = png.subarray(1, 4).toString() === "PNG";
-      } finally { await browser.close(); }
-    } catch (error: unknown) {
-      renderError = error instanceof Error ? error.name : "RenderCheckFailed";
-    }
+      const image = await sharp({create:{width:100,height:100,channels:3,background:'#bbb'}}).png().toBuffer();
+      const uri = 'data:image/png;base64,'+image.toString('base64');
+      const generator = new PromotionGenerator({readQrSourceImage:async()=>uri} as any);
+      const config = {template:0,version:0,color:'light' as const,language:'ME' as const,name:'ArtBoard',instagram:'@artboard',title:null,description:'',signature:'logo' as const,artworkIds:['fixture']};
+      const source = {name:'ArtBoard',avatar:uri,form:'n',profileUrl:'https://fixture.invalid',shortUrl:'fixture.invalid',qrPath:'',qrView:'0 0 1 1',works:[{id:'fixture',title:'Fixture',imageUrl:uri}]};
+      await generator.generate({config,source,rendererVersion:rendererVersionFor(config,source)},async body=>{renderReady=(await sharp(body).metadata()).width===1080;});
+    } catch(error:unknown) {renderError=error instanceof Error?error.name:'RenderCheckFailed';}
   }
-
-  const fontRoot = resolve(dirname(require.resolve("@artboard/promotion-renderer")), "../../apps/web/app/fonts");
-  const fontsReady = ["Regular", "Medium", "SemiBold", "Bold", "Black"].every(name => existsSync(resolve(fontRoot, `Alcyone-${name}.woff2`)));
   const report = {
     privateStorage: { configured, separate, reachable, error: storageError },
-    generator: { executableFound: Boolean(executablePath), renderReady, fontsReady, error: renderError },
+    generator: { renderer: "native-svg", renderReady, fontsReady, error: renderError },
     ready: { portfolio: reachable, qrCard: reachable, generator: reachable && renderReady && fontsReady },
   };
   console.log(JSON.stringify(report, null, 2));

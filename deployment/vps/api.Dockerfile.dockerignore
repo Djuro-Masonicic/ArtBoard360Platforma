@@ -13,6 +13,9 @@
 !apps/web/package.json
 !apps/web/app/fonts/*.woff2
 !apps/web/public/artboard-logo/*.svg
+!apps/web/public/generator-fonts/DejaVuSans*.ttf
+!apps/web/public/generator-fonts/DejaVu-LICENSE.txt
+!apps/api/test/promotion-native-only.test.cjs
 !packages/portfolio-document-plan/package.json
 !packages/portfolio-document-plan/*.cjs
 !packages/portfolio-document-plan/*.ts

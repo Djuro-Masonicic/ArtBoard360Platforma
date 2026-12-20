@@ -1,3 +1,8 @@
+> Native-only update: see [GENERATOR-NATIVE-ONLY.md](GENERATOR-NATIVE-ONLY.md).
+> The working tree now removes the production browser renderer. Earlier image IDs,
+> fingerprints and Chromium gates below describe the previous build; rebuild and
+> repeat acceptance before transfer. No worker activation or deployment is implied.
+
 # Integrated VPS operator handoff
 
 Local preparation, not deployment approval. Use this handoff with ENVIRONMENT.md
@@ -20,7 +25,7 @@ dumps to evidence. The CA certificate is public trust material, not a secret.
 | File | Required contents | Optional contents / initial settings |
 |---|---|---|
 | compose.env | `ARTBOARD_RELEASE=<approved immutable release>`, `ARTBOARD_CONFIG_DIR=/etc/artboard/application`, `PUBLIC_API_ORIGIN=https://artstudio360.me`, `PUBLIC_SITE_ORIGIN=https://artstudio360.me` | `PUBLIC_ALLSECURE_INTEGRATION_KEY=` (public key only; empty while payments disabled) |
-| api.env | NODE_ENV/APP_ENV production; ARTBOARD_DEPLOYMENT_PROFILE **vps**; VPS_RESOURCE_ACKNOWLEDGEMENT dedicated-production-resources; VPS_DATABASE_HOST 172.29.10.1; DATABASE_URL raw approved URL; PG_TLS_CA_FILE mounted CA; strong distinct ADMIN_AUTH_SECRET; ADMIN_AUTO_SEED false; both managed worker flags false; CHROMIUM_SANDBOX_ENABLED true; WEB_ORIGIN and SITE_BASE_URL; five R2 public-storage variables plus private PDF bucket | All optional API variables and defaults are enumerated in ENVIRONMENT.md. PORT is forced 4000. WORKER_SHUTDOWN_TIMEOUT_MS 30000. Both collection feature flags true. All billing/sandbox flags false. No mail key or recipient redirects initially |
+| api.env | NODE_ENV/APP_ENV production; ARTBOARD_DEPLOYMENT_PROFILE **vps**; VPS_RESOURCE_ACKNOWLEDGEMENT dedicated-production-resources; VPS_DATABASE_HOST 172.29.10.1; DATABASE_URL raw approved URL; PG_TLS_CA_FILE mounted CA; strong distinct ADMIN_AUTH_SECRET; ADMIN_AUTO_SEED false; both managed worker flags false; WEB_ORIGIN and SITE_BASE_URL; five R2 public-storage variables plus private PDF bucket | All optional API variables and defaults are enumerated in ENVIRONMENT.md. PORT is forced 4000. WORKER_SHUTDOWN_TIMEOUT_MS 30000. Both collection feature flags true. All billing/sandbox flags false. No mail key or recipient redirects initially |
 | web.env | NODE_ENV production; INTERNAL_API_BASE_URL http://api:4000; SITE_BASE_URL https://artstudio360.me | NEXT_TELEMETRY_DISABLED 1; do not set API_BASE_URL fallback or any provider/DB secret |
 | migrator.env | NODE_ENV/APP_ENV production; ARTBOARD_DEPLOYMENT_PROFILE vps; VPS_RESOURCE_ACKNOWLEDGEMENT dedicated-production-resources; VPS_DATABASE_HOST 172.29.10.1; **DIRECT_URL** raw approved URL; PG_TLS_CA_FILE | DATABASE_URL same raw URL is required when this file is reused for bootstrap. No R2, mail, payments or application session secret needed |
 | bootstrap.env | ADMIN_BOOTSTRAP_CONFIRM create-initial-admin; ADMIN_BOOTSTRAP_EMAIL `<approved-admin-email>`; ADMIN_BOOTSTRAP_NAME `<approved-admin-name>` | Password is **not ENV**: protected stdin file, 12..256 characters, <=1024 input bytes, EOF within 15 seconds. Optional ADMIN_BOOTSTRAP_PASSWORD_FILE is alternative standalone CLI input; never combine with stdin |
@@ -81,7 +86,6 @@ ADMIN_AUTO_SEED=false
 PROMOTION_WORKER_ENABLED=false
 PORTFOLIO_RECOVERY_WORKER_ENABLED=false
 WORKER_SHUTDOWN_TIMEOUT_MS=30000
-CHROMIUM_SANDBOX_ENABLED=true
 ALLSECURE_SANDBOX_ENABLED=false
 PREMIUM_RECURRING_ENABLED=false
 BILLING_WORKER_ENABLED=false
@@ -89,10 +93,11 @@ PREMIUM_SANDBOX_FIRST_RENEWAL_ENABLED=false
 PREMIUM_SANDBOX_FIRST_RENEWAL_IMMEDIATE=false
 ```
 
-The native path works without browser lookup. Historical/unsupported-font jobs
-still need the unresolved Chromium compatibility path. Do not enable workers or
-remove Chromium/sandbox protections to clear that gate. False workers mean HTTP
-can enqueue while no worker claims; maintenance must therefore remain in place.
+Generator is native-only in every environment. Unsupported text is rejected
+before queueing; historical HTML snapshots cannot regenerate (existing READY
+files remain downloadable). See GENERATOR-NATIVE-ONLY.md. There is no browser
+installation or sandbox exception to enable. False workers mean HTTP can enqueue
+while no worker claims; maintenance must therefore remain in place.
 
 ## Build time versus runtime and routing
 
@@ -224,8 +229,10 @@ health checks. Do not reverse migrations as an automatic rollback shortcut.
 
 - Native Netcup acceptance of the **actual** final images, including actual
   AppArmor enforcement; WSL2 tests do not satisfy this.
-- Chromium compatibility under unchanged default seccomp and its own sandbox,
-  including retained historical/font fallback. No candidate profile is applied.
+- Native-only text, font and rendering acceptance on the actual final image;
+  verify browser binaries/packages are absent. Historical Chromium compatibility
+  is deliberately retired by the native-only scope, not claimed as a passed test.
+  No candidate seccomp profile or other security exception is needed or applied.
 - Current CVE scans of API/Web/migrator/bootstrap, recording scanner version,
   database timestamp, image IDs and findings. Offline image-archive scanning
   avoids a Docker socket mount; an unavailable scanner/DB means **NOT SCANNED**.

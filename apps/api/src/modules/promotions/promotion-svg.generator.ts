@@ -4,13 +4,20 @@ import { createRequire } from 'node:module';
 import sharp from 'sharp';
 import { graphicSvg, selected, supportsSvgClassic, supportsSvg, type PromotionImageSizes } from '@artboard/promotion-renderer';
 import type { PromotionSnapshot } from './promotion.generator';
+const {fontRuns} = require('@artboard/promotion-renderer/native-text.cjs') as {fontRuns(value:string):Array<{family:string;text:string}>};
 
 // Keep Node/native/fontkit dependencies out of the shared browser entry point.
 const fontkit = createRequire(require.resolve('pdfkit'))('fontkit') as {create(bytes: Buffer): any};
 const fontRoot = resolve(dirname(require.resolve('@artboard/promotion-renderer')), '../../apps/web/app/fonts');
+const fallbackRoot = resolve(dirname(require.resolve('@artboard/promotion-renderer')), '../../apps/web/public/generator-fonts');
 const fonts = new Map<string, any>();
-export const svgPromotionAvailable = () => ['Regular', 'Medium', 'SemiBold', 'Bold', 'Black'].every(cut => existsSync(resolve(fontRoot, `Alcyone-${cut}.woff2`)));
-export const usesSvgPromotion = (snapshot: PromotionSnapshot) => snapshot.rendererVersion === 10 && supportsSvgClassic(snapshot.config) || snapshot.rendererVersion >= 11 && (supportsSvgClassic(snapshot.config)||supportsSvg(snapshot.config,snapshot.source));
+export const svgPromotionAvailable = () => ['Regular', 'Medium', 'SemiBold', 'Bold', 'Black'].every(cut => existsSync(resolve(fontRoot, `Alcyone-${cut}.woff2`))) && ['DejaVuSans.ttf','DejaVuSans-Bold.ttf'].every(file=>existsSync(resolve(fallbackRoot,file)));
+export function usesSvgPromotion(snapshot: PromotionSnapshot) {
+  const c=snapshot?.config,s=snapshot?.source;
+  if(!c||!s||!Array.isArray(s.works)||!Array.isArray(c.artworkIds)||!Array.isArray(c.artworkEdits||[])||typeof c.name!=='string'||typeof c.instagram!=='string'||typeof s.name!=='string')return false;
+  if(!s.works.every(w=>w&&typeof w.id==='string'&&typeof w.imageUrl==='string')||!c.artworkIds.every(id=>typeof id==='string'&&s.works.some(w=>w.id===id)))return false;
+  try{return snapshot.rendererVersion===10&&supportsSvgClassic(c)||[11,12,13,14].includes(snapshot.rendererVersion)&&supportsSvg(c,s);}catch{return false;}
+}
 
 function decode(value: string) {
   return value.replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos);/gi, (_, entity: string) =>
@@ -23,19 +30,36 @@ export function promotionTextOutlines(svg: string) {
     const attr = (name: string) => new RegExp(`(?:^|\\s)${name}="([^"]*)"`).exec(attrs)?.[1];
     const weight=Number(attr('font-weight')||700);
     const cut=weight>=800?'Black':weight>=700?'Bold':weight>=600?'SemiBold':weight>=500?'Medium':'Regular';
-    let font = fonts.get(cut);
-    if (!font) { font = fontkit.create(readFileSync(resolve(fontRoot, `Alcyone-${cut}.woff2`))); fonts.set(cut, font); }
-    const size = Number(attr('font-size')), spacing = Number(attr('letter-spacing') || 0), scale = size / font.unitsPerEm;
-    const run = font.layout(decode(content), {liga:false,clig:false});
+    const size = Number(attr('font-size')), spacing = Number(attr('letter-spacing') || 0);
+    const segments=fontRuns(decode(content));
+    // Preserve the exact historical Alcyone outline geometry for Latin text.
+    if(segments.every(segment=>segment.family==='Alcyone')){
+      let font=fonts.get(cut);if(!font){font=fontkit.create(readFileSync(resolve(fontRoot,`Alcyone-${cut}.woff2`)));fonts.set(cut,font);}
+      const scale=size/font.unitsPerEm,run=font.layout(segments.map(segment=>segment.text).join(''),{liga:false,clig:false});let cursor=0;
+      const paths=run.glyphs.map((glyph:any,i:number)=>{
+        if(glyph.id===0)throw new Error('Missing promotion glyph');
+        const position=run.positions[i],x=cursor+position.xOffset;cursor+=position.xAdvance+spacing/scale;
+        if(absolute)return `<path d="${glyph.path.scale(scale,-scale).translate(Number(attr('x'))+x*scale,Number(attr('y'))-position.yOffset*scale).toSVG()}"${attr('stroke')?` stroke="${attr('stroke')}" stroke-width="${Number(attr('stroke-width')||0)}"`:''}/>`;
+        return `<path transform="translate(${x} ${-position.yOffset})" d="${glyph.path.toSVG()}"${attr('stroke')?` stroke="${attr('stroke')}" stroke-width="${Number(attr('stroke-width')||0)/scale}"`:''}/>`;
+      }).join('');
+      return absolute?`<g fill="${attr('fill')}">${paths}</g>`:`<g fill="${attr('fill')}" transform="translate(${Number(attr('x'))} ${Number(attr('y'))}) scale(${scale} ${-scale})">${paths}</g>`;
+    }
     let cursor = 0;
-    const paths = run.glyphs.map((glyph: any, i: number) => {
-      const position = run.positions[i], x = cursor + position.xOffset;
-      cursor += position.xAdvance + spacing / scale;
-      if(absolute)return `<path d="${glyph.path.scale(scale,-scale).translate(Number(attr('x'))+x*scale,Number(attr('y'))-position.yOffset*scale).toSVG()}"${attr('stroke')?` stroke="${attr('stroke')}" stroke-width="${Number(attr('stroke-width')||0)}"`:''}/>`;
-      return `<path transform="translate(${x} ${-position.yOffset})" d="${glyph.path.toSVG()}"${attr('stroke')?` stroke="${attr('stroke')}" stroke-width="${Number(attr('stroke-width')||0)/scale}"`: ''}/>`;
+    const paths = segments.map(segment => {
+      const fallback=segment.family!=='Alcyone',key=fallback?(weight>=600?'fallbackBold':'fallbackRegular'):cut;
+      let font=fonts.get(key);
+      if(!font){font=fontkit.create(readFileSync(fallback?resolve(fallbackRoot,weight>=600?'DejaVuSans-Bold.ttf':'DejaVuSans.ttf'):resolve(fontRoot,`Alcyone-${cut}.woff2`)));fonts.set(key,font);}
+      const scale=size/font.unitsPerEm,run=font.layout(segment.text,{liga:false,clig:false});
+      return run.glyphs.map((glyph:any,i:number)=>{
+        if(glyph.id===0)throw new Error('Missing promotion glyph');
+        const position=run.positions[i],x=cursor+position.xOffset*scale;
+        cursor+=position.xAdvance*scale+spacing;
+        if(absolute)return `<path d="${glyph.path.scale(scale,-scale).translate(Number(attr('x'))+x,Number(attr('y'))-position.yOffset*scale).toSVG()}"${attr('stroke')?` stroke="${attr('stroke')}" stroke-width="${Number(attr('stroke-width')||0)}"`:''}/>`;
+        return `<path transform="translate(${x} ${-position.yOffset*scale}) scale(${scale} ${-scale})" d="${glyph.path.toSVG()}"${attr('stroke')?` stroke="${attr('stroke')}" stroke-width="${Number(attr('stroke-width')||0)/scale}"`: ''}/>`;
+      }).join('');
     }).join('');
     if(absolute)return `<g fill="${attr('fill')}">${paths}</g>`;
-    return `<g fill="${attr('fill')}" transform="translate(${Number(attr('x'))} ${Number(attr('y'))}) scale(${scale} ${-scale})">${paths}</g>`;
+    return `<g fill="${attr('fill')}" transform="translate(${Number(attr('x'))} ${Number(attr('y'))})">${paths}</g>`;
   });
 }
 

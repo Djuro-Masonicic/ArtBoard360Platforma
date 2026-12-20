@@ -16,7 +16,7 @@ const png=async color=>sharp({create:{width:240,height:320,channels:3,background
 const uri=buffer=>'data:image/png;base64,'+buffer.toString('base64');
 
 test('Classic gets a new immutable renderer identity; historical Classic stays HTML and other current templates get native output',()=>{
-  assert.equal(rendererVersionFor(config),10);
+  assert.equal(rendererVersionFor(config),14);
   assert.notEqual(contentKey(config,source),contentKey(config,source,2));
   for(let version=1;version<=9;version++){
     const old={...snapshot(),rendererVersion:version};assert.equal(graphicSvg(old),null);assert(!graphicHTML(old).includes('data-promotion-svg='));
@@ -24,7 +24,7 @@ test('Classic gets a new immutable renderer identity; historical Classic stays H
   assert(graphicSvg(snapshot({...config,version:1})).includes('data-promotion-svg='));
   assert(supportsSvgClassic(config));
   assert(!supportsSvgClassic({...config,name:'Artist 漢字'}));
-  assert.equal(rendererVersionFor({...config,name:'Artist 漢字'}),2);
+  assert.equal(rendererVersionFor({...config,name:'Artist 漢字'}),14);
   assert.equal(graphicSvg(snapshot({...config,name:'Artist 漢字'})),null);
 });
 
@@ -91,6 +91,6 @@ test('availability is per template when Chrome is absent, and unavailable layout
   const tx={promotionGeneration:{findUnique:async()=>null,findFirst:async()=>null,create:async()=>{reservations++;}}};
   const service=new PromotionsService({$transaction:async callback=>callback(tx)},{available:true},generator);
   service.requireReady=async()=>{};service.source=async()=>({source,account:{isActive:true}});service.lock=async()=>({isActive:true});
-  await assert.rejects(()=>service.generate('fixture-owner',{config:{...config,version:1,name:'Artist \u6f22\u5b57'},operationKey:'fixture'}),error=>error.getStatus()===503);
+  await assert.rejects(()=>service.generate('fixture-owner',{config:{...config,version:1,name:'Artist \u6f22\u5b57'},operationKey:'fixture'}),error=>error.getStatus()===400);
   assert.equal(reservations,0);
 });

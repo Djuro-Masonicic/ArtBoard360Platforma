@@ -33,7 +33,10 @@ async function statement(browser){
       ('native-active','PROCESSING',now()+interval '1 hour','2019-01-01','{"rendererVersion":10,"config":{"template":0,"version":0}}'),
       ('native-failed','FAILED',null,'2019-01-01','{"rendererVersion":10,"config":{"template":0,"version":0}}');`);
     const native=await statement(false),legacy=await statement(true);
-    assert.equal(sql(native),'native-first');assert.equal(sql(legacy),'old-html');
+    assert.equal(sql(native),'old-html');assert.equal(sql(legacy),'old-html');
+    // All candidates are inspected under the lease lock; service rejects legacy
+    // payloads explicitly instead of relying on browser availability in SQL.
+    sql(`DELETE FROM "PromotionGeneration" WHERE "id" IN ('old-html','other-layout');`);
     // Hold the first eligible native row from another transaction.
     holder=spawn('docker',['exec','-i',id,'psql','-X','-q','-A','-t','-v','ON_ERROR_STOP=1','-U','postgres'],{stdio:['pipe','pipe','pipe']});
     const locked=new Promise((resolve,reject)=>{let output='';holder.stdout.on('data',chunk=>{output+=chunk;if(output.includes('native-first'))resolve();});holder.once('error',reject);holder.once('exit',code=>{if(code!==0)reject(Error('Lock holder failed'));});});
@@ -41,13 +44,13 @@ async function statement(browser){
     await Promise.race([locked,new Promise((_,reject)=>{const timer=setTimeout(()=>reject(Error('Row lock timeout')),8000);timer.unref();})]);
     assert.equal(sql(native),'native-expired');
     if(holder.exitCode===null)await new Promise((resolve,reject)=>holder.once('exit',code=>code===0?resolve():reject(Error('Lock holder exit'))));holder=null;
-    assert.equal(sql('SELECT count(*) FROM "PromotionGeneration";'),'6');
+    assert.equal(sql('SELECT count(*) FROM "PromotionGeneration";'),'4');
     assert.equal(sql('SELECT count(*) FROM "PromotionGeneration" WHERE "status"=\'FAILED\';'),'1');
     sql(`UPDATE "PromotionGeneration" SET "snapshot"=jsonb_set("snapshot",'{rendererVersion}','11') WHERE "id"='native-first';`);
     assert.equal(sql(native),'native-first','Existing revision 11 jobs remain claimable');
     sql(`UPDATE "PromotionGeneration" SET "snapshot"=jsonb_set("snapshot",'{rendererVersion}','12') WHERE "id"='native-first';`);
     assert.equal(sql(native),'native-first','Existing revision 12 jobs remain claimable');
-    console.log(JSON.stringify({passed:true,image,engine:'disposable PostgreSQL 15',nativeAheadOfUnsupported:true,legacyOrderPreserved:true,skipLockedAndExpiredLease:true,activeAndFailedExcluded:true,existingRowsUnchanged:true}));
+    console.log(JSON.stringify({passed:true,image,engine:'disposable PostgreSQL 15',explicitSnapshotValidation:true,queueOrderIndependentOfBrowser:true,skipLockedAndExpiredLease:true,activeAndFailedExcluded:true,existingRowsUnchanged:true}));
   }finally{
     holder?.kill();
     if(id){assert.equal(docker(['inspect','--format','{{index .Config.Labels "artboard.svg-claims"}}',id]),task);docker(['rm','--force',id]);console.log(JSON.stringify({cleaned:true,container:name}));}

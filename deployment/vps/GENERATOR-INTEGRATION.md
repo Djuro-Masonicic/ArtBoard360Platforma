@@ -1,3 +1,8 @@
+> Native-only update: see [GENERATOR-NATIVE-ONLY.md](GENERATOR-NATIVE-ONLY.md).
+> The working tree now removes the production browser renderer. Earlier image IDs,
+> fingerprints and Chromium gates below describe the previous build; rebuild and
+> repeat acceptance before transfer. No worker activation or deployment is implied.
+
 # VPS preparation after the native Generator change
 
 19-20 December 2026. Local preparation and authorized local commit only; no push,

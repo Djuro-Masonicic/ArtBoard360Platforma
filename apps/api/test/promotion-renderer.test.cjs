@@ -17,7 +17,7 @@ test('templates other than Slider and Panorama have one slide per selected work,
 test('Panorama always crops three connected slides from one stable canvas and retains historical output',()=>{
   for(const version of [0,1])for(const color of ['light','dark'])for(const length of [1,2,3,5]){
     const c={...config,template:9,version,color,artworkIds:source.works.slice(0,length).map(w=>w.id)};
-    assert.equal(rendererVersionFor(c),13);assert.equal(selected(c).slides,3);
+    assert.equal(rendererVersionFor(c),14);assert.equal(selected(c).slides,3);
     const first=presentation(c);
     for(let slide=0;slide<3;slide++){
       const v=presentation(c,slide);
@@ -50,7 +50,7 @@ test('Slider numbers each work and retains its continuation arrow before the clo
     assert.equal(v.sw.more,true);
   }
   assert.notEqual(contentKey(c,source),contentKey(c,source,2));
-  assert.notEqual(contentKey(c,source),contentKey(c,source,3));assert.equal(rendererVersionFor(c),13);
+  assert.notEqual(contentKey(c,source),contentKey(c,source,3));assert.equal(rendererVersionFor(c),14);
   const previous=view('light',{...initialState(c,source,usage),slide:2},source,()=>{},{history:[]},usage,3);
   assert.equal(selected(c,3).slides,3);assert.equal(previous.sw.more,false);assert.deepEqual(previous.pv,{c7a_1:true});
   const old=view('light',{...initialState(c,source,usage),slide:2},source,()=>{},{history:[]},usage,2);
@@ -60,7 +60,7 @@ test('Slider numbers each work and retains its continuation arrow before the clo
 test('Grid uses its opening, artwork and closing layouts without adding slides or skipping the active work',()=>{
   for(const version of [0,1])for(const color of ['light','dark']){
     const c={...config,template:8,version,color},code=selected(c).code;
-    assert.equal(rendererVersionFor(c),13);
+    assert.equal(rendererVersionFor(c),14);
     assert.notEqual(contentKey(c,source),contentKey(c,source,2));
     for(let i=0;i<3;i++){
       const v=presentation(c,i),active=source.works.find(w=>w.id===c.artworkIds[i]).imageUrl;
@@ -104,14 +104,14 @@ test('legacy snapshots keep original slide counts and renderer identity',()=>{
 
 test('new native layouts get new identity while explicitly versioned historical layouts stay HTML',()=>{
   const museum={...config,template:1,version:0};
-  assert.equal(rendererVersionFor(museum),13);
+  assert.equal(rendererVersionFor(museum),14);
   assert.notEqual(contentKey(museum,source),contentKey(museum,source,2));
   assert.match(graphicHTML({config:museum,source}),/data-promotion-layout="museum-label"/);
   assert.doesNotMatch(graphicHTML({config:museum,source,rendererVersion:2}),/data-promotion-layout="museum-label"/);
   for(let template=0;template<catalog.templates.length;template++)for(let version=0;version<catalog.templates[template].vers.length;version++){
     if((template===0&&version===0)||(template===1&&version===0)||[3,6,8,9].includes(template))continue;
     const c={...config,template,version};
-    assert.equal(rendererVersionFor(c),13);
+    assert.equal(rendererVersionFor(c),14);
     assert.notEqual(contentKey(c,source),contentKey(c,source,2));
   }
 });
@@ -174,7 +174,7 @@ test('switching to Single Work automatically keeps only the first selected artwo
 test('each artwork retains its title, description and crop when reordered, in preview and native output',()=>{
   const {editorPatch,configFromState}=require('@artboard/promotion-renderer');
   const edits=[{artworkId:'work-3',title:'Prvi poseban naslov',description:'Prvi opis',crop:{fit:'contain',zoom:1.25,x:20,y:70}},{artworkId:'work-0',title:'Drugi poseban naslov',description:'Drugi opis',crop:{fit:'cover',zoom:1.7,x:80,y:10}}];
-  const c={...config,template:6,artworkEdits:edits};assert.equal(rendererVersionFor(c),13);
+  const c={...config,template:6,artworkEdits:edits};assert.equal(rendererVersionFor(c),14);
   const first=presentation(c,1),second=presentation(c,2);assert.equal(first.sw.title,edits[0].title);assert.equal(second.sw.title,edits[1].title);
   assert.equal(first.editorDesc,edits[0].description);assert.equal(second.desc,edits[1].description);
   const html=graphicHTML({config:c,source,rendererVersion:9},1);assert(html.includes(edits[0].title));assert.match(html,/data-promotion-work="work-3"/);assert.match(html,/object-position:20% 70%;transform:scale\(1.25\)/);
@@ -231,7 +231,7 @@ test('design and variant cards stay stable when slides have different artwork de
 test('Panorama Collage uses a publication/collection heading or tag, and preserves historical artwork headings',()=>{
   for(const color of ['light','dark']){
   const c={...config,template:9,version:1,color,instagram:'@test',title:null},html=graphicHTML({config:c,source},2);
-  assert.equal(rendererVersionFor(c),13);assert(html.includes('@test'));assert.equal((html.match(/@test/g)||[]).length,1);assert(!html.includes('Rad 4'));
+  assert.equal(rendererVersionFor(c),14);assert(html.includes('@test'));assert.equal((html.match(/@test/g)||[]).length,1);assert(!html.includes('Rad 4'));
   const collection={...c,sourceCollectionId:'collection',collectionTitle:'Zajednicka kolekcija'};
   assert(graphicHTML({config:collection,source},2).includes(collection.collectionTitle));
   const custom={...collection,publicationTitle:'Moj <novi> kolaz'};assert(graphicHTML({config:custom,source},2).includes('Moj &lt;novi&gt; kolaz'));

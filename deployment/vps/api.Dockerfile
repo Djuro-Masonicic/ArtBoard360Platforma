@@ -18,6 +18,7 @@ FROM dependencies AS build
 COPY apps/api ./apps/api
 COPY apps/web/app/fonts ./apps/web/app/fonts
 COPY apps/web/public/artboard-logo ./apps/web/public/artboard-logo
+COPY apps/web/public/generator-fonts ./apps/web/public/generator-fonts
 COPY packages ./packages
 COPY deployment/vps ./deployment/vps
 RUN npm run prisma:generate --workspace @artboard/api && npm run build --workspace @artboard/api
@@ -26,14 +27,8 @@ FROM dependencies AS production-dependencies
 COPY deployment/vps/prune-runtime.cjs ./deployment/vps/prune-runtime.cjs
 RUN npm prune --omit=dev --omit=peer --ignore-scripts --no-audit --no-fund && node deployment/vps/prune-runtime.cjs
 
-FROM base AS browser-system
-ENV PLAYWRIGHT_BROWSERS_PATH=/opt/artboard-browsers
-# Exact browser revision comes from the lockfile-pinned playwright-core.
-COPY --from=dependencies /app/node_modules /tmp/browser-installer/node_modules
-RUN node /tmp/browser-installer/node_modules/playwright-core/cli.js install --with-deps chromium --no-shell && rm -rf /tmp/browser-installer /var/lib/apt/lists/*
-
-FROM browser-system AS api
-ENV NODE_ENV=production PLAYWRIGHT_BROWSERS_PATH=/opt/artboard-browsers HOME=/tmp/artboard-api
+FROM base AS api
+ENV NODE_ENV=production HOME=/tmp/artboard-api
 RUN groupadd --gid 987 artboard-api && useradd --uid 999 --gid 987 --no-create-home artboard-api && mkdir -p /var/lib/artboard/api && chown 999:987 /var/lib/artboard/api && chmod 0700 /var/lib/artboard/api
 COPY --from=production-dependencies /app/node_modules ./node_modules
 COPY --from=production-dependencies /app/apps/api/node_modules ./apps/api/node_modules
@@ -43,6 +38,7 @@ COPY --from=build /app/apps/api/dist ./apps/api/dist
 COPY --from=build /app/apps/api/assets ./apps/api/assets
 COPY --from=build /app/apps/web/app/fonts ./apps/web/app/fonts
 COPY --from=build /app/apps/web/public/artboard-logo ./apps/web/public/artboard-logo
+COPY --from=build /app/apps/web/public/generator-fonts ./apps/web/public/generator-fonts
 COPY --from=build /app/packages ./packages
 COPY --from=build /app/deployment/vps/healthcheck.cjs ./deployment/vps/healthcheck.cjs
 USER 999:987

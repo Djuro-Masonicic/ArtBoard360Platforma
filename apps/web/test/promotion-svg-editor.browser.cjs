@@ -1,7 +1,7 @@
 // Mount the real React editor with intercepted APIs and synthetic artwork only.
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const {chromium}=require('playwright-core'),esbuild=require('esbuild');
-const sharp=require('../../api/node_modules/sharp');
+const sharp=require('sharp');
 const root=path.resolve(__dirname,'../../..'),out=path.join(root,'.tmp/promotion-svg-editor'+(process.env.SVG_EDITOR_TEMPLATE?'-'+process.env.SVG_EDITOR_TEMPLATE:''));fs.mkdirSync(out,{recursive:true});
 const uri=body=>'data:image/png;base64,'+body.toString('base64');
 (async()=>{
@@ -19,7 +19,7 @@ const uri=body=>'data:image/png;base64,'+body.toString('base64');
   const {qrBundle}=require('../../api/src/modules/qr-cards/qr-card.zip');
   const {selected,contentKey,rendererVersionFor,graphicSvg,catalog}=require('@artboard/promotion-renderer');
   let latest=null,bundle=null,thumbnail=null;
-  await esbuild.build({stdin:{contents:`import React from 'react';import{createRoot}from'react-dom/client';import{PromotionEditor}from'./apps/web/components/promotion-editor';createRoot(document.getElementById('root')).render(<PromotionEditor initial={${JSON.stringify(initial)}}/>);`,resolveDir:root,loader:'tsx'},outfile:path.join(out,'editor.js'),bundle:true,platform:'browser',format:'iife',jsx:'automatic',external:['/generator-fonts/*'],tsconfig:path.join(root,'apps/web/tsconfig.json'),define:{'process.env.NODE_ENV':'"production"','process.env':'{}'},logLevel:'silent'});
+  await esbuild.build({stdin:{contents:`import React from 'react';import{createRoot}from'react-dom/client';import{PromotionEditor}from'./apps/web/components/promotion-editor';createRoot(document.getElementById('root')).render(<PromotionEditor initial={${JSON.stringify(initial)}}/>);`,resolveDir:root,loader:'tsx'},outfile:path.join(out,'editor.js'),bundle:true,alias:{'@artboard/promotion-renderer':path.join(root,'packages/promotion-renderer')},platform:'browser',format:'iife',jsx:'automatic',external:['/generator-fonts/*'],tsconfig:path.join(root,'apps/web/tsconfig.json'),define:{'process.env.NODE_ENV':'"production"','process.env':'{}'},logLevel:'silent'});
   const fonts=[[400,'Regular'],[500,'Medium'],[600,'SemiBold'],[700,'Bold'],[800,'Black']].map(([weight,cut])=>`@font-face{font-family:Alcyone;src:url(data:font/woff2;base64,${fs.readFileSync(path.join(root,'apps/web/app/fonts/Alcyone-'+cut+'.woff2')).toString('base64')});font-weight:${weight}}`).join('');
   const html=`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${fonts}*{box-sizing:border-box}body{margin:0;font-family:Alcyone,sans-serif}button,input,select{font-family:inherit}</style><link rel="stylesheet" href="/editor.css"></head><body><div id="root"></div><script src="/editor.js"></script></body></html>`;
   const browser=await chromium.launch({channel:'chrome',headless:true,chromiumSandbox:true}),requests=[],errors=[];
@@ -31,7 +31,7 @@ const uri=body=>'data:image/png;base64,'+body.toString('base64');
       if(url.pathname==='/')return route.fulfill({contentType:'text/html',body:html});
       if(url.pathname==='/editor.js')return route.fulfill({contentType:'application/javascript',body:fs.readFileSync(path.join(out,'editor.js'))});
       if(url.pathname==='/editor.css')return route.fulfill({contentType:'text/css',body:fs.readFileSync(path.join(out,'editor.css'))});
-      if(url.pathname.startsWith('/generator-fonts/'))return route.fulfill({contentType:'font/woff2',body:fs.readFileSync(path.join(root,'apps/web/app/fonts',path.basename(url.pathname)))});
+      if(url.pathname.startsWith('/generator-fonts/'))return route.fulfill({contentType:url.pathname.endsWith('.ttf')?'font/ttf':'font/woff2',body:fs.readFileSync(path.join(root,'apps/web/public/generator-fonts',path.basename(url.pathname)))});
       if(url.pathname.startsWith('/api/')){
         requests.push({path:url.pathname,method:request.method(),body:request.postDataJSON()});
         if(request.method()==='POST'&&url.pathname==='/api/artist/promotions/generations'){
@@ -52,7 +52,7 @@ const uri=body=>'data:image/png;base64,'+body.toString('base64');
       return route.fulfill({status:404,body:'Fixture asset not found'});
     });
     const page=await context.newPage();page.on('pageerror',error=>errors.push(error.message));
-    await page.goto('https://native-promotion.test/',{waitUntil:'load'});
+    await page.goto('https://native-promotion.test/',{waitUntil:'domcontentloaded',timeout:90000});
     const stage=page.locator('[data-ab="promo-swipe"] [data-promotion-svg]');await stage.waitFor();
     if(config.template===7){
       const expected=process.env.SVG_EDITOR_FIT||'cover';
@@ -106,10 +106,28 @@ const uri=body=>'data:image/png;base64,'+body.toString('base64');
     const conflicting=await page.evaluate(()=>{const seen=new Map(),conflicts=[];for(const node of document.querySelectorAll('defs [id]')){const prior=seen.get(node.id);if(prior&&prior!==node.outerHTML)conflicts.push(node.id);seen.set(node.id,node.outerHTML);}return conflicts;});assert.deepEqual(conflicting,[],'Different SVG scenes must never share conflicting fragment IDs');
     await page.screenshot({path:path.join(out,'desktop.png'),fullPage:true});
     await page.locator('[data-ab-step]').nth(3).click();
+    let expectedName='Nade\u017eda Bojana Babovi\u0107';
+    if(process.env.SVG_EDITOR_NATIVE_TEXT==='true'){
+      await page.locator('[data-ab-step]').nth(2).click();
+      const nameInput=page.locator('input').filter({visible:true}).nth(inputIndex);
+      await nameInput.fill('Artist \u{1f642}');
+      await page.locator('[data-ab-step]').nth(3).click();
+      await page.getByRole('button',{name:/^Generi\u0161i objavu$/i}).click();
+      await page.getByText(/Ime na objavi: ukloni emoji/).first().waitFor();
+      assert.equal(requests.filter(r=>r.method==='POST'&&r.path==='/api/artist/promotions/generations').length,0,'Invalid text must never enqueue');
+      await page.locator('[data-ab-step]').nth(2).click();
+      expectedName='\u0402\u0443\u0440\u043e \u0409\u0438\u0459\u0430\u043d\u0430';
+      await page.locator('input').filter({visible:true}).nth(inputIndex).fill(expectedName);
+      await page.waitForFunction(value=>document.querySelector('[data-ab="promo-swipe"] svg')?.textContent.includes(value),expectedName);
+      await page.evaluate(()=>document.fonts.ready);
+      assert(await page.evaluate(()=>document.fonts.check('700 24px "ArtBoard Cyrillic"','\u0409\u0459')));
+      await page.screenshot({path:path.join(out,'cyrillic-preview.png'),fullPage:true});
+      await page.locator('[data-ab-step]').nth(3).click();
+    }
     const downloadPromise=page.waitForEvent('download');
     await page.getByRole('button',{name:/^Generiši objavu$/i}).click();
     const download=await downloadPromise;await download.saveAs(path.join(out,'generated-classic.zip'));
-    const generation=requests.filter(r=>r.method==='POST'&&r.path==='/api/artist/promotions/generations');assert.equal(generation.length,1);assert.equal(generation[0].body.config.name,'Nadežda Bojana Babović');
+    const generation=requests.filter(r=>r.method==='POST'&&r.path==='/api/artist/promotions/generations');assert.equal(generation.length,1);assert.equal(generation[0].body.config.name,expectedName);
     const sizes=Object.fromEntries([...initial.source.works.map(w=>[w.id,{src:w.imageUrl,width:w.imageUrl===uri(image)?600:400,height:w.imageUrl===uri(image)?400:600}]),['$avatar',{src:initial.source.avatar,width:400,height:600}]]);
     const currentSlide=Number((await page.locator('[data-ab="promo-swipe"]').getAttribute('aria-label')).match(/slajda (\d+)/)[1])-1;
     const expected=graphicSvg({config:generation[0].body.config,source:initial.source},currentSlide,sizes);

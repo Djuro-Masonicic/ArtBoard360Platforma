@@ -5,6 +5,7 @@ const {SVG_RENDERER_VERSION,supportsSvg}=require('./svg-support.cjs');
 const {vnode,sceneSvg}=require('./svg-layout.cjs');
 const {currentScene}=require('./svg-current.cjs');
 const CURRENT_RENDERER_VERSION=SVG_RENDERER_VERSION;
+const {promotionTextIssues,normalizeConfig,normalizeSource}=require('./native-text.cjs');
 const lightView=require('./view-light.cjs'),darkView=require('./view-dark.cjs');
 const lightUi=require('./reference-light.cjs'),darkUi=require('./reference-dark.cjs');
 const lightStages=require('./stages-light.cjs'),darkStages=require('./stages-dark.cjs');
@@ -16,7 +17,7 @@ function css(s) {
   for(const c of s||''){ if(c==='(')depth++; if(c===')')depth--; if(c===';'&&depth===0){parts.push(part);part='';}else part+=c; }parts.push(part);
   for(const p of parts){const i=p.indexOf(':');if(i<0)continue;let key=p.slice(0,i).trim();if(!key.startsWith('--'))key=key.replace(/^-ms-/,'ms-').replace(/-([a-z])/g,(_,c)=>c.toUpperCase());result[key]=p.slice(i+1).trim();}return result;
 }
-function rendererVersionFor(config,source){return supportsSvgClassic(config)?config.artworkEdits?.some(e=>e.crop)?SVG_RENDERER_VERSION:SVG_CLASSIC_VERSION:supportsSvg(config,source)?SVG_RENDERER_VERSION:config.template===9&&config.version===1?9:[3,6,8].includes(config.template)?8:config.artworkEdits?.length?7:config.template===9?6:(config.template===1&&config.version===0)?3:2;}
+function rendererVersionFor(config,source){return SVG_RENDERER_VERSION;}
 function editorPatch(state,patch,source){
   const next={...state,...patch},rules=selectionRules({template:next.tpl,version:next.ver});
   if(patch.artworkEdits)next.artworkEdits=[...(state.artworkEdits||[]).filter(e=>!next.sel.some(i=>source.works[i]?.id===e.artworkId)),...patch.artworkEdits];
@@ -79,8 +80,8 @@ function view(theme,state,source,update,actions,usage,rendererVersion=rendererVe
   v.profileFirst=p[0];v.profileLast=p.slice(1).join(' ');
   if(rendererVersion===1)return v;
   const config=configFromState(state,source),design=selected(config,rendererVersion),panorama=config.template===9&&rendererVersion>=3;
-  v.nativeClassic=rendererVersion>=SVG_CLASSIC_VERSION&&rendererVersion<12&&supportsSvgClassic(config);
-  v.nativeSvg=rendererVersion>=11&&(supportsSvgClassic(config)||supportsSvg(config,source));v.nativeCode=design.code;
+  v.nativeClassic=(rendererVersion>=SVG_CLASSIC_VERSION&&rendererVersion<12||rendererVersion===14&&!config.artworkEdits?.some(e=>e.crop))&&supportsSvgClassic(config);
+  v.nativeSvg=[11,12,13,14].includes(rendererVersion)&&(supportsSvgClassic(config)||supportsSvg(config,source));v.nativeCode=design.code;
   v.svgClassicColor=design.color;v.nativeImageSizes=state.nativeImageSizes||{};
   const count=design.slides,index=Math.max(0,Math.min(state.slide,count-1)),closing=config.template===6&&rendererVersion>=4&&count>0&&index===count-1,opening=config.template===6&&rendererVersion>=6&&index===0,workIndex=config.template===6&&rendererVersion>=6?Math.max(0,index-1):index,order=v.galleryFlow?state.sel.slice(index*3,index*3+3):panorama||closing||opening?state.sel:[...state.sel.slice(workIndex),...state.sel.slice(0,workIndex)];
   const code=design.code;
@@ -200,4 +201,4 @@ function graphicSvg(snapshot,slide=0,nativeImageSizes={}){
   const v=view('light',state,snapshot.source,()=>{},{history:[],historyTotal:0},usage,snapshot.rendererVersion??rendererVersionFor(snapshot.config));
   return v.nativeClassic||v.nativeSvg?nativeSvg(v):null;
 }
-module.exports={generationIssues,editorPatch,selectionRules,cropMetrics,CURRENT_RENDERER_VERSION,rendererVersionFor,supportsSvgClassic,supportsSvg,graphicSvg,catalog,blank,css,selected,initialState,configFromState,configKey,contentKey,view,renderUi,renderGraphic,graphicHTML,escape};
+module.exports={promotionTextIssues,normalizeConfig,normalizeSource,generationIssues,editorPatch,selectionRules,cropMetrics,CURRENT_RENDERER_VERSION,rendererVersionFor,supportsSvgClassic,supportsSvg,graphicSvg,catalog,blank,css,selected,initialState,configFromState,configKey,contentKey,view,renderUi,renderGraphic,graphicHTML,escape};

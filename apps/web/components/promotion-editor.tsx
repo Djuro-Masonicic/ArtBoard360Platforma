@@ -5,7 +5,7 @@ import { useEditorValidation } from './editor-validation-notice';
 import { EditorFeedbackNotice } from './editor-feedback-notice';
 import { promotionCheckoutIssues } from '@/lib/editor-validation';
 import { createElement,Fragment,useDeferredValue,useEffect,useMemo,useRef,useState } from 'react';
-import { generationIssues,editorPatch,configFromState,configKey,contentKey,initialState,renderGraphic,renderUi,selected,supportsSvgClassic,supportsSvg,view } from '@artboard/promotion-renderer';
+import { generationIssues,promotionTextIssues,editorPatch,configFromState,configKey,contentKey,initialState,renderGraphic,renderUi,selected,view } from '@artboard/promotion-renderer';
 import { usePromotionSvgImages } from './promotion-svg-images';
 import type { PromotionData,PromotionVersion } from '@/lib/promotions';
 import { promotionEditorConfig } from '@/lib/promotions';
@@ -30,7 +30,7 @@ export function PromotionEditor({initial}:{initial:PromotionData}){
   // follow it without issuing a server preview or changing the saved config.
   const graphicState=useDeferredValue(state);
   const graphicValues=useMemo(()=>view(theme,{...graphicState,nativeImageSizes},data.source,()=>{},{history:[]},data.usage),[theme,graphicState,nativeImageSizes,data.source,data.usage]);
-  const renderReady=data.available&&(!data.renderers||data.renderers.chromium||((data.renderers.svg&&supportsSvg(config,data.source))||(data.renderers.svgClassic&&supportsSvgClassic(config))));
+  const renderReady=data.available&&(!data.renderers||Boolean(data.renderers.svg||data.renderers.svgClassic));
   const same=data.history.items.find(v=>v.status==='READY'&&v.contentKey===contentKey(config,data.source));
   const swipe=useRef<{x:number;y:number}|null>(null);
   const [libraryQuery,setLibraryQuery]=useState(''),[libraryCollection,setLibraryCollection]=useState('all');
@@ -90,6 +90,8 @@ export function PromotionEditor({initial}:{initial:PromotionData}){
   }
   async function generate(){
     if(busy)return;
+    const textIssues=promotionTextIssues(config,data.source);
+    if(!same&&textIssues.length){setMessage(textIssues.map(issue=>issue.message).join(' '));setError(true);setSuccess(false);return;}
     if(!same&&!renderReady){setMessage('Generisanje izabranog šablona trenutno nije dostupno. Draft i pregled su dostupni.');setError(true);return;}
     const issues=promotionCheckoutIssues(config.name,generationIssues(config));if(!same&&validation.reject(issues)){setError(true);setSuccess(false);setMessage('');return;}
     if(!same&&data.usage.remaining<=0){window.location.assign('/placanje?proizvod=dopuna-generatora');return;}
@@ -166,6 +168,8 @@ export function PromotionEditor({initial}:{initial:PromotionData}){
   }
   // Operation feedback lives outside the scrollable preview, in a body portal.
   v.hasFlash=false;
-  if(!renderReady){v.hasFlash=true;v.flashText='Generisanje izabranog šablona trenutno nije dostupno. Draft i pregled su dostupni.';}
+  const textWarnings=promotionTextIssues(config,data.source);
+  if(textWarnings.length){v.hasFlash=true;v.flashText=textWarnings.map(issue=>issue.message).join(' ');}
+  else if(!renderReady){v.hasFlash=true;v.flashText='Generisanje izabranog šablona trenutno nije dostupno. Draft i pregled su dostupni.';}
   return <div ref={root} className="promotion-root" data-theme={theme} data-busy={busy?'true':'false'} data-status={error?'error':success?'success':'idle'}>{validation.notice}<EditorFeedbackNotice message={themeError||message} tone={themeError||error?'error':success?'success':'info'} theme={theme} marker="promo-feedback" /><UiLoadingOverlay active={generating} label="Pripremamo tvoju objavu" detail="Generišemo slajdove i fajlove za preuzimanje." />{busy && !generating ? <UiLoader className="promotion-loading-state" variant="inline" label="Obrađujemo zahtjev…" /> : null}{renderUi(theme,v,promotionUiElement,Fragment,createElement)}</div>;
 }

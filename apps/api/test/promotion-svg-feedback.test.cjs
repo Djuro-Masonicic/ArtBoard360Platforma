@@ -44,7 +44,7 @@ test('default Featured Work fills its frame; pan uses available overflow and zoo
  const placement=s=>[...s.matchAll(/<use[^>]*transform="([^"]+)"/g)].map(m=>m[1]);
  assert.deepEqual(placement(svg(50,25)),placement(svg(50,75)),'An exactly fitted axis must not create gaps to invent pan');
  assert.notDeepEqual(placement(svg(50,25,1.5)),placement(svg(50,75,1.5)));assert.notDeepEqual(placement(svg(25,50)),placement(svg(75,50)));
- const classic={...config,template:0,artworkEdits:[{artworkId:'w0',crop}]};assert.equal(r.rendererVersionFor(classic),13);
+ const classic={...config,template:0,artworkEdits:[{artworkId:'w0',crop}]};assert.equal(r.rendererVersionFor(classic),14);
  const classicSvg=y=>r.graphicSvg({config:{...classic,artworkEdits:[{artworkId:'w0',crop:{...crop,y,zoom:1.5}}]},source},0,sizes);
  assert.notDeepEqual(placement(classicSvg(25)),placement(classicSvg(75)));
  assert.match(r.graphicSvg({config:classic,source,rendererVersion:10},0,sizes),/data-promotion-svg="classic"/);

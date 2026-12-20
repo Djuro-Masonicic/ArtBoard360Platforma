@@ -1,3 +1,5 @@
+@font-face{font-family:'ArtBoard Cyrillic';src:url('/generator-fonts/DejaVuSans.ttf');font-weight:400 500;font-display:swap}
+@font-face{font-family:'ArtBoard Cyrillic';src:url('/generator-fonts/DejaVuSans-Bold.ttf');font-weight:600 900;font-display:swap}
 @font-face{font-family:'Alcyone';src:url('/generator-fonts/Alcyone-Regular.woff2');font-weight:400;font-display:swap}
 @font-face{font-family:'Alcyone';src:url('/generator-fonts/Alcyone-Medium.woff2');font-weight:500;font-display:swap}
 @font-face{font-family:'Alcyone';src:url('/generator-fonts/Alcyone-SemiBold.woff2');font-weight:600;font-display:swap}

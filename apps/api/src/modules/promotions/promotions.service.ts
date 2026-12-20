@@ -3,12 +3,13 @@ import { createHash,randomUUID } from 'node:crypto';
 import { Prisma,type PromotionGeneration } from '@prisma/client';
 import QRCode from 'qrcode';
 import sharp from 'sharp';
-import { rendererVersionFor,generationIssues,selectionRules,blank,catalog,contentKey,selected,type PromotionConfig,type PromotionSource } from '@artboard/promotion-renderer';
+import { rendererVersionFor,normalizeConfig,normalizeSource,promotionTextIssues,generationIssues,selectionRules,blank,catalog,contentKey,selected,type PromotionConfig,type PromotionSource } from '@artboard/promotion-renderer';
 import { PrismaService } from '../../prisma/prisma.service';
 import { env } from '../../config/env';
 import { ManagedWorker } from '../../common/managed-worker';
 import { PromotionStorage } from './promotion.storage';
 import { PromotionGenerator,type PromotionSnapshot } from './promotion.generator';
+import { usesSvgPromotion } from './promotion-svg.generator';
 import { promotionUsage } from './promotion.access';
 import { qrBundle } from '../qr-cards/qr-card.zip';
 import { joinPromotionSlides } from './promotion-slide-strip';
@@ -49,7 +50,7 @@ export class PromotionsService implements OnModuleInit,OnModuleDestroy {
     source.works=source.works.map(w=>({...w,description:artist.artworks.find(a=>a.id===w.id)?.description||null}));
     const instagram=artist.socialLinks.find(l=>l.platform==='INSTAGRAM')?.url||'';
     let ig=instagram;try{ig='@'+new URL(instagram).pathname.split('/').filter(Boolean)[0];}catch{}
-    return {account:a,source,instagram:ig};
+    return {account:a,source:normalizeSource(source),instagram:ig};
   }
   private defaults(source:PromotionSource,instagram:string):PromotionConfig{return {artworkIds:source.works.slice(0,1).map(w=>w.id),template:0,version:0,color:'light',language:'ME',name:source.name,instagram,title:null,description:'',signature:'instagram'};}
   private config(c:PromotionConfig,source:PromotionSource,final=false):PromotionConfig{
@@ -79,7 +80,7 @@ export class PromotionsService implements OnModuleInit,OnModuleDestroy {
     if(final&&c.template===8&&!c.collectionTitle?.trim())throw new BadRequestException('Unesi naziv kolekcije za Grid Carousel.');
     const d=selected(c);
     if(final&&catalog.meta[d.code]![3]&&!source.avatar)throw new BadRequestException('Ovaj šablon koristi profilnu fotografiju. Dodaj je na profil ili izaberi drugi šablon.');
-    return {artworkIds:[...c.artworkIds],template:c.template,version:c.version,color:d.color as 'light'|'dark',language:c.language,name:c.name,instagram:c.instagram,title:c.title,...(c.publicationTitle?{publicationTitle:c.publicationTitle}:{}),...(edits.length?{artworkEdits:edits.map(e=>({artworkId:e.artworkId,...(e.title!==undefined?{title:e.title}:{}),...(e.description!==undefined?{description:e.description}:{}),...(e.crop?{crop:{fit:e.crop.fit,zoom:e.crop.zoom,x:e.crop.x,y:e.crop.y,...(e.crop.fitVersion===1?{fitVersion:1 as const}:{})}}:{})})).sort((a,b)=>a.artworkId.localeCompare(b.artworkId))}:{}),...(c.collectionTitle?{collectionTitle:c.collectionTitle}:{}),...(c.sourceCollectionId?{sourceCollectionId:c.sourceCollectionId}:{}),...(c.template===9&&c.version===0?{panoramaCrop:crop||{fit:'cover' as const,zoom:1,x:50,y:50}}:{}),description:c.description,signature:c.signature};
+    return normalizeConfig({artworkIds:[...c.artworkIds],template:c.template,version:c.version,color:d.color as 'light'|'dark',language:c.language,name:c.name,instagram:c.instagram,title:c.title,...(c.publicationTitle?{publicationTitle:c.publicationTitle}:{}),...(edits.length?{artworkEdits:edits.map(e=>({artworkId:e.artworkId,...(e.title!==undefined?{title:e.title}:{}),...(e.description!==undefined?{description:e.description}:{}),...(e.crop?{crop:{fit:e.crop.fit,zoom:e.crop.zoom,x:e.crop.x,y:e.crop.y,...(e.crop.fitVersion===1?{fitVersion:1 as const}:{})}}:{})})).sort((a,b)=>a.artworkId.localeCompare(b.artworkId))}:{}),...(c.collectionTitle?{collectionTitle:c.collectionTitle}:{}),...(c.sourceCollectionId?{sourceCollectionId:c.sourceCollectionId}:{}),...(c.template===9&&c.version===0?{panoramaCrop:crop||{fit:'cover' as const,zoom:1,x:50,y:50}}:{}),description:c.description,signature:c.signature});
   }
   async get(owner:string,page=1){
     await this.requireReady();const {source,account,instagram}=await this.source(owner);
@@ -101,6 +102,8 @@ export class PromotionsService implements OnModuleInit,OnModuleDestroy {
   }
   async generate(owner:string,d:GeneratePromotionDto){
     await this.requireReady();const {source}=await this.source(owner),config=this.config(d.config,source,true);
+    const textIssues=promotionTextIssues(config,source);
+    if(textIssues.length)throw new BadRequestException(textIssues.map(issue=>issue.message).join(' '));
     // Only selected, owned records enter the immutable job snapshot.
     const {collections,...snapshotSource}=source;
     const snapshot:PromotionSnapshot={config,source:{...snapshotSource,works:config.artworkIds.map(id=>{const w=source.works.find(w=>w.id===id)!;if(rendererVersionFor(config,source)>=8)return w;const {description,...legacy}=w;return legacy;})},rendererVersion:rendererVersionFor(config,source)},contentHash=hash(snapshot);
@@ -151,13 +154,13 @@ export class PromotionsService implements OnModuleInit,OnModuleDestroy {
       const token=randomUUID(),lease=new Date(Date.now()+240000);
       const row=await this.prisma.$transaction(async tx=>{
         if(!this.worker.acceptingJobs)return null;
-        // A browserless worker leaves historical/other layouts queued, rather
-        // than claiming and failing jobs it cannot render. Claims/leases stay PG-owned.
-        const browserAvailable=this.generator.capabilities?.chromium??this.generator.available;
-        const rows=await tx.$queryRaw<Array<{id:string}>>`SELECT "id" FROM "PromotionGeneration" WHERE ("status"='QUEUED' OR ("status"='PROCESSING' AND "leaseUntil"<now())) AND (${browserAvailable} OR ("snapshot"->>'rendererVersion' IN ('11','12','13') OR ("snapshot"->>'rendererVersion'='10' AND "snapshot"#>>'{config,template}'='0' AND "snapshot"#>>'{config,version}'='0'))) ORDER BY "createdAt" LIMIT 1 FOR UPDATE SKIP LOCKED`;
+        // Inspect every queued snapshot under the PG lock. Unsupported historical
+        // jobs fail explicitly and release their reservation; they never launch a browser.
+        const rows=await tx.$queryRaw<Array<{id:string}>>`SELECT "id" FROM "PromotionGeneration" WHERE ("status"='QUEUED' OR ("status"='PROCESSING' AND "leaseUntil"<now())) ORDER BY "createdAt" LIMIT 1 FOR UPDATE SKIP LOCKED`;
         if(!rows[0]||!this.worker.acceptingJobs)return null;
         const old=await tx.promotionGeneration.findUniqueOrThrow({where:{id:rows[0].id}});
         if(!this.worker.acceptingJobs)return null;
+        if(!usesSvgPromotion(old.snapshot as unknown as PromotionSnapshot)||promotionTextIssues((old.snapshot as any).config,(old.snapshot as any).source).length){await tx.promotionGeneration.update({where:{id:old.id},data:{status:'FAILED',completedAt:new Date(),errorCode:'UNSUPPORTED_NATIVE_SNAPSHOT',leaseUntil:null,leaseToken:null}});return null;}
         if(old.attempts>=3){await tx.promotionGeneration.update({where:{id:old.id},data:{status:'FAILED',completedAt:new Date(),errorCode:'WORKER_INTERRUPTED',leaseUntil:null,leaseToken:null}});return null;}
         const claimed=await tx.promotionGeneration.update({where:{id:old.id},data:{status:'PROCESSING',leaseToken:token,leaseUntil:lease,attempts:{increment:1}}});
         if(!this.worker.acceptingJobs)throw Error('Worker stopped during claim; rollback required');

@@ -13,9 +13,10 @@ global.fetch=async()=>{throw Error('Network forbidden in native promotion fixtur
   const {PromotionGenerator}=require(path.join(root,'apps/api/dist/src/modules/promotions/promotion.generator'));
   const {catalog,selectionRules,rendererVersionFor,selected,supportsSvg}=req('@artboard/promotion-renderer');
   const generator=new PromotionGenerator({readQrSourceImage:async()=>data});
-  generator.executable=()=>{throw Error('Native rendering must not inspect or launch Chromium')};
-  const base={name:'Fixture Umjetnik',avatar:data,form:'n',profileUrl:'https://fixture.invalid/artboard/umjetnik/fixture',shortUrl:'fixture.invalid/fixture',qrPath:'M4 4h1v1h-1z',qrView:'0 0 29 29',year:2026,
-    works:Array.from({length:9},(_,i)=>({id:'work-'+i,title:'Rad '+i,description:'Opis rada.',imageUrl:data}))};
+  assert.throws(()=>req.resolve('playwright-core'),{code:'MODULE_NOT_FOUND'});
+  assert.equal(generator.capabilities.chromium,false);
+  const base={name:'Fixture \u0402\u0443\u0440\u043e \u0409\u0438\u0459\u0430\u043d\u0430',avatar:data,form:'n',profileUrl:'https://fixture.invalid/artboard/umjetnik/fixture',shortUrl:'fixture.invalid/fixture',qrPath:'M4 4h1v1h-1z',qrView:'0 0 29 29',year:2026,
+    works:Array.from({length:9},(_,i)=>({id:'work-'+i,title:'\u0420\u0430\u0434 '+i,description:'Latinica i \u045b\u0438\u0440\u0438\u043b\u0438\u0446\u0430.',imageUrl:data}))};
   let variants=0,palettes=0,slides=0,bytes=0;
   for(const [template,group] of catalog.templates.entries())for(const [version,definition] of group.vers.entries()){
     variants++;

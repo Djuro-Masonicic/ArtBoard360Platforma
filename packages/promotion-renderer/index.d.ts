@@ -36,3 +36,6 @@ export function supportsSvgClassic(config:Pick<PromotionConfig,'template'|'versi
 export function graphicSvg(snapshot:{config:PromotionConfig;source:PromotionSource;rendererVersion?:number},slide?:number,sizes?:PromotionImageSizes):string|null;
 
 export function supportsSvg(config:Pick<PromotionConfig,'template'|'version'>&Partial<PromotionConfig>,source?:PromotionSource):boolean;
+export function promotionTextIssues(config:Partial<PromotionConfig>,source?:PromotionSource):Array<{field:string;characters:string[];message:string}>;
+export function normalizeConfig<T extends Partial<PromotionConfig>>(config:T):T;
+export function normalizeSource(source:PromotionSource):PromotionSource;

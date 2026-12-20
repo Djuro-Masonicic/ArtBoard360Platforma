@@ -1,20 +1,19 @@
 // One SVG definition for browser previews and native PNG export. No Node APIs.
-const metrics = require('./svg-font-metrics.json');
+const {extendedMetrics, normalizeText, unsupportedCharacters} = require('./native-text.cjs');
+const metrics = extendedMetrics(require('./svg-font-metrics.json'),700);
 const logos = require('./logos.json');
 const SVG_CLASSIC_VERSION = 10;
 const xml = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
 function supportsSvgClassic(config) {
   if (config.template !== 0 || config.version !== 0) return false;
-  // Keep existing fallback glyph behavior for scripts outside the supplied font.
-  // Those inputs retain the legacy renderer; they are never rejected/truncated.
-  return [...String(config.name || '') + String(config.instagram || '')].every(c => metrics.widths[c.codePointAt(0)] !== undefined || c === ' ');
+  return unsupportedCharacters(config.name).length === 0 && unsupportedCharacters(config.instagram).length === 0;
 }
 function measure(value, size, tracking = 0) {
   const chars = [...value];
   return chars.reduce((sum, c, i) => sum + (metrics.widths[c.codePointAt(0)] ?? 1) * size + tracking + (i ? (metrics.kern[chars[i - 1] + c] || 0) * size : 0), 0);
 }
 function wrap(value, width, size, tracking = 0) {
-  const text = String(value ?? '').replace(/[ \t\r\n\f]+/g, ' ').trim();
+  const text = normalizeText(value).replace(/[ \t\r\n\f]+/g, ' ').trim();
   const tokens = text.match(/[^ -]+-?| +/g) || [], lines = [];
   let line = '';
   for (const token of tokens) {
@@ -28,7 +27,7 @@ function wrap(value, width, size, tracking = 0) {
 }
 const n = value => String(Math.round(value * 100000) / 100000);
 function text(value, x, y, size, weight, color, tracking = 0) {
-  return `<text x="${n(x)}" y="${n(y)}" font-family="Alcyone,sans-serif" font-size="${size}" font-weight="${weight}" letter-spacing="${n(tracking)}" font-kerning="normal" font-variant-ligatures="none" fill="${color}">${xml(value)}</text>`;
+  return `<text x="${n(x)}" y="${n(y)}" font-family="Alcyone,ArtBoard Cyrillic,sans-serif" font-size="${size}" font-weight="${weight}" letter-spacing="${n(tracking)}" font-kerning="normal" font-variant-ligatures="none" fill="${color}">${xml(normalizeText(value))}</text>`;
 }
 function image(href, box, crop, size, clip, id) {
   if (!/^(https?:\/\/|data:image\/(?:png|jpeg|webp|svg\+xml)[;,])/i.test(href || '')) return '';
