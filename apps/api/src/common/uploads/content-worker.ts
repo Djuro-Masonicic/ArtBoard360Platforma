@@ -19,7 +19,13 @@ async function main() {
       if (!Number.isSafeInteger(pdf.numPages) || pdf.numPages < 1) throw Error();
       for (let n = 1; n <= pdf.numPages; n++) { const page = await pdf.getPage(n); await page.getOperatorList(); page.cleanup(); }
       return { pages: pdf.numPages };
-    } finally { if (pdf) await pdf.destroy(); else await task.destroy(); }
+    } catch (error: any) {
+      // Preserve password-protected original-PDF submissions. PDF.js reached a
+      // valid encryption dictionary, but cannot inspect encrypted operators.
+      // These originals stay private/attachment-only, never image-published.
+      if (error?.name === "PasswordException" && [1, 2].includes(error.code)) return { encrypted: true };
+      throw error;
+    } finally { await task.destroy(); }
   }
   sharp.cache(false); sharp.concurrency(1);
   const input = () => sharp(data, { limitInputPixels: false, sequentialRead: true, failOn: "warning", animated: true });

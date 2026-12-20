@@ -55,8 +55,10 @@ No such operation was executed here. No claim of historical-privacy closure.
 
 PDF.js structure/operator parsing is not antivirus, CDR or proof of harmless
 content. PDF originals remain private, attachment-only and sandbox-headered;
-reviewers must use an updated viewer. Encrypted PDFs cannot be validated without
-an existing password workflow and are rejected. Complex valid files can hit the
+reviewers must use an updated viewer. Password-protected original PDFs remain supported: PDF.js must recognize the
+encryption structure, but encrypted operators cannot be inspected without a
+password. They remain private attachments; no claim of full content validation
+or malware clearance is made for them. Complex valid files can hit the
 bounded decoder CPU/RSS deadline: qualify actual supported inputs before launch.
 
 Distributed database/object storage has no cross-system atomic transaction.

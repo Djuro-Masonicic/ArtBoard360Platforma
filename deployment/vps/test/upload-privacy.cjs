@@ -43,6 +43,20 @@ module.exports=async function(h){
  // Conditional write collision verifies bytes, not a mutable provider metadata hash.
  await assert.rejects(storage.publishManagedImage(retry.f.publicKey,Buffer.from('replacement'),'image/png',sha(Buffer.from('replacement'))));
  record('signed-content-rejection-and-publication-outbox',{bogus:400,temporaryFailure:503,recovered:true,conditionalOverwrite:'rejected'});
+ const parallel=await allocate();objects.set('fixture-private/'+parallel.f.incomingKey,{body:image,mime:'image/png'});
+ const simultaneous=await Promise.all([1,2].map(()=>request('/artworks/upload-complete',{method:'POST',auth:token,body:{path:parallel.f.publicKey}})));
+ assert(simultaneous.every(r=>[201,503].includes(r.status)));assert(simultaneous.some(r=>r.status===201));
+ assert.equal((await request('/artworks/upload-complete',{method:'POST',auth:token,body:{path:parallel.f.publicKey}})).status,201);
+ assert.equal(await db.artwork.count({where:{imageUrl:parallel.signedObject.publicUrl}}),1);
+ const expired=await allocate();await db.$executeRaw`UPDATE "UploadOperation" SET "expiresAt"=CURRENT_TIMESTAMP - interval '1 second' WHERE id=${expired.f.operationId}::uuid`;
+ assert.equal((await request('/artworks/upload-complete',{method:'POST',auth:token,body:{path:expired.f.publicKey}})).status,404);
+ // A response with headers but a stalled body must stop on cancellation.
+ const priorSend=h.client.send;const stalled=await allocate();
+ h.client.send=async command=>command.constructor.name==='GetObjectCommand'?{ContentLength:image.length,Body:new(require('stream').Readable)({read(){}})}:priorSend(command);
+ const abort=new AbortController(),started=Date.now();setTimeout(()=>abort.abort(),30);
+ await assert.rejects(storage.readManagedPrivate(stalled.f.incomingKey,image.length,abort.signal));assert(Date.now()-started<2000);h.client.send=priorSend;
+ record('parallel-completion-expiry-and-stream-cancellation',{statuses:simultaneous.map(r=>r.status),duplicates:0,expired:404,cancellationMs:Date.now()-started});
+
  // No objects from COMMITTED operations may be collected, even when expiresAt is old.
  const committedPrivate='fixture-private/'+f.sealedKey,delBefore=deletes.length;for(let n=0;n<3;n++)await lifecycle.recover();assert(objects.has(committedPrivate));assert(!deletes.slice(delBefore).includes(committedPrivate));
  // Expired OPEN -> CLEANING prevents a late commit, only exact owned private keys removed.

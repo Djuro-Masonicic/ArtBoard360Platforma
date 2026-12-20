@@ -405,11 +405,11 @@ export class R2StorageService {
 
   async readLegacySubmissionPdf(id: string, key: string) {
     if (!key.startsWith(`artist-submissions/${id}/portfolio-pdf/`) || key.includes("..")) throw new BadRequestException();
-    const object = await this.createClient().send(new GetObjectCommand({ Bucket: env.r2BucketName, Key: key }), { abortSignal: AbortSignal.timeout(20_000) });
-    if (!object.Body || (object.ContentLength ?? 0) > env.maxUploadFileSizeBytes) throw new BadRequestException();
-    const chunks: Buffer[] = []; let size = 0;
-    for await (const chunk of object.Body as AsyncIterable<Uint8Array>) { size += chunk.length; if (size > env.maxUploadFileSizeBytes) { (object.Body as any).destroy?.(); throw new BadRequestException(); } chunks.push(Buffer.from(chunk)); }
-    return Buffer.concat(chunks, size);
+    const signal = AbortSignal.timeout(20_000);
+    try {
+      const object = await this.createClient().send(new GetObjectCommand({ Bucket: env.r2BucketName, Key: key }), { abortSignal: signal });
+      return await boundedObjectBytes(object, env.maxUploadFileSizeBytes, signal);
+    } catch { throw new ServiceUnavailableException("File temporarily unavailable."); }
   }
 
   private managedBucket() {
@@ -427,11 +427,14 @@ export class R2StorageService {
   }
   async readManagedPrivate(key: string, maximum: number, signal?: AbortSignal) {
     this.assertManagedPrivateKey(key);
-    const object = await this.createClient().send(new GetObjectCommand({ Bucket: this.managedBucket(), Key: key }), { abortSignal: signal ? AbortSignal.any([signal, AbortSignal.timeout(20_000)]) : AbortSignal.timeout(20_000) });
-    if (!object.Body || (object.ContentLength ?? 0) > maximum) throw new BadRequestException("Invalid upload size.");
-    const chunks: Buffer[] = []; let bytes = 0;
-    for await (const chunk of object.Body as AsyncIterable<Uint8Array>) { bytes += chunk.length; if (bytes > maximum) { (object.Body as any).destroy?.(); throw new BadRequestException("Invalid upload size."); } chunks.push(Buffer.from(chunk)); }
-    return Buffer.concat(chunks, bytes);
+    const deadline = signal ? AbortSignal.any([signal, AbortSignal.timeout(20_000)]) : AbortSignal.timeout(20_000);
+    try {
+      const object = await this.createClient().send(new GetObjectCommand({ Bucket: this.managedBucket(), Key: key }), { abortSignal: deadline });
+      return await boundedObjectBytes(object, maximum, deadline);
+    } catch (error) {
+      if (error instanceof BadRequestException) throw error;
+      throw new ServiceUnavailableException("File temporarily unavailable.");
+    }
   }
   async sealManagedPrivate(key: string, body: Buffer, mimeType: string, digest: string) {
     this.assertManagedPrivateKey(key);
@@ -453,11 +456,12 @@ export class R2StorageService {
       // A retry may follow a successful write whose acknowledgement was lost.
       // Verify full bytes, not merely attacker-controlled metadata or an ETag.
       if (error?.$metadata?.httpStatusCode !== 412) throw new ServiceUnavailableException("Object storage is temporarily unavailable.");
-      const object = await this.createClient().send(new GetObjectCommand({ Bucket: bucket, Key: key }), { abortSignal: AbortSignal.timeout(20_000) });
-      if (!object.Body || object.ContentLength !== body.length) throw new ServiceUnavailableException("Object integrity could not be verified.");
-      const hash = createHash("sha256"); let bytes = 0;
-      for await (const chunk of object.Body as AsyncIterable<Uint8Array>) { bytes += chunk.length; if (bytes > body.length) { (object.Body as any).destroy?.(); throw new ServiceUnavailableException(); } hash.update(chunk); }
-      if (bytes !== body.length || hash.digest("hex") !== digest) throw new ServiceUnavailableException("Object integrity could not be verified.");
+      const deadline = signal ? AbortSignal.any([signal, AbortSignal.timeout(20_000)]) : AbortSignal.timeout(20_000);
+      try {
+        const object = await this.createClient().send(new GetObjectCommand({ Bucket: bucket, Key: key }), { abortSignal: deadline });
+        const existing = await boundedObjectBytes(object, body.length, deadline);
+        if (existing.length !== body.length || createHash("sha256").update(existing).digest("hex") !== digest) throw Error();
+      } catch { throw new ServiceUnavailableException("Object integrity could not be verified."); }
     }
   }
   async deleteManagedPrivate(key: string, signal?: AbortSignal) {
@@ -482,4 +486,25 @@ export class R2StorageService {
 
 function sleep(milliseconds: number) {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
+}
+
+// Keep timeout/cancellation attached until the response stream reaches EOF, not
+// just until S3 sends its headers. No provider errors or response bodies escape.
+async function boundedObjectBytes(object: { Body?: unknown; ContentLength?: number }, maximum: number, signal: AbortSignal) {
+  const stream = object.Body as AsyncIterable<Uint8Array> & { destroy?: (error?: Error) => void };
+  if (!stream || typeof stream.destroy !== "function" || (object.ContentLength ?? 0) > maximum) {
+    stream?.destroy?.(); throw new BadRequestException("Invalid stored file size.");
+  }
+  const cancel = () => stream.destroy!(new Error("Object read cancelled."));
+  signal.addEventListener("abort", cancel, { once: true });
+  const chunks: Buffer[] = []; let size = 0;
+  try {
+    if (signal.aborted) throw new ServiceUnavailableException();
+    for await (const chunk of stream) {
+      size += chunk.length;
+      if (signal.aborted || size > maximum) { stream.destroy(); throw new BadRequestException("Invalid stored file size."); }
+      chunks.push(Buffer.from(chunk));
+    }
+    return Buffer.concat(chunks, size);
+  } finally { signal.removeEventListener("abort", cancel); if (signal.aborted) stream.destroy(); }
 }
