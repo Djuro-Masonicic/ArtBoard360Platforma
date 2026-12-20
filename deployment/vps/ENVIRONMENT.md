@@ -31,6 +31,7 @@ M9. Do not print an expanded production `docker compose config` into shared logs
 | `ADMIN_AUTO_SEED` | API / V,P | true outside business production; false in business production | Explicit false required; production true forbidden. Startup must not create an administrator |
 | `PROMOTION_WORKER_ENABLED` | API / V,P | true | Explicit true/false required; example false. False prevents queue claiming/polling, does not remove HTTP endpoints |
 | `PORTFOLIO_RECOVERY_WORKER_ENABLED` | API / V,P | true | Explicit true/false required; example false. False prevents periodic reservation recovery |
+| `UPLOAD_RECOVERY_WORKER_ENABLED` | API / O,P; exact VPS only | false/unset | R3 private staging collector/publication outbox; explicit true/false, malformed rejected; false initially, separate activation approval. No TEST requirement. |
 | `WORKER_SHUTDOWN_TIMEOUT_MS` | API / O,P | 30000 | VPS integer 1..60000; legacy maximum 120000 preserved. Invalid fails. VPS leaves at least 15s before Compose 75s stop allowance; review other shutdown hooks too |
 | `PORT` / `API_PORT` | API / O,P | first configured, then 4000 | Compose sets PORT=4000; numeric parser rejects NaN, existing parser otherwise unchanged |
 | `NODE_OPTIONS` | API/Web runtime / O,P | inherited Node default | Compose heap caps 1536/768 MiB. Heap is only part of RSS; no guarantee against native-memory OOM |
@@ -230,3 +231,30 @@ provider/native test. No deployed TEST configuration was changed.
 - No R2 bucket/object, secret, TLS/profile policy, UID/GID, capability, AppArmor,
   seccomp or existing image was changed by this qualification. CPU/memory/PID/tmpfs
   limits remain in the reviewed Compose contract; native-host acceptance is open.
+
+## N3.7.R3 superseding upload delta
+
+The R2 signature-only/public-original/signed-upload notes above are historical.
+For NEW VPS uploads R3 now has private staging, full native image decoding/PDF
+structure validation, owner-authenticated signed-upload completion, a separate
+immutable private seal, admin-only original-PDF delivery and a durable fenced
+cleanup/publication journal. Original limits/bytes/output quality are unchanged.
+Validation is not antivirus/CDR; encrypted PDF operators remain opaque and the
+same-UID child is not an OS sandbox. Historical public PDF keys need separately
+authorized inventory/migration/deletion/CDN invalidation or evidence of absence.
+
+Existing `R2_PRIVATE_PDF_BUCKET_NAME=artboard-prod-private` is reused; no bucket
+or new mandatory credential. `UPLOAD_RECOVERY_WORKER_ENABLED=false` is the sole
+new optional API flag; a ManagedWorker tick is30s only after explicit activation.
+Default production workers remain false. Caller must operate/monitor cleanup and
+publication recovery before opening public uploads; no provider was accessed.
+
+Exactly one additive migration20261220170000_upload_quarantine and strict explicit
+grants additions. Initial roles.sql must not be rerun on transitioned R1. R1 SQL
+read compatibility does not make its missing private-original reader compatible.
+See [R3 production/routing/Resend contract](N37-R3-PRODUCTION-CONTRACT.md),
+[R3 upload decision](../../docs/observability/UPLOAD-LAUNCH-DECISION.md) and the
+identity-bound native acceptance runbook. Local qualification permits preparation
+of a verified transfer artifact; no deployment, migration, worker activation or
+public-launch approval follows from it. Native/provider/ingress/security gates
+remain. Shared Railway/Vercel TEST settings were not accessed or changed.

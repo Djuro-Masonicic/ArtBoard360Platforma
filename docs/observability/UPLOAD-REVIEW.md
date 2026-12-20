@@ -1,3 +1,54 @@
+# N3.7.R3 upload qualification ? current decision
+
+R3 supersedes the R2 decision below for NEW VPS uploads only. The full R2 review
+is preserved verbatim as historical evidence. Original reports and images remain
+unchanged. See UPLOAD-QUARANTINE-R3.md for the implemented lifecycle,
+CVE-REACHABILITY-R3.md for residual native/security risk and the R3 release report
+for final exact image identities, measured results and limitations.
+
+The three R2 defects have targeted source changes: signed PUTs now land in the
+existing private bucket and require owner-authenticated full validation and a
+separate immutable seal; original submission PDFs use current-reference-checked
+admin delivery; pending/failed submissions create NO public objects, and a durable
+fenced collector deletes only exact expired private keys. Publication of approved
+images has a retryable SQL outbox. This is not a redesign of Guest Base64 storage,
+payments, generators, user limits or the upload UI.
+
+**Upload/privacy local acceptance PASS; public launch remains NO-GO for external gates.**
+Do not infer historical public-PDF removal or native/provider acceptance from
+these source changes. Isolated synthetic qualification and a verified transfer
+artifact are permitted by the R3 task; they are distinct from deployment approval.
+
+Supported originals retain their exact bytes. JPEG aliases remain accepted.
+Encrypted PDF originals remain private attachments after recognized encryption
+structure; encrypted operators cannot be inspected without a password. No AV/CDR
+or malware-free guarantee. Approved image copies retain embedded metadata/EXIF;
+public publication is intentional but is not metadata sanitization. The bounded
+same-UID decoder is not a separate OS security boundary against a decoder RCE.
+
+The final API/Web upload fixture passed41 recorded scenarios, plus7 actual-API
+content/parser/CSV tests. Evidence:
+`.data/artboard-security-26c6a739-e5e6-4571-9728-435b8057e7ce/`.
+Maximum submission293607877HTTP bytes201 in19.680s; concurrent maximum201/503/503;
+revision25files262149320bytes201; Guest/Web33images34610667bytes200; editor/Web64
+images67126505bytes200. Final API cgroup memory.peak912289792bytes/PIDpeak40,
+Web323854336bytes/PIDpeak18. Node maxRSS807244KiB is a different sampled measure,
+not the total container peak. Real providers=false. Tests use valid padded image/
+PDF fixtures (not maximum-resolution diverse artwork), plus damaged, false-MIME,
+forged-signature and81M-pixel normalized-input rejection. No universal original
+pixel cap was silently introduced. The compiler/build, enabled/disabled profile,
+private original, signed replay, late PUT tombstone, publication failure and admin
+audit paths are separately recorded in final acceptance.
+
+One additive migration, two upload journal tables and integrity triggers are
+required. R1 reads the additive schema but cannot serve R3 private pending files:
+SQL compatibility is NOT a full functional rollback. Keep maintenance503 until
+native ingress/provider/privacy/security-owner gates are separately closed.
+
+---
+
+## Preserved R2 report
+
 # N3.7.R2 upload qualification and minimal remediation
 
 Decision on 20 December 2026: **NO-GO for unrestricted public uploads**. Memory,

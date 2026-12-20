@@ -1,3 +1,36 @@
+# N3.7.R3 upload launch decision
+
+**GO for separately authorized isolated native VPS qualification. NO-GO for public
+launch.** Final local upload/privacy acceptance passed against compiled API/Web
+release `artboard-phase1-1f46856c95`, built source
+`f675adf29bc3d9e551caa2b530742bae848b7adc`, fingerprint
+`403afdcb3069c56bbc360629e6cd67acd9a230df42819b16fbc5db1851bcd38e`.
+This does not authorize a VPS connection, deployment, provider access or worker
+activation. The R3 transfer bundle has been exported after final local regressions and all
+five exact-image scans/SBOMs passed. Its manifest/SHA256 and native runbook are
+recorded in RELEASE-ACCEPTANCE-R3.md. Public-launch gates below remain open.
+
+| Gate | R3 evidence / decision | Remaining closure |
+|---|---|---|
+| Signed upload bypass | CLOSED IN NEW VPS SOURCE + LOCAL QUALIFICATION: private incoming PUT <=300s with MIME/length binding, authenticated owner completion, full actual-byte validation, immutable separate sealed copy; overwritten incoming bytes do not alter accepted bytes. Concurrent201/503 and replay produce one artwork. | Actual authorized R2/browser CORS, signature/content-length and conditional-write semantics. No real provider was contacted. |
+| Public original submission PDF | CLOSED FOR NEW VPS SUBMISSIONS: private original; admin-only current-reference reader and cookie BFF; anonymous/artist401, admin200, foreign404; no-store/nosniff/attachment/CSP. Approval does not publish PDF. | Inventory old public PDF keys; separately authorize copy/verify/reference update/delete/CDN invalidation, or prove no affected historical objects. Changing response URLs alone cannot revoke old public URLs. |
+| Failed/abandoned public objects | CLOSED FOR NEW SUBMISSION FLOW: zero public writes while pending; failure test zero public/private orphans after cleanup. OPEN expiry, row-lock fencing, conditional seals, durable publication intent, private-key-only collector and retained tombstone reaping tested. | Approve operation/monitoring of cleanup worker or scheduled manual recovery. Initial worker remains false. Existing historical public orphans are not automatically inventoried/deleted. |
+| Content/MIME | Full PNG/JPEG/WebP/AVIF decode and PDF structure/operator parse; forged-signature PNG400; corrupted/truncated and MIME lies rejected. Original bytes not resized/re-encoded. JPEG aliases preserved. | PDF validation is not AV/CDR; encrypted originals have recognized encryption structure but opaque operators. Same-UID native decoder is not an OS sandbox; vendor codec/SBOM risk needs owner disposition. |
+| Legitimate limits / memory | 28x10MiB201 (293607877 HTTP bytes),25 revision201,33 Guest and64 editor200. Three maximum submissions201/503/503. API cgroup peak912289792 bytes (~870MiB), PIDpeak40; Web peak323854336 bytes, PIDpeak18; no OOM in these runs. Abort/recovery, fake content, auth/ownership before costly routes, signed expiry/stream abort/outbox recovery all passed. | Synthetic fixtures and mocked provider retention are not worst-case native-host benchmarks. Native slow client/codec mix/rate/ingress and multi-process admission qualification remains. No lower counts or quality. |
+| Additive SQL / rollback | One migration `20261220170000_upload_quarantine`, two tables +integrity trigger/function; no historical rewrite. | R1 SQL reads remain compatible, but R1 cannot serve R3 private pending files. After R3 writes preserve an R3-compatible reader or maintenance; no down migration/drop/old-backup overwrite. |
+| Ingress / JSON / media | Exact raw API +Web/BFF routing, methods, auth, body/time budgets in N37-R3-PRODUCTION-CONTRACT.md. | Host Nginx, JSON/data-URI branches, public media headers, private bucket non-publicness and actual provider behavior require independently authorized validation; no production config was inspected. |
+| Seven CVEs / native SBOM | Exact five-image scans and vendor matrix in CVE-REACHABILITY-R3.md / release report, no suppression. | Security-owner FIX/MITIGATE/explicit ACCEPT decisions and bundled native provenance limits remain public-launch gates. Nonroot alone is not non-reachability proof. |
+
+Full implementation and measured evidence: UPLOAD-QUARANTINE-R3.md,
+UPLOAD-REVIEW.md, RELEASE-ACCEPTANCE-R3.md and the identity-bound native runbook.
+No other account, upload UI, business limits, renderer fidelity, billing/payment,
+Guest snapshot design or shared TEST defaults changed. No real mail/payment/R2/DB
+provider call or production secret was used. Keep maintenance503 active.
+
+---
+
+## Preserved R2 decision (historical, superseded for new R3 uploads)
+
 # N3.7.R2 public upload launch decision
 
 **NO-GO for unrestricted launch.** Local source remediation and byte-envelope
