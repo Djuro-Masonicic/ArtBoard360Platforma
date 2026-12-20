@@ -31,7 +31,7 @@ import {
   UpdatePortfolioProjectDto,
 } from "./portfolio-projects.dto";
 import { PortfolioProjectsService } from "./portfolio-projects.service";
-import { PortfolioAccessGuard } from "./portfolio-access.guard";
+import { PortfolioAccessGuard, PortfolioUploadGuard } from "./portfolio-access.guard";
 import { PortfolioPreviewProcessingGuard } from "./portfolio-commerce.controller";
 import { PortfolioRevisionDto } from "./portfolio-collections.dto";
 import type { Response } from "express";
@@ -75,7 +75,7 @@ export class PortfolioProjectsController {
   // Saved-draft image uploads require the authenticated owner. Guest files
   // remain in the browser until transient preview or explicit checkout.
   @Post("public/:id/artworks/upload")
-  @UseGuards(PortfolioAccessGuard)
+  @UseGuards(PortfolioAccessGuard, PortfolioUploadGuard)
   @UseInterceptors(
     FileInterceptor("file", {
       storage: memoryStorage(),
@@ -94,7 +94,7 @@ export class PortfolioProjectsController {
   }
 
   @Post("public/:id/profile-image")
-  @UseGuards(PortfolioAccessGuard)
+  @UseGuards(PortfolioAccessGuard, PortfolioUploadGuard)
   @UseInterceptors(
     FileInterceptor("file", {
       storage: memoryStorage(),
@@ -113,7 +113,7 @@ export class PortfolioProjectsController {
   }
 
   @Post("public/:id/collection-cover")
-  @UseGuards(PortfolioAccessGuard)
+  @UseGuards(PortfolioAccessGuard, PortfolioUploadGuard)
   @UseInterceptors(
     FileInterceptor("file", {
       storage: memoryStorage(),
@@ -132,7 +132,7 @@ export class PortfolioProjectsController {
   }
 
   @Post("public/:id/cover-image")
-  @UseGuards(PortfolioAccessGuard)
+  @UseGuards(PortfolioAccessGuard, PortfolioUploadGuard)
   @UseInterceptors(FileInterceptor("file", {
     storage: memoryStorage(), limits: { fileSize: env.maxUploadFileSizeBytes },
   }))

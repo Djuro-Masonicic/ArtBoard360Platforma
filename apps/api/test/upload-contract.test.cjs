@@ -35,3 +35,15 @@ test('Compiled VPS multipart admission is shared, precedes buffering, and recove
   await new Promise(r=>setTimeout(r,80));assert.equal((await fetch(url+'/upload-test/first',{method:'POST',body:form()})).status,201);
  }finally{await app.close()}
 });
+
+test('Saved portfolio upload ownership runs before multipart; unset TEST guard compatibility retained',async()=>{
+ delete process.env.ARTBOARD_DEPLOYMENT_PROFILE;
+ Object.assign(process.env,{NODE_ENV:'test',APP_ENV:'test',DATABASE_URL:'postgresql://synthetic:synthetic@127.0.0.1:1/unused',R2_ACCOUNT_ID:'fixture',R2_ACCESS_KEY_ID:'fixture',R2_SECRET_ACCESS_KEY:'fixture',R2_BUCKET_NAME:'fixture',R2_PUBLIC_URL:'https://fixture.invalid'});
+ const {PortfolioUploadGuard}=require(path.resolve('apps/api/dist/src/modules/portfolio-projects/portfolio-access.guard.js'));
+ let lookups=0,authenticated=false;const request={params:{id:'10000000-0000-4000-8000-000000000001'}};const context={switchToHttp:()=>({getRequest:()=>request})};
+ const auth={canActivate:async()=>{if(!authenticated)throw Error('Unauthenticated');request.artistUser={id:'owner'}}};
+ const db={portfolioProject:{findFirst:async query=>{lookups++;assert.equal(query.where.artistAccountId,'owner');return authenticated==='owned'?{id:request.params.id}:null}}};
+ const guard=new PortfolioUploadGuard(auth,db);process.env.ARTBOARD_DEPLOYMENT_PROFILE='vps';await assert.rejects(guard.canActivate(context));assert.equal(lookups,0);
+ authenticated=true;await assert.rejects(guard.canActivate(context));assert.equal(lookups,1);authenticated='owned';assert.equal(await guard.canActivate(context),true);assert.equal(lookups,2);
+ delete process.env.ARTBOARD_DEPLOYMENT_PROFILE;authenticated=false;assert.equal(await guard.canActivate(context),true);assert.equal(lookups,2);process.env.ARTBOARD_DEPLOYMENT_PROFILE='vps';
+});
