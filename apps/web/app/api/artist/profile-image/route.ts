@@ -1,3 +1,4 @@
+import { uploadBudgets, withUploadBudget } from "@/lib/upload-admission";
 import { NextResponse } from "next/server";
 
 import { getArtistSessionToken, getArtistSessionUser } from "@/lib/artist-session";
@@ -19,39 +20,41 @@ export async function POST(request: Request) {
     );
   }
 
-  const incomingFormData = await request.formData();
-  const file = incomingFormData.get("file");
+  return withUploadBudget(request, uploadBudgets.single, async (request) => {
+    const incomingFormData = await request.formData();
+    const file = incomingFormData.get("file");
 
-  if (!(file instanceof File)) {
-    return NextResponse.json(
+    if (!(file instanceof File)) {
+      return NextResponse.json(
+        {
+          message: "Profilna slika je obavezna.",
+        },
+        { status: 400 },
+      );
+    }
+
+    const formData = new FormData();
+    formData.set("file", file);
+
+    const response = await fetch(
+      new URL(`/artists/${session.user.artistId}/profile-image`, serverEnv.apiBaseUrl),
       {
-        message: "Profilna slika je obavezna.",
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+        body: formData,
+        cache: "no-store", signal: request.signal,
       },
-      { status: 400 },
     );
-  }
 
-  const formData = new FormData();
-  formData.set("file", file);
+    const responseText = await response.text();
 
-  const response = await fetch(
-    new URL(`/artists/${session.user.artistId}/profile-image`, serverEnv.apiBaseUrl),
-    {
-      method: "POST",
+    return new NextResponse(responseText, {
+      status: response.status,
       headers: {
-        Authorization: `Bearer ${token}`,
+        "Content-Type": response.headers.get("content-type") ?? "application/json",
       },
-      body: formData,
-      cache: "no-store",
-    },
-  );
-
-  const responseText = await response.text();
-
-  return new NextResponse(responseText, {
-    status: response.status,
-    headers: {
-      "Content-Type": response.headers.get("content-type") ?? "application/json",
-    },
+  });
   });
 }

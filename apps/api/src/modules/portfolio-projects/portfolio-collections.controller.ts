@@ -1,5 +1,5 @@
 import { Body, Controller, Get, Header, Param, ParseUUIDPipe, Post, Req, Res, UploadedFile, UseGuards, UseInterceptors } from "@nestjs/common";
-import { FileInterceptor } from "@nestjs/platform-express";
+import { FileInterceptor } from "../../common/uploads/multipart";
 import { memoryStorage } from "multer";
 import type { Response } from "express";
 import { env } from "../../config/env";

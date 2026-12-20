@@ -12,7 +12,7 @@ import {
   UseInterceptors,
   Header,
 } from "@nestjs/common";
-import { FileFieldsInterceptor } from "@nestjs/platform-express";
+import { FileFieldsInterceptor } from "../../common/uploads/multipart";
 import { memoryStorage } from "multer";
 
 import { env } from "../../config/env";

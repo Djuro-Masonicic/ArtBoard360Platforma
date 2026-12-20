@@ -1,5 +1,5 @@
 import { Body, Controller, Get, Header, Param, Post, Query, Req, Res, UploadedFiles, UseGuards, UseInterceptors, BadRequestException, Injectable, CanActivate, ExecutionContext } from "@nestjs/common";
-import { FilesInterceptor } from "@nestjs/platform-express";
+import { FilesInterceptor } from "../../common/uploads/multipart";
 import { memoryStorage } from "multer";
 import { IsString, MaxLength } from "class-validator";
 import type { Response } from "express";

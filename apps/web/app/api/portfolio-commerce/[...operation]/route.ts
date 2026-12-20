@@ -1,3 +1,4 @@
+import { uploadBudgets, withUploadBudget } from "@/lib/upload-admission";
 import { cookies } from "next/headers";
 import { serverEnv } from "@/lib/env";
 import { getArtistSessionToken } from "@/lib/artist-session";
@@ -17,29 +18,31 @@ export async function POST(request: Request, { params }: { params: Promise<{ ope
     if (response.ok) (await cookies()).set(`portfolio_delivery_${purchase.id}`, body.deliverySecret!, { httpOnly: true, sameSite: "strict", secure: process.env.NODE_ENV === "production", path: `/api/portfolio-commerce/purchases/${purchase.id}`, maxAge: 7 * 86400 });
     return Response.json(purchase, { status: response.status, headers: { "Cache-Control": "no-store" } });
   }
-  if (Number(request.headers.get("content-length") || 0) > 35 * 1024 * 1024) return new Response(null, { status: 413 });
-  // Bound chunked requests too, before decoding multipart data.
-  const reader = request.body?.getReader(), chunks: Uint8Array[] = []; let size = 0;
-  if (!reader) return new Response(null, { status: 400 });
-  for (;;) { const next = await reader.read(); if (next.done) break; size += next.value.length; if (size > 35 * 1024 * 1024) { await reader.cancel(); return new Response(null, { status: 413 }); } chunks.push(next.value); }
-  const bytes = Buffer.concat(chunks.map(chunk => Buffer.from(chunk)));
-  let form: FormData;
-  try { form = await new Request(request.url, { method: "POST", headers: { "Content-Type": request.headers.get("content-type") ?? "" }, body: bytes }).formData(); } catch { return new Response(null, { status: 400 }); }
-  const query = new URLSearchParams();if(operation==="guest/live-preview") for(const key of ["detail","paged"])if(new URL(request.url).searchParams.get(key)==="1")query.set(key,"1");
-  const previewSession = operation === "guest/live-preview" ? await getArtistSessionToken() : null;
-  const target = previewSession ? "portfolio-projects/editor/standalone-preview" : `portfolio-commerce/${operation}`;
-  let response = await fetch(`${serverEnv.apiBaseUrl}/${target}${query.size ? `?${query}` : ""}`, { method: "POST", body: form, cache: "no-store",
-    ...(previewSession ? { headers: { Authorization: `Bearer ${previewSession}` } } : {}) });
-  // An expired login still permits the ordinary marked anonymous preview.
-  if (previewSession && response.status === 401) response = await fetch(`${serverEnv.apiBaseUrl}/portfolio-commerce/${operation}${query.size ? `?${query}` : ""}`, { method: "POST", body: form, cache: "no-store" });
-  if (operation === "guest/purchase" && response.ok) {
-    const purchase = await response.json(), secret = String(form.get("deliverySecret") ?? "");
-    (await cookies()).set(`portfolio_delivery_${purchase.id}`, secret, { httpOnly: true, sameSite: "strict", secure: process.env.NODE_ENV === "production", path: `/api/portfolio-commerce/purchases/${purchase.id}`, maxAge: 7 * 86400 });
-    return Response.json(purchase, { headers: { "Cache-Control": "no-store" } });
-  }
-  const headers = new Headers({ "Cache-Control": "no-store" });
-  for (const name of ["Content-Type", "Content-Disposition", "X-Portfolio-Page-Count", "X-Portfolio-Watermarked", "X-Content-Type-Options", "Server-Timing"]) { const value = response.headers.get(name); if (value) headers.set(name, value); }
-  return new Response(response.body, { status: response.status, headers });
+  return withUploadBudget(request, uploadBudgets.guest, async (request) => {
+    if (Number(request.headers.get("content-length") || 0) > 35 * 1024 * 1024) return new Response(null, { status: 413 });
+    // Bound chunked requests too, before decoding multipart data.
+    const reader = request.body?.getReader(), chunks: Uint8Array[] = []; let size = 0;
+    if (!reader) return new Response(null, { status: 400 });
+    for (;;) { const next = await reader.read(); if (next.done) break; size += next.value.length; if (size > 35 * 1024 * 1024) { await reader.cancel(); return new Response(null, { status: 413 }); } chunks.push(next.value); }
+    const bytes = Buffer.concat(chunks);
+    let form: FormData;
+    try { form = await new Request(request.url, { method: "POST", headers: { "Content-Type": request.headers.get("content-type") ?? "" }, body: bytes }).formData(); } catch { return new Response(null, { status: 400 }); }
+    const query = new URLSearchParams();if(operation==="guest/live-preview") for(const key of ["detail","paged"])if(new URL(request.url).searchParams.get(key)==="1")query.set(key,"1");
+    const previewSession = operation === "guest/live-preview" ? await getArtistSessionToken() : null;
+    const target = previewSession ? "portfolio-projects/editor/standalone-preview" : `portfolio-commerce/${operation}`;
+    let response = await fetch(`${serverEnv.apiBaseUrl}/${target}${query.size ? `?${query}` : ""}`, { method: "POST", body: form, cache: "no-store", signal: request.signal,
+      ...(previewSession ? { headers: { Authorization: `Bearer ${previewSession}` } } : {}) });
+    // An expired login still permits the ordinary marked anonymous preview.
+    if (previewSession && response.status === 401) response = await fetch(`${serverEnv.apiBaseUrl}/portfolio-commerce/${operation}${query.size ? `?${query}` : ""}`, { method: "POST", body: form, cache: "no-store", signal: request.signal });
+    if (operation === "guest/purchase" && response.ok) {
+      const purchase = await response.json(), secret = String(form.get("deliverySecret") ?? "");
+      (await cookies()).set(`portfolio_delivery_${purchase.id}`, secret, { httpOnly: true, sameSite: "strict", secure: process.env.NODE_ENV === "production", path: `/api/portfolio-commerce/purchases/${purchase.id}`, maxAge: 7 * 86400 });
+      return Response.json(purchase, { headers: { "Cache-Control": "no-store" } });
+    }
+    const headers = new Headers({ "Cache-Control": "no-store" });
+    for (const name of ["Content-Type", "Content-Disposition", "X-Portfolio-Page-Count", "X-Portfolio-Watermarked", "X-Content-Type-Options", "Server-Timing"]) { const value = response.headers.get(name); if (value) headers.set(name, value); }
+    return new Response(response.body, { status: response.status, headers });
+  });
 }
 export async function GET(request: Request, { params }: { params: Promise<{ operation: string[] }> }) {
   const operation = (await params).operation.join("/");

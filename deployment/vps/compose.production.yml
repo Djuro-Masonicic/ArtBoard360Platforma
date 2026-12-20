@@ -60,6 +60,7 @@ services:
     env_file: ["${ARTBOARD_CONFIG_DIR:-/etc/artboard/application}/web.env"]
     environment:
       NODE_ENV: production
+      ARTBOARD_DEPLOYMENT_PROFILE: vps
       INTERNAL_API_BASE_URL: http://api:4000
       NODE_OPTIONS: "--max-old-space-size=768"
       NEXT_TELEMETRY_DISABLED: "1"

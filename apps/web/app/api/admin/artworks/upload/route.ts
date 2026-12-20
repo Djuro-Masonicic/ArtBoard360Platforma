@@ -1,3 +1,4 @@
+import { uploadBudgets, withUploadBudget } from "@/lib/upload-admission";
 import { NextResponse } from "next/server";
 
 import { getAdminSessionToken, getAdminSessionUser } from "@/lib/admin-session";
@@ -13,25 +14,27 @@ export async function POST(request: Request) {
     return NextResponse.json({ message: "Nedozvoljeno porijeklo zahtjeva." }, { status: 403 });
   }
 
-  const incoming = await request.formData();
-  const file = incoming.get("file");
-  if (!(file instanceof File)) {
-    return NextResponse.json({ message: "Rad koji uploadujes mora biti fajl." }, { status: 400 });
-  }
-  const formData = new FormData();
-  formData.set("file", file);
-  for (const field of ["artistId", "title", "description", "altText", "orderIndex", "isFeatured", "isBackground"]) {
-    const value = incoming.get(field);
-    if (typeof value === "string") formData.set(field, value);
-  }
-  const response = await fetch(new URL("/admin/artworks/upload", serverEnv.apiBaseUrl), {
-    method: "POST",
-    headers: { Authorization: `Bearer ${token}` },
-    body: formData,
-    cache: "no-store",
+  return withUploadBudget(request, uploadBudgets.single, async (request) => {
+    const incoming = await request.formData();
+    const file = incoming.get("file");
+    if (!(file instanceof File)) {
+      return NextResponse.json({ message: "Rad koji uploadujes mora biti fajl." }, { status: 400 });
+    }
+    const formData = new FormData();
+    formData.set("file", file);
+    for (const field of ["artistId", "title", "description", "altText", "orderIndex", "isFeatured", "isBackground"]) {
+      const value = incoming.get(field);
+      if (typeof value === "string") formData.set(field, value);
+    }
+    const response = await fetch(new URL("/admin/artworks/upload", serverEnv.apiBaseUrl), {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+      body: formData,
+      cache: "no-store", signal: request.signal,
   });
   return new NextResponse(await response.text(), {
     status: response.status,
     headers: { "Content-Type": response.headers.get("content-type") ?? "application/json" },
+  });
   });
 }

@@ -1,3 +1,4 @@
+import { validateSourceContent } from "../common/uploads/content";
 import { emitExisting as emit } from '../observability/telemetry';
 import {
   GetObjectCommand,
@@ -280,13 +281,14 @@ export class R2StorageService {
 
   async uploadFile(input: UploadFileInput): Promise<StoredObject> {
     this.validateUpload(input.fileSizeBytes, input.mimeType, input.entityType);
+    if (!input.visibility && !["portfolio-pdf", "promotion-png", "qr-card-png", "qr-card-pdf"].includes(input.entityType)) await validateSourceContent(input.body, input.mimeType, input.fileSizeBytes);
     const isPrivate = input.visibility === "private";
     if (isPrivate && !["portfolio-pdf", "qr-card-pdf", "qr-card-png", "promotion-png"].includes(input.entityType)) throw new BadRequestException("Unsupported private upload.");
     const bucket = isPrivate ? env.r2PrivatePdfBucketName : env.r2BucketName;
     if (!bucket || (isPrivate && bucket === env.r2BucketName)) throw new ServiceUnavailableException("Privatni PDF bucket mora biti podešen odvojeno od javnog storagea.");
 
     const path = this.buildStoragePath(input.recordId, input.entityType, input.fileName);
-    const normalizedBody = Buffer.isBuffer(input.body) ? Buffer.from(input.body) : Buffer.from(input.body);
+    const normalizedBody = Buffer.isBuffer(input.body) ? input.body : Buffer.from(input.body);
 
     for (let attempt = 1; attempt <= 2; attempt += 1) {
       try {
@@ -297,7 +299,9 @@ export class R2StorageService {
             Body: normalizedBody,
             ContentType: input.mimeType,
             ContentLength: input.fileSizeBytes,
+            ...(input.mimeType === "application/pdf" ? { ContentDisposition: "attachment" } : {}),
           }),
+          { abortSignal: AbortSignal.timeout(20_000) },
         );
 
         return {

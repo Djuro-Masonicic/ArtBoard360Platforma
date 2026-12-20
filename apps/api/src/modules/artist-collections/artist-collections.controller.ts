@@ -1,5 +1,5 @@
 import { Body, Controller, Delete, Get, Header, Param, ParseUUIDPipe, Patch, Post, Put, Req, UploadedFile, UseGuards, UseInterceptors } from "@nestjs/common";
-import { FileInterceptor } from "@nestjs/platform-express";
+import { FileInterceptor } from "../../common/uploads/multipart";
 import { memoryStorage } from "multer";
 import { env } from "../../config/env";
 import { ArtistAuthGuard, type ArtistRequest } from "../auth/artist-auth.guard";
