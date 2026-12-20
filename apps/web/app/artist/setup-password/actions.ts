@@ -17,19 +17,19 @@ export async function completeArtistSetupAction(
   const password = String(formData.get("password") ?? "");
   const confirmPassword = String(formData.get("confirmPassword") ?? "");
 
-  if (!token) {
+  if (!/^[a-f0-9]{64}$/.test(token)) {
     return {
       error: "Aktivacioni token nedostaje.",
     };
   }
 
-  if (!password || password.length < 8) {
+  if (!password || password.length < 8 || password.length > 128) {
     return {
       error: "Lozinka mora imati najmanje 8 znakova.",
     };
   }
 
-  if (!/[A-Za-z]/.test(password) || !/\d/.test(password)) {
+  if (!/\p{L}/u.test(password) || !/\p{N}/u.test(password)) {
     return {
       error: "Lozinka mora sadržati bar jedno slovo i jedan broj.",
     };

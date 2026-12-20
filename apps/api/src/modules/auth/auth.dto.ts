@@ -22,10 +22,13 @@ export class LoginArtistDto {
 
 export class CompleteArtistSetupDto {
   @IsString()
+  @Matches(/^[a-f0-9]{64}$/)
   token!: string;
 
   @IsString()
   @MinLength(8)
+  @MaxLength(128)
+  @Matches(/^(?=.*\p{L})(?=.*\p{N})[\s\S]+$/u)
   password!: string;
 }
 
@@ -45,14 +48,17 @@ export class ChangeArtistPasswordDto {
 
 export class ForgotArtistPasswordDto {
   @IsEmail()
+  @MaxLength(254)
   email!: string;
 }
 
 export class ResetArtistPasswordDto {
   @IsString()
+  @Matches(/^[a-f0-9]{64}$/)
   token!: string;
 
   @IsString()
   @MinLength(8)
+  @MaxLength(128)
   password!: string;
 }

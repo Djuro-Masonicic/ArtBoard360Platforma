@@ -2,10 +2,10 @@ import { emitExisting as emit } from '../../observability/telemetry';
 import { audit } from '../../observability/database';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
 import { ArtistSubmissionStatus, Prisma, SocialPlatform } from "@prisma/client";
-import { randomBytes, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { PaginatedResponse } from "../../common/dto/pagination-query.dto";
 import { createSlug } from "../../common/utils/text";
-import { hashPassword } from "../auth/auth-crypto";
+import { issueArtistActivation } from "../auth/artist-activation";
 import { env } from "../../config/env";
 import { ResendMailService } from "../../mail/resend-mail.service";
 import { PrismaService } from "../../prisma/prisma.service";
@@ -361,8 +361,8 @@ export class ArtistSubmissionsService {
       | {
           email: string;
           artistName: string;
-          loginUrl: string;
-          temporaryPassword: string;
+          activationUrl: string;
+          expiresAt: Date;
         }
       | null = null;
 
@@ -900,27 +900,29 @@ export class ArtistSubmissionsService {
       });
     }
 
-    const temporaryPassword = generateTemporaryArtistPassword();
     const artistAccount = await tx.artistAccount.create({
       data: {
         artistId: artist.id,
         email: normalizedEmail,
         name: input.dto.fullName.trim(),
-        passwordHash: await hashPassword(temporaryPassword),
-        mustChangePassword: true,
+        passwordHash: null,
+        mustChangePassword: false,
         subscription: {
           create: {},
         },
       },
     });
 
+    const activation = await issueArtistActivation(tx, artistAccount.id);
+    const activationUrl = new URL('/artist/activate', env.siteBaseUrl);
+    activationUrl.hash = 'token='+activation.token;
     return {
       artistId: artist.id,
       artistSetupInvite: {
         email: artistAccount.email,
         artistName: artist.name,
-        loginUrl: `${env.siteBaseUrl.replace(/\/+$/, "")}/artist/login`,
-        temporaryPassword,
+        activationUrl: activationUrl.toString(),
+        expiresAt: activation.expiresAt,
       },
     };
   }
@@ -983,8 +985,4 @@ function inferSocialPlatformFromUrl(url: string): SocialPlatform {
 
 function sleep(milliseconds: number) {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
-}
-
-function generateTemporaryArtistPassword() {
-  return `Art${randomBytes(4).toString("hex")}#`;
 }

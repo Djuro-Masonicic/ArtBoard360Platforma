@@ -4,13 +4,24 @@ Branch: `feat/observability-analytics`. Worktree: `.data/observability-analytics
 Base: `e37fa9c2ed434714bccc0376fd6da44ab000dd59`.
 
 This is an isolated development change, not part of the frozen integration
-release. No commit, merge, push, deployment, production database connection,
-provider request, real ENV read or application image build is performed here.
+release. Phase A was preserved in local checkpoint
+`8656e8676b47658fcc0d67c0a8b996db4fa44136`; subsequent analytics/report work is
+uncommitted. No merge, push, deployment, production database connection,
+provider request, real ENV read or application image build was performed.
 The five final Docker images and their receipts are not changed. Source changes
 here require their own future build/review/acceptance; the old receipt cannot be
 used to assert this branch's identity.
 
 ## Implemented
+
+Additional email-routing/privacy acceptance corrections are described in
+[EMAIL-SECURITY.md](EMAIL-SECURITY.md), with the updated runtime/TEST compatibility
+contract in [ENVIRONMENT.md](ENVIRONMENT.md). Administrative destinations have no
+hardcoded fallback; SDK failures and all legacy mail diagnostics are sanitized
+with capture ON and OFF. The new fixed mail-operation metadata requires the
+additive `20261220210000_email_diagnostics_allowlist` migration before DB capture.
+Temporary-password, auth-key rotation and sensitive-link tracking risks remain
+explicitly documented; no authentication or delivery-grant redesign is included.
 
 - Fixed event catalog, metadata allowlist, safe error-code classification and
   bounded JSON output. No raw exception messages/stacks, request bodies, headers,
@@ -62,6 +73,10 @@ used to assert this branch's identity.
   server stdout events, not remotely ingested rows in ApplicationError.
 
 ## Not implemented / not claimed
+
+This section records the original Logs MVP boundary. The later analytics MVP,
+updated tests and remaining limits are documented in ANALYTICS.md and
+RELEASE-READINESS.md; those reports supersede the original analytics exclusion.
 
 User/Feature Analytics, DAU/WAU/MAU, visitor tracking, client error ingestion,
 Resend delivery/bounce webhooks, payment/billing telemetry, reliable activity

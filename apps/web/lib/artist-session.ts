@@ -67,5 +67,7 @@ export async function requireArtistSession() {
     redirect("/artist/login");
   }
 
+  if(session.user.mustChangePassword)redirect('/artist/change-password');
+
   return session;
 }

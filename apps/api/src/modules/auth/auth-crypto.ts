@@ -8,6 +8,7 @@ interface SignedTokenPayload {
   email: string;
   exp: number;
   kind: "admin" | "artist";
+  sessionVersion?: number;
 }
 
 /**

@@ -33,7 +33,7 @@ export class GlobalHttpExceptionFilter implements ExceptionFilter {
         response.status(HttpStatus.CONFLICT).json({
           statusCode: HttpStatus.CONFLICT,
           message: "A unique field already exists with this value.",
-          path: request.url,
+          path: routeTemplate(request.route?.path),
           timestamp: new Date().toISOString(),
         });
         return;
@@ -51,7 +51,7 @@ export class GlobalHttpExceptionFilter implements ExceptionFilter {
           typeof payload === "string"
             ? payload
             : (payload as { message?: string | string[] }).message ?? exception.message,
-        path: request.url,
+        path: routeTemplate(request.route?.path),
         timestamp: new Date().toISOString(),
       });
       return;
@@ -62,7 +62,7 @@ export class GlobalHttpExceptionFilter implements ExceptionFilter {
     response.status(HttpStatus.INTERNAL_SERVER_ERROR).json({
       statusCode: HttpStatus.INTERNAL_SERVER_ERROR,
       message: "Internal server error",
-      path: request.url,
+      path: routeTemplate(request.route?.path),
       timestamp: new Date().toISOString(),
     });
   }

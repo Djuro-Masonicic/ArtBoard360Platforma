@@ -34,7 +34,7 @@ test('Public admission -> admin edit -> approval creates exactly one profile/acc
  r=await admin('/artist-submissions/'+submission.id);assert.equal(r.status,200);submission=r.body;
  const before=await h.db.artist.count();r=await admin('/artist-submissions/'+submission.id,'PATCH',review(submission));assert.equal(r.status,200,JSON.stringify(r.body));assert.equal(r.body.status,'APPROVED');assert.equal(await h.db.artist.count(),before+1);
  const notices=h.messages.filter(m=>m.kind==='sendArtistAccountSetupEmail');assert.equal(notices.length,1);assert.equal(notices[0].email,'applicant@example.invalid');
- const auth=await h.request('/auth/artist/login',{method:'POST',body:{email:notices[0].email,password:notices[0].temporaryPassword}});assert.equal(auth.status,201);
+ assert(!('temporaryPassword' in notices[0]));const activation=new URL(notices[0].activationUrl).hash.slice('#token='.length);assert.match(activation,/^[a-f0-9]{64}$/);const auth=await h.request('/auth/artist/setup-password',{method:'POST',body:{token:activation,password:'ChosenByRecipient123!'}});assert.equal(auth.status,201);
  const published=await h.request('/artists/'+r.body.approvedArtist.slug);assert.equal(published.status,200);assert.equal(published.body.email,null);assert.equal(published.body.artworks.length,7);
  const stale=await admin('/artist-submissions/'+submission.id,'PATCH',review(submission));assert.equal(stale.status,409);
  r=await admin('/artist-submissions/'+submission.id,'PATCH',review(r.body));assert.equal(r.status,200);assert.equal(await h.db.artist.count(),before+1);assert.equal(h.messages.filter(m=>m.kind==='sendArtistAccountSetupEmail').length,1);

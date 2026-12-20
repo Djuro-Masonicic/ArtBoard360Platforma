@@ -1,12 +1,12 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { LoggerService } from '@nestjs/common';
-import { catalog, type EventName } from './event-catalog';
+import { catalog, mailOperations, type MailOperation, type EventName } from './event-catalog';
 import { isUuid, readObservabilityConfig } from './config';
 import { requestContext, type ObservationContext } from './request-context';
 import { readAppEnvironment } from '../config/app-environment';
 
 export const observationConfig = readObservabilityConfig();
-const errorCodes = new Set(['ETIMEDOUT', 'ECONNRESET', 'ECONNREFUSED', 'ENOTFOUND', 'EPIPE', 'P2002', 'P2010', 'P2024', 'P2028', 'P1001', '42P01', '57014', '55P03', '28P01', 'AbortError', 'TypeError', 'RangeError']);
+const errorCodes = new Set(['ETIMEDOUT', 'ECONNRESET', 'ECONNREFUSED', 'ENOTFOUND', 'EPIPE', 'P2002', 'P2010', 'P2024', 'P2028', 'P1001', '42P01', '57014', '55P03', '28P01', 'AbortError', 'TypeError', 'RangeError', 'EMAIL_CONFIGURATION', 'EMAIL_PROVIDER_AUTH', 'EMAIL_PROVIDER_VALIDATION', 'EMAIL_PROVIDER_RATE_LIMIT', 'EMAIL_PROVIDER_UNAVAILABLE', 'EMAIL_PROVIDER_UNKNOWN']);
 export function classifyError(error: unknown): string {
   // Do not evaluate arbitrary getters, serialize Error/cause, or copy messages.
   try {
@@ -27,6 +27,7 @@ export type EventInput = ObservationContext & {
   service?: 'api' | 'worker'; error?: unknown; durationMs?: number; attempt?: number;
   entityId?: string; statusCode?: number; method?: string;
   droppedErrors?: number; queueSize?: number;
+  mailOperation?: MailOperation;
   state?: 'enabled' | 'disabled' | 'draining' | 'stopped';
 };
 export type SafeEvent = {
@@ -49,6 +50,7 @@ export function safeEvent(name: EventName, input: EventInput = {}, context = req
   if (['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'].includes(input.method ?? '')) metadata.method = input.method!;
   if (Number.isInteger(input.statusCode) && input.statusCode! >= 100 && input.statusCode! <= 599) metadata.statusCode = input.statusCode!;
   if (['enabled', 'disabled', 'draining', 'stopped'].includes(input.state ?? '')) metadata.state = input.state!;
+  if (mailOperations.includes(input.mailOperation!)) metadata.mailOperation = input.mailOperation!;
   for (const field of ['droppedErrors', 'queueSize'] as const) { const value = integer(input[field], 2_147_483_647); if (value !== null) metadata[field] = value; }
   return {
     id: randomUUID(), occurredAt: new Date().toISOString(), service: input.service === 'worker' ? 'worker' : 'api',

@@ -19,8 +19,8 @@ export function ArtistSetupPasswordForm({ token }: { token: string }) {
   const [clientError, setClientError] = useState<string | null>(null);
   const { showAlert } = useUiFeedback();
 
-  const hasMinLength = password.length >= 8;
-  const hasLetterAndNumber = /[A-Za-z]/.test(password) && /\d/.test(password);
+  const hasMinLength = password.length >= 8 && password.length <= 128;
+  const hasLetterAndNumber = /\p{L}/u.test(password) && /\p{N}/u.test(password);
   const passwordsMatch = confirmPassword.length > 0 && password === confirmPassword;
   const error = clientError ?? state.error;
 
@@ -67,6 +67,7 @@ export function ArtistSetupPasswordForm({ token }: { token: string }) {
           autoComplete="new-password"
           className={`${styles.input} ${error && (!hasMinLength || !hasLetterAndNumber) ? styles.inputError : ""}`}
           id="setup-password"
+          maxLength={128}
           name="password"
           onChange={(event) => setPassword(event.target.value)}
           placeholder="••••••••"
@@ -82,6 +83,7 @@ export function ArtistSetupPasswordForm({ token }: { token: string }) {
           autoComplete="new-password"
           className={`${styles.input} ${error && !passwordsMatch ? styles.inputError : ""}`}
           id="setup-confirm-password"
+          maxLength={128}
           name="confirmPassword"
           onChange={(event) => setConfirmPassword(event.target.value)}
           placeholder="••••••••"

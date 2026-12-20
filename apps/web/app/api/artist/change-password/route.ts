@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 
-import { getArtistSessionToken } from "@/lib/artist-session";
+import { getArtistSessionToken, setArtistSessionToken } from "@/lib/artist-session";
 import { serverEnv } from "@/lib/env";
 
 /**
@@ -32,6 +32,12 @@ export async function POST(request: Request) {
   });
 
   const responseText = await response.text();
+  if(response.ok){
+    const result=JSON.parse(responseText);
+    if(typeof result.token!=='string')return NextResponse.json({message:'Session update unavailable'},{status:503});
+    await setArtistSessionToken(result.token);
+    return NextResponse.json({success:true,message:result.message},{headers:{'Cache-Control':'no-store'}});
+  }
 
   return new NextResponse(responseText, {
     status: response.status,

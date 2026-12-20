@@ -1,4 +1,4 @@
-import { CanActivate, ExecutionContext, Injectable, UnauthorizedException } from "@nestjs/common";
+import { CanActivate, ExecutionContext, Injectable, UnauthorizedException, ForbiddenException } from "@nestjs/common";
 import type { Request } from "express";
 
 import { AuthService, type ArtistSessionUser } from "./auth.service";
@@ -26,6 +26,9 @@ export class ArtistAuthGuard implements CanActivate {
     }
 
     request.artistUser = await this.authService.getAuthenticatedArtistUser(accessToken);
+    if(request.artistUser.mustChangePassword && !['/auth/artist/me','/auth/artist/change-password'].includes(request.path.replace(/\/$/,''))) {
+      throw new ForbiddenException('Change your temporary password before using this account.');
+    }
     verifiedActor('ARTIST', request.artistUser.id);
     return true;
   }

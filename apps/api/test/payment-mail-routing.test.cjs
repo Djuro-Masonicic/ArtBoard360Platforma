@@ -9,9 +9,9 @@ const {env}=require('../src/config/env'),{ResendMailService}=require('../src/mai
 const {buildPaymentReceipt}=require('../src/modules/payments/payment-receipt');
 const id='00000000-0000-4000-8000-000000000001',now=new Date('2026-12-15T18:00:00Z');
 const common={purchaseId:id,email:'buyer@example.invalid',amountCents:490,currency:'EUR',paidAt:now,orderUrl:'https://example.invalid/order',testPayment:true};
-beforeEach(()=>{env.resendNotificationsFromEmail=undefined;env.resendPaymentsFromEmail=undefined;env.resendAccountsFromEmail=undefined;env.appEnv='staging';env.allsecureSandboxEnabled=true;env.allsecureApiOrigin='https://asxgw.paymentsandbox.cloud';env.paymentTestCopyEmail='copy@example.invalid';env.emailTestRecipient='old-sink@example.invalid';});
+beforeEach(()=>{env.adminNotificationEmail='admin@example.invalid';env.resendNotificationsFromEmail=undefined;env.resendPaymentsFromEmail=undefined;env.resendAccountsFromEmail=undefined;env.appEnv='staging';env.allsecureSandboxEnabled=true;env.allsecureApiOrigin='https://asxgw.paymentsandbox.cloud';env.paymentTestCopyEmail='copy@example.invalid';env.emailTestRecipient='old-sink@example.invalid';});
 function transport(){const messages=[],mail=new ResendMailService();mail.client={emails:{send:async(body,options)=>{messages.push({body,options});return{data:{id:'synthetic'}};}}};return{mail,messages};}
-const activation={artistName:'Test Artist',email:'new-artist@example.invalid',loginUrl:'https://example.invalid/artist/login',temporaryPassword:'synthetic-temporary-password'};
+const activation={artistName:'Test Artist',email:'new-artist@example.invalid',activationUrl:'https://example.invalid/artist/activate#token='+'a'.repeat(64),expiresAt:now};
 
 test('purpose-specific senders cover payments, account lifecycle and general notifications without changing recipients or copies',async()=>{
  const {mail,messages}=transport();env.emailTestRecipient=undefined;env.adminNotificationEmail='admin@example.invalid';
@@ -49,7 +49,7 @@ test('approved account credentials go only to the new artist and do not require 
  const {mail,messages}=transport();env.emailTestRecipient=undefined;env.adminNotificationEmail=undefined;
  await mail.sendArtistAccountSetupEmail(activation);
  assert.equal(messages.length,1);const {body}=messages[0];assert.deepEqual(body.to,[activation.email]);assert.equal(body.cc,undefined);assert.equal(body.bcc,undefined);
- assert(body.text.includes(activation.temporaryPassword));assert(body.html.includes(activation.temporaryPassword));assert(body.html.includes(activation.loginUrl));
+ assert(!body.text.includes('Privremena lozinka'));assert(!body.html.includes('Privremena lozinka'));assert(body.html.includes(activation.activationUrl));
  assert(!body.subject.includes('[TEST za:'));assert(!body.html.includes('copy@example.invalid'));
 });
 test('activation preserves the explicit test redirect and identifies the artist as the intended recipient',async()=>{
@@ -118,7 +118,8 @@ test('disabling the copy preserves legacy test redirection; live/production neve
  const {mail,messages}=transport();env.paymentTestCopyEmail=undefined;await premium(mail);
  assert.deepEqual(messages[0].body.to,['old-sink@example.invalid']);assert.equal(messages[0].body.bcc,undefined);assert(messages[0].body.subject.includes('[TEST za:'));
  env.emailTestRecipient=undefined;env.paymentTestCopyEmail='copy@example.invalid';
- for(const override of [{appEnv:'production'},{allsecureSandboxEnabled:false},{allsecureApiOrigin:'https://asxgw.com'}]){
+ env.appEnv='production';await assert.rejects(premium(mail));assert.equal(messages.length,1);env.appEnv='staging';
+ for(const override of [{allsecureSandboxEnabled:false},{allsecureApiOrigin:'https://asxgw.com'}]){
   const original={};for(const[key,value]of Object.entries(override)){original[key]=env[key];env[key]=value;}
   await premium(mail);const {body}=messages.at(-1);assert.deepEqual(body.to,[common.email]);assert.equal(body.bcc,undefined);Object.assign(env,original);
  }

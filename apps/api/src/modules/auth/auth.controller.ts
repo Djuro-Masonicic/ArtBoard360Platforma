@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Post, Req, UseGuards } from "@nestjs/common";
+import { Body, Controller, Get, Post, Req, UseGuards, Param, ParseUUIDPipe, Header } from "@nestjs/common";
 
 import { AdminAuthGuard, type AdminRequest } from "./admin-auth.guard";
 import { ArtistAuthGuard, type ArtistRequest } from "./artist-auth.guard";
@@ -32,6 +32,8 @@ export class AuthController {
   }
 
   @Get("artist/setup/:token")
+  @Header('Cache-Control','private, no-store')
+  @Header('Referrer-Policy','no-referrer')
   inspectArtistSetupToken(@Req() request: RequestWithParams) {
     return this.authService.inspectArtistSetupToken(request.params.token);
   }
@@ -39,6 +41,17 @@ export class AuthController {
   @Post("artist/setup-password")
   completeArtistSetup(@Body() dto: CompleteArtistSetupDto) {
     return this.authService.completeArtistSetup(dto);
+  }
+
+  @Post("artist/resend-activation")
+  resendArtistActivation(@Body() dto: ForgotArtistPasswordDto) {
+    return this.authService.requestArtistActivation(dto);
+  }
+
+  @UseGuards(AdminAuthGuard)
+  @Post("artist/:id/revoke-activation")
+  revokeArtistActivation(@Param('id',new ParseUUIDPipe()) id:string) {
+    return this.authService.revokeArtistActivation(id);
   }
 
   @Post("artist/forgot-password")

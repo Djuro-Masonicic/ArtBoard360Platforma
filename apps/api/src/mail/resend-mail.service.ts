@@ -1,6 +1,8 @@
-import { emitExisting as emit } from '../observability/telemetry';
+import { classifyError, emitExisting as emit } from '../observability/telemetry';
+import type { MailOperation } from '../observability/event-catalog';
 import { Injectable, InternalServerErrorException } from "@nestjs/common";
 import { Resend } from "resend";
+import { isEmail } from "class-validator";
 
 import { env } from "../config/env";
 import { paymentReceiptCopy } from "./payment-receipt-copy";
@@ -28,8 +30,8 @@ interface SubmissionMailData {
 interface ArtistAccountSetupMailData {
   artistName: string;
   email: string;
-  loginUrl: string;
-  temporaryPassword: string;
+  activationUrl: string;
+  expiresAt: Date;
 }
 
 interface ArtistPasswordResetMailData {
@@ -79,7 +81,6 @@ function paymentMailFrame(title: string, notice: string, details: string, conten
  */
 @Injectable()
 export class ResendMailService {
-  private readonly fallbackAdminEmail = "djuromasonicic12345@gmail.com";
   private readonly client = env.resendApiKey ? new Resend(env.resendApiKey) : null;
 
   async sendSubscriptionBillingNotice(data: { email: string; invoiceId: string; amountCents: number; paid: boolean; suspended: boolean; attempts: number; attemptKind?: "INITIAL" | "RECURRING"; nextRetryDate: string | null; idempotencyKey: string; receipt?: PaymentReceipt | null; periodStart?: Date; periodEnd?: Date }) {
@@ -123,25 +124,24 @@ export class ResendMailService {
 
   private assertConfigured() {
     if (!this.client || !env.resendFromEmail) {
-      throw new InternalServerErrorException(
-        "Email notifications are not configured. Set RESEND_API_KEY and RESEND_FROM_EMAIL.",
-      );
+      throw { code: 'EMAIL_CONFIGURATION' };
     }
   }
 
   private getAdminRecipients() {
-    if (!env.adminNotificationEmail) {
+    const configured = env.adminNotificationEmail;
+    const recipients = typeof configured === 'string' && configured.length <= 16_384 ? configured.split(',').map(email => email.trim()) : [];
+    if (!recipients.length || recipients.length > 50 || recipients.some(email =>
+      !isEmail(email, { allow_display_name: false, allow_utf8_local_part: false, require_tld: true }))) {
+      emit('email.failed', { mailOperation: 'admin_notification', error: { code: 'EMAIL_CONFIGURATION' }, durationMs: 0 });
       throw new InternalServerErrorException(
-        "Admin email notifications are not configured. Set ADMIN_NOTIFICATION_EMAIL.",
+        "Administrative email recipients are not configured correctly. Set ADMIN_NOTIFICATION_EMAIL.",
       );
     }
-
-    return Array.from(
-      new Set([
-        ...splitEmailList(env.adminNotificationEmail ?? ""),
-        this.fallbackAdminEmail,
-      ]),
-    );
+    // Case-insensitive deduplication, retaining the first configured spelling.
+    const unique = new Map<string, string>();
+    for (const email of recipients) if (!unique.has(email.toLowerCase())) unique.set(email.toLowerCase(), email);
+    return [...unique.values()];
   }
 
   async sendGeneratorPurchaseConfirmation(data: {
@@ -201,7 +201,7 @@ export class ResendMailService {
     const topic = { services: "Usluge", support: "Podrška", other: "Ostalo" }[data.topic];
     const receivedAt = data.receivedAt.toISOString();
     const response = await this.sendWithLogging({
-      mailType: "contact message", recipients: ["info@artstudio360.me"], replyTo: data.email,
+      mailType: "contact message", recipients: this.getAdminRecipients(), replyTo: data.email,
       idempotencyKey: `artboard-contact:${data.operationKey}`,
       subject: `[ArtBoard Kontakt] ${topic} — ${data.fullName}`,
       text: [`Ime i prezime: ${data.fullName}`, `E-mail: ${data.email}`, `Tema: ${topic}`, `Vrijeme prijema: ${receivedAt}`, "", data.message].join("\n"),
@@ -225,8 +225,6 @@ export class ResendMailService {
   }
 
   async sendArtistSubmissionNotification(data: SubmissionMailData) {
-    this.assertConfigured();
-
     const subject = `Nova prijava umjetnika: ${data.fullName}`;
     const text = [
       "Postovani,",
@@ -257,8 +255,6 @@ export class ResendMailService {
   }
 
   async sendOpportunitySubmissionNotification(data: OpportunitySubmissionMailData) {
-    this.assertConfigured();
-
     const adminUrl = `${env.siteBaseUrl.replace(/\/$/, "")}/admin/opportunities/${data.submissionId}`;
     const subject = `Novi oglas za provjeru: ${data.title}`;
     const text = [
@@ -296,7 +292,6 @@ export class ResendMailService {
   }
 
   async sendOpportunityReviewNotification(data: OpportunityReviewMailData) {
-    this.assertConfigured();
     const decision = data.approved ? "odobren" : "odbijen";
     const notes = data.reviewNotes?.trim();
     const text = [
@@ -315,25 +310,23 @@ export class ResendMailService {
   }
 
   async sendArtistAccountSetupEmail(data: ArtistAccountSetupMailData) {
-    this.assertConfigured();
-
-    const subject = "Tvoj ArtBoard nalog je aktivan";
+    const subject = "Aktiviraj svoj ArtBoard nalog";
     const text = [
       "Postovani,",
       "",
       `Tvoj profil na ArtBoard Platformi je odobren za ${data.artistName}.`,
-      "U nastavku su podaci za prvi pristup nalogu:",
+      "Izaberi svoju lozinku putem jednokratnog aktivacionog linka:",
       `Email: ${data.email}`,
-      `Privremena lozinka: ${data.temporaryPassword}`,
-      `Login: ${data.loginUrl}`,
+      `Aktivacija: ${data.activationUrl}`,
+      `Link vazi do ${data.expiresAt.toISOString()}.`,
       "",
-      "Preporuka je da nakon prve prijave promijenis lozinku.",
+      "Ako je link istekao, zatrazi novi. Nova poruka opoziva prethodne linkove.",
     ].join("\n");
 
-    const html = renderArtBoardMail({ siteBaseUrl: env.siteBaseUrl, category: "Tvoj nalog je aktivan", title: "TVOJ NALOG.",
+    const html = renderArtBoardMail({ siteBaseUrl: env.siteBaseUrl, category: "Aktivacija naloga", title: "TVOJ NALOG.",
       intro: `Profil za ${data.artistName} je odobren. Tvoj ArtBoard nalog je spreman za prvi pristup.`,
-      action: { label: "Uloguj se na ArtBoard", href: data.loginUrl },
-      body: `<p>Podaci za prvi pristup nalogu:</p><p><strong>E-mail:</strong> ${escapeHtml(data.email)}</p><p><strong>Privremena lozinka:</strong> ${escapeHtml(data.temporaryPassword)}</p><p>Preporuka je da nakon prve prijave promijeniš lozinku.</p>` });
+      action: { label: "Aktiviraj nalog", href: data.activationUrl },
+      body: `<p>Izaberi svoju lozinku. Jednokratni link važi do ${escapeHtml(data.expiresAt.toISOString())}.</p><p>Nova aktivaciona poruka opoziva prethodne linkove.</p>` });
 
     await this.sendWithLogging({
       mailType: "artist account setup", senderGroup: "accounts",
@@ -346,8 +339,6 @@ export class ResendMailService {
   }
 
   async sendArtistPasswordResetEmail(data: ArtistPasswordResetMailData) {
-    this.assertConfigured();
-
     const subject = "Promjena lozinke za ArtBoard nalog";
     const text = [
       `Pozdrav ${data.artistName},`,
@@ -374,8 +365,6 @@ export class ResendMailService {
   }
 
   async sendOpportunityApplicationNotification(data: OpportunityApplicationMailData) {
-    this.assertConfigured();
-
     const subject = `Prijava na oglas: ${data.opportunityTitle}`;
     const artistEmail = data.artistEmail || "Email nije naveden";
 
@@ -462,43 +451,46 @@ export class ResendMailService {
     paymentNotice?: boolean;
     senderGroup?: "notifications" | "accounts";
   }) {
-    this.assertConfigured();
-
-    // Overrides remain optional: existing deployments keep their verified
-    // default sender until the new domain and each environment are ready.
-    const configuredSender = (input.paymentNotice ? env.resendPaymentsFromEmail
-      : input.senderGroup === "accounts" ? env.resendAccountsFromEmail
-      : env.resendNotificationsFromEmail) ?? env.resendFromEmail!;
     const startedAt = Date.now();
-    const originalRecipients = Array.from(
-      new Set([...input.recipients, ...(input.cc ?? [])]),
-    );
-    // Payment copies preserve the customer's delivery in the sandbox. Other
-    // mail (including passwords/reset links) keeps its existing routing.
-    const paymentCopy = input.paymentNotice && env.appEnv !== "production" && env.allsecureSandboxEnabled &&
-      env.allsecureApiOrigin === "https://asxgw.paymentsandbox.cloud" ? env.paymentTestCopyEmail : undefined;
-    const isTestDelivery = Boolean(env.emailTestRecipient && !paymentCopy);
-    const recipients = isTestDelivery ? [env.emailTestRecipient!] : input.recipients;
-    const cc = isTestDelivery ? undefined : input.cc;
-    const bcc = paymentCopy && !originalRecipients.some(email => email.trim().toLowerCase() === paymentCopy.trim().toLowerCase()) ? [paymentCopy] : undefined;
-    const brandedSubject = /\bArtBoard\b/i.test(input.subject) ? input.subject : `ArtBoard — ${input.subject}`;
-    const subject = isTestDelivery
-      ? `[TEST za: ${originalRecipients.join(", ")}] ${brandedSubject}`
-      : brandedSubject;
-    const testNoticeText = isTestDelivery
-      ? `TEST REZIM: Originalni primaoci: ${originalRecipients.join(", ")}\n\n`
-      : "";
-    const testNoticeHtml = isTestDelivery
-      ? `<p style="padding:10px 12px;border:1px solid #f0b429;background:#fff8db;color:#5f4700;font-family:Arial,sans-serif;"><strong>TEST REZIM</strong><br>Originalni primaoci: ${escapeHtml(originalRecipients.join(", "))}</p>`
-      : "";
-    const brandedHtml = input.html.includes('data-artboard-mail="13"') ? input.html : renderArtBoardMail({
-      siteBaseUrl: env.siteBaseUrl, ...artBoardMailIdentity(input.mailType), body: input.html,
-    });
-    const brandedText = /\bArtBoard\b/i.test(input.text) ? input.text : `ArtBoard\n\n${input.text}`;
-
-    emit('email.started');
-
+    const mailOperation = safeMailOperation(input.mailType);
+    emit('email.started', { mailOperation });
     try {
+      this.assertConfigured();
+      if ((env.runtimePolicy.vps || env.appEnv === 'production') && (env.emailTestRecipient || env.paymentTestCopyEmail)) {
+        throw { code: 'EMAIL_CONFIGURATION' };
+      }
+
+      // Overrides remain optional: existing deployments keep their verified
+      // default sender until the new domain and each environment are ready.
+      const configuredSender = (input.paymentNotice ? env.resendPaymentsFromEmail
+        : input.senderGroup === "accounts" ? env.resendAccountsFromEmail
+        : env.resendNotificationsFromEmail) ?? env.resendFromEmail!;
+      const originalRecipients = Array.from(
+        new Set([...input.recipients, ...(input.cc ?? [])]),
+      );
+      // Payment copies preserve the customer's delivery in the sandbox. Other
+      // mail (including passwords/reset links) keeps its existing routing.
+      const paymentCopy = input.paymentNotice && env.appEnv !== "production" && env.allsecureSandboxEnabled &&
+        env.allsecureApiOrigin === "https://asxgw.paymentsandbox.cloud" ? env.paymentTestCopyEmail : undefined;
+      const isTestDelivery = Boolean(env.emailTestRecipient && !paymentCopy);
+      const recipients = isTestDelivery ? [env.emailTestRecipient!] : input.recipients;
+      const cc = isTestDelivery ? undefined : input.cc;
+      const bcc = paymentCopy && !originalRecipients.some(email => email.trim().toLowerCase() === paymentCopy.trim().toLowerCase()) ? [paymentCopy] : undefined;
+      const brandedSubject = /\bArtBoard\b/i.test(input.subject) ? input.subject : `ArtBoard — ${input.subject}`;
+      const subject = isTestDelivery
+        ? `[TEST za: ${originalRecipients.join(", ")}] ${brandedSubject}`
+        : brandedSubject;
+      const testNoticeText = isTestDelivery
+        ? `TEST REZIM: Originalni primaoci: ${originalRecipients.join(", ")}\n\n`
+        : "";
+      const testNoticeHtml = isTestDelivery
+        ? `<p style="padding:10px 12px;border:1px solid #f0b429;background:#fff8db;color:#5f4700;font-family:Arial,sans-serif;"><strong>TEST REZIM</strong><br>Originalni primaoci: ${escapeHtml(originalRecipients.join(", "))}</p>`
+        : "";
+      const brandedHtml = input.html.includes('data-artboard-mail="13"') ? input.html : renderArtBoardMail({
+        siteBaseUrl: env.siteBaseUrl, ...artBoardMailIdentity(input.mailType), body: input.html,
+      });
+      const brandedText = /\bArtBoard\b/i.test(input.text) ? input.text : `ArtBoard\n\n${input.text}`;
+
       const response = await this.client!.emails.send({
         from: artBoardSender(configuredSender),
         to: recipients,
@@ -510,30 +502,60 @@ export class ResendMailService {
         ...(input.replyTo ? { replyTo: input.replyTo } : {}),
       }, input.idempotencyKey ? { idempotencyKey: input.idempotencyKey } : undefined);
 
-      if (response.error) {
-        throw new InternalServerErrorException(
-          `Resend could not send ${input.mailType}: ${response.error.message}`,
-        );
+      // Read only plain own data properties. Never evaluate provider getters,
+      // messages, stacks, response bodies, headers, causes or serialization hooks.
+      const providerError = ownData(response, 'error');
+      if (providerError) {
+        throw { code: safeMailFailure(providerError) };
       }
-
-      emit('email.accepted', { durationMs: Date.now() - startedAt });
-
-      return response;
+      const id = ownData(ownData(response, 'data'), 'id');
+      if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,256}$/.test(id)) throw { code: 'EMAIL_PROVIDER_UNKNOWN' };
+      emit('email.accepted', { mailOperation, durationMs: Date.now() - startedAt });
+      // Callers only use acceptance + ID. Do not propagate provider headers or
+      // arbitrary response/error fields to caller logs or HTTP serialization.
+      return { data: { id }, error: null };
     } catch (error) {
-      emit('email.failed', { error, durationMs: Date.now() - startedAt });
-
+      emit('email.failed', { mailOperation, error: { code: safeMailFailure(error) }, durationMs: Date.now() - startedAt });
       throw new InternalServerErrorException(
-        `Could not send ${input.mailType}. Check Resend configuration and API access.`,
+        "Email could not be accepted. Check email configuration and provider availability.",
       );
     }
   }
 }
 
-function splitEmailList(value: string) {
-  return value
-    .split(",")
-    .map((email) => email.trim())
-    .filter(Boolean);
+function ownData(value: unknown, key: string): unknown {
+  try {
+    if (!value || typeof value !== 'object') return undefined;
+    const property = Object.getOwnPropertyDescriptor(value, key);
+    if (property && !('value' in property)) throw new Error('Unsupported provider response');
+    return property?.value;
+  } catch { throw { code: 'EMAIL_PROVIDER_UNKNOWN' }; }
+}
+
+function safeMailFailure(error: unknown): string {
+  try {
+    const known = classifyError(error);
+    if (known !== 'UNKNOWN') return known;
+    const name = ownData(error, 'name'), status = ownData(error, 'statusCode');
+    if (name === 'rate_limit_exceeded' || status === 429) return 'EMAIL_PROVIDER_RATE_LIMIT';
+    if (['missing_api_key', 'invalid_api_key', 'restricted_api_key'].includes(name as string) || status === 401 || status === 403) return 'EMAIL_PROVIDER_AUTH';
+    if (['validation_error', 'missing_required_field', 'invalid_parameter'].includes(name as string) || status === 400 || status === 422) return 'EMAIL_PROVIDER_VALIDATION';
+    if (typeof status === 'number' && status >= 500 && status <= 599) return 'EMAIL_PROVIDER_UNAVAILABLE';
+  } catch { /* Malicious proxy/getter never enters diagnostics. */ }
+  return 'EMAIL_PROVIDER_UNKNOWN';
+}
+
+const mailOperationNames: Record<string, MailOperation> = Object.freeze({
+  'Premium billing notice': 'premium_billing', 'payment failure notice': 'payment_failure',
+  'generator purchase confirmation': 'generator_confirmation', 'portfolio purchase confirmation': 'portfolio_confirmation',
+  'artist deletion acknowledgement': 'deletion_ack', 'artist deletion notification': 'deletion_admin',
+  'contact message': 'contact', 'artist submission revision': 'submission_revision',
+  'artist submission notification': 'submission_admin', 'opportunity submission notification': 'opportunity_admin',
+  'opportunity submission confirmation': 'opportunity_confirmation', 'opportunity review notification': 'opportunity_review',
+  'artist account setup': 'account_setup', 'artist password reset': 'password_reset', 'opportunity application': 'opportunity_application',
+});
+function safeMailOperation(value: string): MailOperation {
+  return Object.hasOwn(mailOperationNames, value) ? mailOperationNames[value]! : 'other';
 }
 
 function escapeHtml(value: string) {
