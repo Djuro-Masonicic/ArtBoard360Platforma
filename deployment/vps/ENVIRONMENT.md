@@ -21,7 +21,7 @@ M9. Do not print an expanded production `docker compose config` into shared logs
 |---|---|---|---|
 | `NODE_ENV` | API, Web, CLIs / R,P | development in API | Compose forces production; VPS policy requires it; Web secure cookies follow this value |
 | `APP_ENV` | API, migration/bootstrap / V,P | existing environment resolver | Explicit production required; sandbox payments remain disabled by existing business policy |
-| `ARTBOARD_DEPLOYMENT_PROFILE` | API, migration/bootstrap / V,P | unset: legacy operation | Exactly `vps`; **every other explicit value fails**, including empty, padded and differently cased strings. One shared parser; no new required variable on Railway/Vercel |
+| `ARTBOARD_DEPLOYMENT_PROFILE` | API, Web, migration/bootstrap / V,P | unset: legacy operation | Exactly `vps`; **every other explicit value fails**, including empty, padded and differently cased strings. One shared parser; no new required variable on Railway/Vercel |
 | `VPS_RESOURCE_ACKNOWLEDGEMENT` | API, migration/bootstrap / V,P | unset, ignored | Exactly `dedicated-production-resources`; fail before startup/CLI when missing |
 | `DATABASE_URL` | API / R,S | no API fallback | Raw PostgreSQL URL, user artboard_app, DB artboard, explicit approved host, port 5432. No query parameters or fragments, including credentials/port/options overrides. Missing or target mismatch fails |
 | `DIRECT_URL` | migrator / V,S; API legacy optional | API falls back to DATABASE_URL | Migrator requires it explicitly, username artboard_migrator; same approved target/CA; native engine URL is constructed internally. Not needed in Web or API production env |
@@ -61,7 +61,7 @@ certificate exceptions.
 | `R2_PUBLIC_URL` | API / R,P | none | Required; correct approved production media endpoint is an operator gate. Existing hardcoded legacy aliases are unchanged |
 | `ARTIST_COLLECTIONS_ENABLED` | API / O,P | true unless explicit false | Example true; existing semantics preserved |
 | `PORTFOLIO_COLLECTIONS_ENABLED` | API / O,P | true unless explicit false | Example true; existing semantics preserved |
-| `MAX_UPLOAD_FILE_SIZE_BYTES` / `MAX_IMAGE_FILE_SIZE_BYTES` | API / O,P | first configured, then 10485760 | Existing numeric parser; this phase does not lower image counts, quality or limits; request/concurrency budgeting still required |
+| `MAX_UPLOAD_FILE_SIZE_BYTES` / `MAX_IMAGE_FILE_SIZE_BYTES` | API / O,P | first configured, then 10485760 | Existing numeric parser; this phase does not lower image counts, quality or limits; R2 adds VPS multipart admission/budgets; see the upload operational contract below |
 | `MAX_SIGNED_UPLOAD_EXPIRY_SECONDS` | API / O,P | 900 | Existing numeric parser; no storage policy change |
 | `ARTISTS_CSV_PATH` / `TESTIMONIALS_CSV_PATH` / `FAQS_CSV_PATH` | existing import commands / O,P | unset | Not needed by normal production startup. Do not invoke imports or mount personal CSV data automatically |
 
@@ -89,7 +89,9 @@ certificate exceptions.
 
 This phase never sends an email or creates a payment. A successful readiness check
 means HTTP + database readiness, not deliverability, payment readiness or R2 health.
-Existing hardcoded recipient fallbacks are an explicit remaining launch gate.
+Administrative recipients come exclusively from validated ADMIN_NOTIFICATION_EMAIL;
+there is no hardcoded recipient fallback in this candidate. Real deliverability
+and provider activation remain separate gates.
 
 ## Web build/runtime and Compose inputs
 
@@ -187,3 +189,44 @@ There is no automatic seed/import or production data initialization on API start
 ## Candidate additions
 
 See [observability ENVIRONMENT](../../docs/observability/ENVIRONMENT.md) for all optional runtime flags, independent reader IDs/ingest secret, activation and mail changes. Role transition is proposed in [ROLE-SEPARATION](../../docs/observability/ROLE-SEPARATION.md). No production activation or frozen-receipt reuse.
+
+## N3.7.R2 upload operational contract
+
+R2 release `artboard-phase1-f6fba2c9e3` is locally built, **NO-GO for unrestricted
+public launch**. Read the complete [upload review](../../docs/observability/UPLOAD-REVIEW.md)
+and [launch decision](../../docs/observability/UPLOAD-LAUNCH-DECISION.md) before any
+provider/native test. No deployed TEST configuration was changed.
+
+- Compose now derives `ARTBOARD_DEPLOYMENT_PROFILE=vps` for **Web** as well as API.
+  It is a runtime non-secret, parsed by the shared canonical parser. Do not add a
+  new required TEST variable: unset retains original Railway/Vercel behavior;
+  empty/padded/unknown explicit values fail closed. New Web helper is bundled
+  with only the exact pure profile parser allowed into its build context.
+- One admitted multipart request per API Node process, shared across all multipart
+  endpoints; one body-processing request per Web Node process across route bundles.
+  Excess receives503/Retry-After:2 before buffering. This is not an edge/global
+  rate limiter, distributed semaphore or multi-process capacity proof.
+- Existing10MiB default original file limit remains; full28-file submission
+  envelope327,647,232 bytes includes32MiB text allowance and framing. Editor keeps
+  64x1MiB/128,000-byte field/65parts; Guest33x1MiB and existing35MiB Web envelope.
+  Set ingress budgets for actual routes rather than silently shrinking valid
+  requests. Raised MAX_UPLOAD_FILE_SIZE_BYTES values need reviewed corresponding
+  Web/edge envelopes; only listed defaults were qualified.
+- API multipart parsing deadline120s; Web body/action deadline120s. No new ENV
+  tuning switch. A full280MiB request needs roughly2.34MiB/s just for transfer
+  inside120s, excluding overhead. Slow-client qualification is outstanding;
+  disclose/approve operational timeout before public launch.
+- Existing two source Put attempts now each use20s abort signals. Worst-case
+  batch duration depends on preceding uploads; this is not a global atomic batch
+  deadline or evidence from a real provider timeout.
+- Source signature/size checks do not re-encode originals, impose new global
+  pixel ceilings or guarantee a complete valid image/PDF. Source PDF attachment
+  metadata does not provide private delivery. Compatibility signed PUT and
+  reference-safe orphan cleanup remain open decisions, not new enabled controls.
+- Keep `PROMOTION_WORKER_ENABLED=false`,
+  `PORTFOLIO_RECOVERY_WORKER_ENABLED=false`, `BILLING_WORKER_ENABLED=false` and
+  payment/provider activation OFF initially. Synthetic overlapping PNG test does
+  not authorize public mixed workloads or production queue activation.
+- No R2 bucket/object, secret, TLS/profile policy, UID/GID, capability, AppArmor,
+  seccomp or existing image was changed by this qualification. CPU/memory/PID/tmpfs
+  limits remain in the reviewed Compose contract; native-host acceptance is open.
