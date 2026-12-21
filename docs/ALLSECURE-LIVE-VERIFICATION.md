@@ -145,6 +145,24 @@ An interactive bank confirmation does not by itself establish that unattended
 merchant-initiated recurring payments are fully configured: AllSecure must confirm
 the expected LIVE behavior if a RECURRING request requires a customer redirect.
 
+## Operator-prepared repeat verification
+
+After every submitted payment has a final outcome and the current registration
+has a confirmed `SUCCEEDED` Deregister, the operator may prepare the same
+allowlisted TEST account for another complete round. Preserve every attempt,
+paid invoice, receipt, credit and provider audit record. Cancel only the explicitly
+reviewed unpaid verification invoice and clear the already deregistered current
+subscription reference; never mark an unconfirmed deregistration as successful.
+Passwords and artist content stay unchanged. This is not a refund.
+
+The operator records an internal `LIVE_VERIFICATION_RECOVERY` / `ROUND_RESET`
+audit entry. The verification screen lists operations from the latest prepared
+round, so historical successful payments do not disable the new initial or pack
+buttons. Old transaction records remain accessible through their ordinary
+history/status routes and retain all LIVE authorization markers. There is no
+public reset endpoint. Preparation sends no provider request or email; a new
+2.00 EUR charge still requires the account owner's explicit action and consent.
+
 ## Safety and rollback
 
 Existing sandbox orders, references and delivery capabilities are rejected at the

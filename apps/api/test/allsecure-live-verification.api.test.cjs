@@ -229,3 +229,35 @@ test('renewal redirect reaches the caller and an existing renewal resumes using 
   const complete = await request(account, route, body); assert.equal(complete.data.status, 'PAID'); assert.equal(complete.data.redirectUrl, undefined);
   const readsAfterPaid = statusReads; assert.equal((await request(account, route, body)).data.status, 'PAID'); assert.equal(statusReads, readsAfterPaid); assert.equal(calls.length, debitCount);
 });
+
+
+test('operator-prepared new verification round preserves old history and permits a new INITIAL, renewal and Deregister', async () => {
+  renewalRedirect = false;
+  const previousAttempts = await prisma.subscriptionPaymentAttempt.findMany({ where: { invoice: { subscription: { artistAccountId: visa.id } } } });
+  const previousPurchases = await prisma.portfolioPurchase.count({ where: { artistAccountId: visa.id } });
+  const subscription = await prisma.artistSubscription.findUniqueOrThrow({ where: { artistAccountId: visa.id } });
+  assert(await prisma.subscriptionCardRemoval.findFirst({ where: { subscriptionId: subscription.id, referenceUuid: subscription.registeredTransactionId, status: 'SUCCEEDED' } }));
+  await prisma.$transaction(async tx => {
+    await tx.artistSubscription.update({ where: { id: subscription.id }, data: { plan: 'BASIC', status: 'ACTIVE', provider: null,
+      registeredTransactionId: null, monthlyAmountCents: null, pendingAmountCents: null, currentPeriodStart: new Date(), currentPeriodEnd: null,
+      cancelAtPeriodEnd: false, canceledAt: null, nextBillingDate: null, renewalAnchorDay: null, suspendedAt: null, graceUntil: null,
+      recurringConsentAt: null, recurringConsentVersion: null, billingCustomer: null } });
+    await tx.allSecureLog.create({ data: { correlationId: randomUUID(), environment: 'test', sandbox: false, direction: 'INTERNAL',
+      operation: 'LIVE_VERIFICATION_RECOVERY', stage: 'ROUND_RESET', artistAccountId: visa.id, product: 'PREMIUM', amountCents: 200, currency: 'EUR' } });
+  });
+  const state = (await request(visa, '/artist-subscriptions/live-verification', undefined, 'GET')).data;
+  assert.equal(state.canStartPremium, true); assert.equal(state.canRenew, false); assert.equal(state.operations.length, 0); assert.equal(state.card.paymentMethod, null);
+  assert.deepEqual(await prisma.subscriptionPaymentAttempt.findMany({ where: { id: { in: previousAttempts.map(x => x.id) } } }), previousAttempts);
+  assert.equal(await prisma.portfolioPurchase.count({ where: { artistAccountId: visa.id } }), previousPurchases);
+  const fresh = await request(visa, '/artist-subscriptions/live-verification/premium', { ...dto(), cardStorageConsent: true });
+  assert.equal(fresh.status, 201); assert(!previousAttempts.some(x => x.id === fresh.data.id));
+  assert.equal((await request(visa, `/payments/allsecure/premium/attempts/${fresh.data.id}/debit`, { consent: true, cardStorageConsent: true, termsVersion: merchant.paymentTermsVersion, transactionToken: 'synthetic', customer: buyer })).status, 200);
+  assert.equal(await hook(fresh.data.id), 200);
+  const beforeRenewal = (await request(visa, '/artist-subscriptions/live-verification', undefined, 'GET')).data;
+  assert.equal(beforeRenewal.canStartPremium, false); assert.equal(beforeRenewal.canRenew, true);
+  const renewed = await request(visa, '/artist-subscriptions/live-verification/renewal', dto());
+  assert.equal(renewed.status, 201); assert.equal(renewed.data.status, 'PAID');
+  const removal = await request(visa, '/artist-subscriptions/billing/card-removals', { operationKey: randomUUID(), consent: true, cardId: beforeRenewal.card.paymentMethod.id });
+  assert.equal(removal.status, 201); assert.equal(removal.data.status, 'SUCCEEDED');
+  assert.equal((await request(outsider, '/artist-subscriptions/live-verification', undefined, 'GET')).status, 403);
+});

@@ -32,7 +32,13 @@ export class LiveVerificationController {
   async state(@Req() r: ArtistRequest) {
     const owner = r.artistUser!.id;
     const account = await requireLiveReviewer(this.prisma, owner);
-    const markers = await this.prisma.allSecureLog.findMany({ where: { artistAccountId: owner, operation: "LIVE_VERIFICATION", stage: "RESERVED", sandbox: false }, orderBy: { createdAt: "desc" }, take: 12 });
+    // An operator can prepare a new verification round only after checking final
+    // settlement and confirmed Deregister. Older financial/audit rows stay intact.
+    const reset = await this.prisma.allSecureLog.findFirst({ where: { artistAccountId: owner,
+      operation: "LIVE_VERIFICATION_RECOVERY", stage: "ROUND_RESET", sandbox: false },
+      orderBy: { createdAt: "desc" }, select: { createdAt: true } });
+    const markers = await this.prisma.allSecureLog.findMany({ where: { artistAccountId: owner, operation: "LIVE_VERIFICATION", stage: "RESERVED", sandbox: false,
+      ...(reset ? { createdAt: { gt: reset.createdAt } } : {}) }, orderBy: { createdAt: "desc" }, take: 12 });
     const operations = [];
     for (const m of markers) {
       const kind = (m.metadata as Record<string, unknown>)?.kind;
