@@ -227,24 +227,24 @@ export class ResendMailService {
     this.assertConfigured();
 
     const subject = `Nova prijava umjetnika: ${data.fullName}`;
+    const adminUrl = new URL(`/admin/admissions/${encodeURIComponent(data.submissionId)}`, env.siteBaseUrl).toString();
     const text = [
       "Postovani,",
       "",
       `${data.fullName} se prijavio/la za ArtBoard Platformu.`,
       "",
       "Molimo Vas da pregledate prijavu u administratorskom dijelu platforme.",
+      `Pregledaj prijavu: ${adminUrl}`,
       "",
       `ID prijave: ${data.submissionId}`,
     ].join("\n");
 
-    const html = `
-      <div style="font-family: Arial, sans-serif; line-height: 1.6; color: #1f2430;">
-        <p>Postovani,</p>
-        <p><strong>${escapeHtml(data.fullName)}</strong> se prijavio/la za ArtBoard Platformu.</p>
-        <p>Molimo Vas da pregledate prijavu u administratorskom dijelu platforme.</p>
-        <p><strong>ID prijave:</strong> ${data.submissionId}</p>
-      </div>
-    `;
+    const html = renderArtBoardMail({
+      siteBaseUrl: env.siteBaseUrl, category: "Prijava umjetnika", title: "NOVA PRIJAVA.",
+      intro: `${data.fullName} je poslao/la prijavu za ArtBoard.`,
+      action: { label: "Pregledaj prijavu", href: adminUrl },
+      body: `<p>Pregledaj podatke i radove, pa odobri prijavu ili zatraži doradu.</p><p>Za pregled je potrebna prijava na administratorski nalog.</p><p><strong>ID prijave:</strong> ${escapeHtml(data.submissionId)}</p>`,
+    });
 
     await this.sendWithLogging({
       mailType: "artist submission notification", senderGroup: "accounts",

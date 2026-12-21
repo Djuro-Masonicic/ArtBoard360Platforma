@@ -1,3 +1,4 @@
+import { siteMetadata } from "@/lib/site-metadata";
 import { ArtBoardFaqSection } from "@/components/artboard-faq-section";
 import { ArtBoardCommunitySection } from "@/components/artboard-community-section";
 import { ArtBoardDisciplinesSection } from "@/components/artboard-disciplines-section";
@@ -22,6 +23,7 @@ import "./artboard-home.css";
 // Forcing dynamic rendering prevents Next from freezing the same random artists
 // and old stats into a cached/static page during production builds.
 export const dynamic = "force-dynamic";
+export const metadata = siteMetadata("artboard");
 
 const artBoardFaqs = [
   {
