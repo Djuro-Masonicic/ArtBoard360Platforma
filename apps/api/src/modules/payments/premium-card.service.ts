@@ -1,5 +1,4 @@
 import { allsecureSandboxPaymentsEnabled } from "../../config/payment-availability";
-import { requireLiveRegistration } from "./live-verification-policy";
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
 import { PrismaService } from "../../prisma/prisma.service";
@@ -45,7 +44,6 @@ export class PremiumCardService {
         }
         const s = account.subscription;
         if (!s || s.provider !== "allsecure" || !s.registeredTransactionId) throw new ConflictException("Nema registrovane Premium kartice.");
-        if (env.allsecureLiveVerificationEnabled) await requireLiveRegistration(tx, owner, s.registeredTransactionId);
         if (premiumCardId(s) !== cardId) throw new ConflictException("Kartica je promijenjena. Osvježi stranicu prije brisanja.");
         if (expiredCancellationOnly && (s.plan !== "PLATINUM" || !s.cancelAtPeriodEnd || !s.currentPeriodEnd || s.currentPeriodEnd > this.clock.now())) return { skipped: true };
         const previous = await tx.subscriptionCardRemoval.findFirst({ where: { subscriptionId: s.id, referenceUuid: s.registeredTransactionId,

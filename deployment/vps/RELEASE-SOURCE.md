@@ -8,7 +8,7 @@ The dedicated local source is:
 - Worktree: `C:\Users\djuro\OneDrive\Desktop\ArtBoardPlatforma\.data\vps-release`.
 - Reviewed VPS baseline: `bc5cba21614d70ab9b3e426e125d3a5d41eb8c50`.
 - Previous release sources: `cb92655a3990ab131ed9b30fd109ea09a5cd5c1b` and `588f0c8680dc86db682f8fdf7a68fd90bb464fb8` (preserved).
-- Integrated TEST/main parent: `179f11bc799a0f5ca97d0abcf454390cb284a290`.
+- Reviewed TEST/main ancestor: `179f11bc799a0f5ca97d0abcf454390cb284a290`. Its three LIVE verification commits are intentionally excluded from the final VPS source as described below.
 - Original main updates `eee2640`, `ffa245c`, `904c7cd` and subsequent fixes `ea33fb7`, `a38549a`, `436378d` are included.
 
 Both `deployment/vps/test/run-linux.cjs` and `deployment/vps/compose.production.yml`, their supporting build files and the required VPS application code are present together here. Copying only these two files to main does not produce an equivalent release.
@@ -17,7 +17,9 @@ Both `deployment/vps/test/run-linux.cjs` and `deployment/vps/compose.production.
 
 Three conflicts were reviewed: `admin-admission-editor.tsx`, `private-submission-file.tsx`, and `private-file-loader.ts`. The result preserves private delivery queues, cancellation and classified retry, VPS publication recovery, and the new per-image skeleton/cache/error controls. Main's application email action, public metadata, favicon assets, opportunity cards, counters and mobile navigation are retained. The existing VPS analytics/admin routes remain present.
 
-The earlier main synchronization originally added no schema/migration changes relative to its VPS parent. The current synchronization also includes the existing main LIVE verification migration `20261221160000_allsecure_live_verification` (two additive verification flags and corresponding amount checks), plus the 2 EUR account-restricted verification and redirect/retest fixes. Use the existing approved migration procedure before the updated API starts if the target has not applied it. No database operation was performed here. This branch retains the six VPS migration files absent from TEST main. No dependency, deployment-profile, TLS, worker default, or sandbox acknowledgement changes were introduced by this synchronization.
+The owner explicitly excluded the 2 EUR LIVE verification feature from VPS. The merge `c6f56cb323a2f9cfe3a1dd018cef81898347729c` is reverted without removing the subsequent shared statistics update. The verification page `/placanje/provjera`, its API/BFF routes, LIVE-specific credentials/configuration, verification billing branches and migration `20261221160000_allsecure_live_verification` are absent from the final VPS source. The feature remains on main for Vercel/Railway. Ordinary VPS sandbox payment behavior and all original security policies are restored exactly to release baseline `588f0c8680dc86db682f8fdf7a68fd90bb464fb8`.
+
+There is no new schema, migration, dependency, deployment-profile, TLS, worker default, or sandbox acknowledgement change relative to that release baseline. The six pre-existing VPS migrations remain. No database operation was performed here: removing an unapplied source migration is not a database rollback. If an operator has independently applied the excluded LIVE migration to a target database, stop for a separate migration-history compatibility review; do not delete migration records or columns. This handoff does not authorize database cleanup.
 
 The latest sync includes the iOS logo-filter correction, native document scrolling for the mobile Generator, and inclusive published-artist counters/search. NSFW catalogue cards expose identity and disciplines with a neutral 18+ placeholder; public list responses omit their media URLs. Landing artwork previews exclude NSFW profiles. Direct profile consent and authenticated admin access keep their existing behavior.
 
@@ -44,9 +46,11 @@ The interrupted combined payment-pause merge was preserved under ignored
 
 Local validation for this update: shared counter regressions, Chrome and WebKit
 at 320/375/390/430/768/1440 widths, real Alcyone fonts and Ministry assets, API/Web
-TypeScript, the preserved VPS sandbox-policy tests, all nine LIVE verification
-regressions against a disposable local database with mocked providers, and the
-clean release source gate. Tests are synthetic/local only. No fresh images, scans, archive or native
+TypeScript, the preserved VPS sandbox-policy tests and the clean release source
+gate. The nine LIVE verification regressions previously passed locally before
+the owner excluded that feature; they do not describe the final VPS feature set.
+The final removal is checked against the pre-LIVE baseline for every API/schema
+and payment UI file. Tests are synthetic/local only. No fresh images, scans, archive or native
 VPS acceptance are claimed. Rebuild this exact source using the existing DevOps
 automation; historical image receipts must not be reused.
 
@@ -63,7 +67,10 @@ if ($LASTEXITCODE -ne 0) { throw 'VPS source gate failed. Do not build or transf
 
 The read-only gate requires a clean committed `release/vps`, both reviewed ancestors and the required build/runtime paths. It emits the exact source commit and the unchanged fingerprint algorithm's result. A successful source gate is eligibility for an isolated build, not production acceptance.
 
-For subsequent main updates, perform integration only in the release worktree:
+For subsequent main updates, perform integration only in the release worktree.
+The three existing LIVE verification commits remain ancestors for history but
+their content is intentionally reverted. Review future changes to their paths:
+Git ancestry alone cannot enforce this feature exclusion.
 
 ```powershell
 $ErrorActionPreference = 'Stop'

@@ -2,7 +2,6 @@
  * This file centralizes environment parsing so the rest of the codebase can
  * rely on strongly shaped values instead of reading process.env everywhere.
  */
-import { readLiveVerification } from "./allsecure-live-verification";
 import { readAppEnvironment, sandboxAllowed } from "./app-environment";
 import { readRuntimePolicy } from "./runtime-policy";
 
@@ -100,18 +99,15 @@ const runtimePolicy = readRuntimePolicy(process.env);
 const allsecureSandboxEnabled = runtimePolicy.allsecureVpsSandboxEnabled ||
   sandboxAllowed(appEnvironment, process.env.ALLSECURE_SANDBOX_ENABLED === "true");
 
-const liveVerification = readLiveVerification(process.env);
-
 export const env = {
   runtimePolicy,
-  allsecureLiveVerificationEnabled: liveVerification.enabled,
-  allsecureLiveVerificationEmails: liveVerification.emails,
   appEnv: appEnvironment,
   mockPaymentsEnabled: readMockPaymentsEnabled(process.env.MOCK_PAYMENTS_ENABLED),
   allsecureSandboxEnabled,
 
-  // Preserve the explicit VPS sandbox exception and restricted LIVE verification.
-  premiumRecurringEnabled: liveVerification.enabled || (allsecureSandboxEnabled && process.env.PREMIUM_RECURRING_ENABLED !== "false"),
+  // Approved sandbox rollout: the existing explicit sandbox switch also enables
+  // Premium. An explicit false remains the kill switch; live payments stay blocked.
+  premiumRecurringEnabled: allsecureSandboxEnabled && process.env.PREMIUM_RECURRING_ENABLED !== "false",
   billingWorkerEnabled: process.env.BILLING_WORKER_ENABLED === "true",
   premiumSandboxFirstRenewalEnabled: process.env.PREMIUM_SANDBOX_FIRST_RENEWAL_ENABLED === "true",
   premiumSandboxFirstRenewalImmediate: process.env.PREMIUM_SANDBOX_FIRST_RENEWAL_IMMEDIATE === "true",

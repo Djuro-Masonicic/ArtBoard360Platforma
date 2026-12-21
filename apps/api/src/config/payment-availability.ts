@@ -8,7 +8,3 @@ export function allsecureSandboxPaymentsEnabled(): boolean {
 export function oneTimePaymentsEnabled(): boolean {
   return env.mockPaymentsEnabled || allsecureSandboxPaymentsEnabled();
 }
-
-export function allsecurePaymentsEnabled(): boolean {
-  return env.allsecureLiveVerificationEnabled || allsecureSandboxPaymentsEnabled();
-}

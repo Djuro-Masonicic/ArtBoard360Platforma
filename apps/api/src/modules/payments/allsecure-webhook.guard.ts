@@ -1,10 +1,8 @@
-import { allsecurePaymentsEnabled } from "../../config/payment-availability";
-import { LiveVerificationGatewayService } from "./live-verification-gateway.service";
+import { allsecureSandboxPaymentsEnabled } from "../../config/payment-availability";
 import {
   CanActivate,
   ExecutionContext,
   Injectable,
-  Optional,
   ServiceUnavailableException,
   UnauthorizedException,
   type RawBodyRequest,
@@ -18,11 +16,11 @@ import { AllSecureAuditService } from "./allsecure-audit.service";
 
 @Injectable()
 export class AllSecureWebhookGuard implements CanActivate {
-  constructor(private readonly audit: AllSecureAuditService, @Optional() private readonly live?: LiveVerificationGatewayService) {}
+  constructor(private readonly audit: AllSecureAuditService) {}
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const sharedSecret = env.allsecureSharedSecret;
 
-    if (!allsecurePaymentsEnabled() || !sharedSecret) {
+    if (!allsecureSandboxPaymentsEnabled() || !sharedSecret) {
       await this.audit.record({ direction: "INBOUND", operation: "WEBHOOK", stage: "REJECTED", errorCode: "SANDBOX_WEBHOOK_DISABLED", httpStatus: 503 });
       throw new ServiceUnavailableException(
         "AllSecure testni webhook nije konfigurisan.",
@@ -67,12 +65,6 @@ export class AllSecureWebhookGuard implements CanActivate {
       throw new UnauthorizedException("Neispravan AllSecure webhook potpis.");
     }
 
-    if (env.allsecureLiveVerificationEnabled) {
-      if (!this.live) throw new ServiceUnavailableException("LIVE boundary unavailable");
-      let value: Record<string, unknown>;
-      try { value = JSON.parse(body.toString("utf8")); } catch { throw new UnauthorizedException("Invalid webhook JSON"); }
-      await this.live.authorize(value?.merchantTransactionId, "STATUS");
-    }
     await this.audit.record({ direction: "INBOUND", operation: "WEBHOOK", stage: "SIGNATURE_VERIFIED", signatureVerified: true,
       requestData: this.audit.payload(request.body) });
     // Capture the provider's original JSON, before schema parsing/settlement can

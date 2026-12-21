@@ -1,5 +1,4 @@
-import { allsecurePaymentsEnabled } from "../../config/payment-availability";
-import { requireLiveMarker, requireLiveRegistration, requireLiveReviewer, reserveLiveVerification } from "./live-verification-policy";
+import { allsecureSandboxPaymentsEnabled } from "../../config/payment-availability";
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException, ServiceUnavailableException } from "@nestjs/common";
 import { Prisma, type SubscriptionPaymentAttempt } from "@prisma/client";
 import { randomUUID } from "node:crypto";
@@ -34,9 +33,9 @@ export class PremiumBillingService {
     private readonly audit: AllSecureAuditService, private readonly clock: BillingClock, private readonly mail: ResendMailService) {}
 
   private enabled() {
-    if (!env.premiumRecurringEnabled || !allsecurePaymentsEnabled()) throw new ServiceUnavailableException("Premium AllSecure testna naplata nije uklju?ena.");
+    if (!env.premiumRecurringEnabled || !allsecureSandboxPaymentsEnabled()) throw new ServiceUnavailableException("Premium AllSecure testna naplata nije uključena.");
   }
-  private amount(value: number, verification = false) { if (!(verification && env.allsecureLiveVerificationEnabled && value === 200) && !premiumMonthlyAmounts.includes(value)) throw new BadRequestException("Nedozvoljen mjesečni iznos."); }
+  private amount(value: number) { if (!premiumMonthlyAmounts.includes(value)) throw new BadRequestException("Nedozvoljen mjesečni iznos."); }
   private async lock(tx: Tx, owner: string) {
     // Same lock used by entitlement reservations, cancellation and mock activation.
     await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtextextended(${`portfolio-quota:${owner}`},0))`;
@@ -50,29 +49,23 @@ export class PremiumBillingService {
       allsecureStarted: a.status !== "CREATED", message: uncertain.includes(a.status) ? "Čekamo provjerenu potvrdu platnog sistema. Ne pokreći novu naplatu." : undefined };
   }
 
-  async createIntent(owner: string, amountCents: number, operationKey: string, consent: boolean, cardStorageConsent = false, verification = false) {
-    this.enabled();
-    if (env.allsecureLiveVerificationEnabled && !verification) throw new ForbiddenException("Koristi stranicu LIVE provjere.");
-    this.amount(amountCents, verification);
+  async createIntent(owner: string, amountCents: number, operationKey: string, consent: boolean, cardStorageConsent = false) {
+    this.enabled(); this.amount(amountCents);
     if (consent !== true) throw new BadRequestException("Potrebna je saglasnost za mjesečnu naplatu.");
     if (cardStorageConsent !== true) throw new BadRequestException("Potrebna je posebna saglasnost za čuvanje Premium kartice kod AllSecurea.");
     const now = this.clock.now(), today = localDate(now);
     return this.prisma.$transaction(async tx => {
       await this.lock(tx, owner); const account = await this.account(tx, owner);
-      if (verification) await requireLiveReviewer(tx, owner);
       const old = await tx.subscriptionPaymentAttempt.findUnique({ where: { operationKey }, include: { invoice: { include: { subscription: true } } } });
       if (old) {
         if (old.invoice.subscription.artistAccountId !== owner || old.invoice.amountCents !== amountCents) throw new ConflictException("Identifikator pripada drugoj kupovini.");
         return this.publicAttempt(old);
       }
       let s = account.subscription;
-      if (verification && s?.registeredTransactionId) throw new ConflictException("Koristi drugi prazan nalog za drugu karticu. Postojeća registracija se ne zamjenjuje.");
       if (s && await tx.subscriptionCardRemoval.count({ where: { subscriptionId: s.id, status: { in: pendingCardRemoval } } })) throw new ConflictException("Prvo sačekaj potvrdu brisanja prethodne kartice.");
       if (s?.providerSubscriptionId && s.provider !== "mock") throw new ConflictException("Postojeća udaljena pretplata zahtijeva provjeru prije nove aktivacije.");
       if (s && hasPremiumAccess(s, now) && s.status !== "PAST_DUE") throw new ConflictException("Premium je već aktivan. Iznos za naredni period mijenja se u pretplati.");
-      s ??= await tx.artistSubscription.create({ data: { artistAccountId: owner, liveVerification: verification } });
-      if (s.liveVerification && !verification) throw new ForbiddenException("Verification subscriptions cannot become regular subscriptions.");
-      if (verification && !s.liveVerification) s = await tx.artistSubscription.update({ where: { id: s.id }, data: { liveVerification: true } });
+      s ??= await tx.artistSubscription.create({ data: { artistAccountId: owner } });
       const outstanding = await tx.subscriptionPaymentAttempt.findFirst({ where: { invoice: { subscriptionId: s.id }, status: { in: active } }, include: { invoice: true } });
       if (outstanding && uncertain.includes(outstanding.status)) throw new ConflictException("Prethodna naplata još nije razriješena. Provjeri njen status.");
       if (outstanding?.status === "CREATED") {
@@ -83,12 +76,11 @@ export class PremiumBillingService {
       // Reuse an unpaid renewal invoice so manual recovery and the worker cannot charge separate invoices.
       let invoice = await tx.subscriptionInvoice.findFirst({ where: { subscriptionId: s.id, status: { in: ["OPEN", "ACTION_REQUIRED", "EXHAUSTED"] } }, orderBy: { createdAt: "desc" } });
       if (invoice && invoice.amountCents !== amountCents) throw new ConflictException("Zaostali račun ima drugi iznos. Prvo izmiri postojeći račun; promjena iznosa važi narednog mjeseca.");
-      if (!invoice) invoice = await tx.subscriptionInvoice.create({ data: { subscriptionId: s.id, liveVerification: verification, amountCents, dueDate: dateLabel(today), periodStart: now,
+      if (!invoice) invoice = await tx.subscriptionInvoice.create({ data: { subscriptionId: s.id, amountCents, dueDate: dateLabel(today), periodStart: now,
         periodEnd: atBillingTime(nextMonth(today, Number(today.slice(-2)))) } });
       await tx.artistSubscription.update({ where: { id: s.id }, data: { recurringConsentAt: now, recurringConsentVersion: RECURRING_CONSENT_VERSION } });
       const attempt = await tx.subscriptionPaymentAttempt.create({ data: { invoiceId: invoice.id, kind: "INITIAL", operationKey, attemptDate: dateLabel(today),
         cardStorageConsentAt: now, cardStorageConsentVersion: PREMIUM_CARD_CONSENT_VERSION } });
-      if (verification) await reserveLiveVerification(tx, attempt.id, owner, "PREMIUM");
       return this.publicAttempt(attempt);
     });
   }
@@ -116,7 +108,7 @@ export class PremiumBillingService {
       const origin = returnOrigin ?? new URL(env.siteBaseUrl).origin, url = new URL(origin);
       const local = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
       if (url.origin !== origin || !new Set([new URL(env.siteBaseUrl).origin, ...env.webOrigins]).has(origin) || url.username || url.password || (url.protocol !== "https:" && !(local && env.appEnv !== "production" && url.protocol === "http:"))) throw Error();
-      const target = new URL(env.allsecureLiveVerificationEnabled ? "/placanje/provjera" : "/pretplata/placanje", url); target.searchParams.set("proizvod", "premium"); target.searchParams.set("narudzbina", id);
+      const target = new URL("/pretplata/placanje", url); target.searchParams.set("proizvod", "premium"); target.searchParams.set("narudzbina", id);
       return { callbackUrl: callback.toString(), successUrl: target.toString(), cancelUrl: target.toString(), errorUrl: target.toString() };
     } catch { throw new ServiceUnavailableException("Callback ili povratna adresa plaćanja nije ispravna."); }
   }
@@ -129,7 +121,6 @@ export class PremiumBillingService {
         await this.lock(tx, owner); await this.account(tx, owner);
         const a = await tx.subscriptionPaymentAttempt.findFirst({ where: { id, invoice: { subscription: { artistAccountId: owner } } }, include: { invoice: { include: { subscription: { include: { artistAccount: true } } } } } });
         if (!a) throw new NotFoundException("Plaćanje nije pronađeno.");
-        if (env.allsecureLiveVerificationEnabled) await requireLiveMarker(tx, id, owner);
         if (await tx.subscriptionCardRemoval.count({ where: { subscriptionId: a.invoice.subscriptionId, status: { in: pendingCardRemoval } } })) throw new ConflictException("Brisanje prethodne kartice još nije potvrđeno.");
         if (hasPremiumAccess(a.invoice.subscription, this.clock.now()) && a.invoice.subscription.status !== "PAST_DUE") throw new ConflictException("Premium je vec aktivan. Nova naplata nije poslata.");
         if (a.kind !== "INITIAL" || a.status !== "CREATED" || a.invoice.status === "PAID") throw new ConflictException("Naplata je već poslata. Provjeri status.");
@@ -264,7 +255,6 @@ export class PremiumBillingService {
     this.enabled(); this.amount(value);
     return this.prisma.$transaction(async tx => {
       await this.lock(tx, owner); const a = await this.account(tx, owner), s = a.subscription;
-      if (s?.liveVerification) throw new ForbiddenException("Iznos LIVE provjere ostaje 2,00 EUR. Ova pretplata nema automatske obnove.");
       if (!s || !isManagedRecurring(s) || !hasPremiumAccess(s, this.clock.now()) || s.status !== "ACTIVE") throw new BadRequestException("Nema aktivne naplaćene pretplate.");
       if (await cardRenewalBlocked(tx, s)) throw new ConflictException("Za ovu karticu je zatraženo ili potvrđeno brisanje.");
       if (await tx.subscriptionInvoice.count({ where: { subscriptionId: s.id, status: { in: ["OPEN", "ACTION_REQUIRED", "EXHAUSTED"] } } })) throw new ConflictException("Prvo završi račun koji je već pripremljen.");
@@ -277,7 +267,6 @@ export class PremiumBillingService {
     return this.prisma.$transaction(async tx => {
       await this.lock(tx, owner); const a = await this.account(tx, owner), s = a.subscription;
       if (!s || !isManagedRecurring(s)) throw new ServiceUnavailableException("Ova pretplata nema ArtBoard recurring evidenciju. Njen udaljeni raspored nije promijenjen.");
-      if (renew && s.liveVerification) throw new ForbiddenException("Automatic renewal is disabled for LIVE verification subscriptions.");
       if (renew && await cardRenewalBlocked(tx, s)) throw new ConflictException("Obnova nije moguća karticom čije je brisanje zatraženo ili potvrđeno.");
       if (renew && (!hasPremiumAccess(s, this.clock.now()) || s.status !== "ACTIVE" || s.suspendedAt)) throw new BadRequestException("Za nastavak je potrebna nova potvrđena uplata.");
       const inFlight = await tx.subscriptionPaymentAttempt.count({ where: { invoice: { subscriptionId: s.id }, status: { in: uncertain } } });
@@ -317,7 +306,7 @@ export class PremiumBillingService {
     // Manual sandbox workflow runs may also consume explicit SQL test resets
     // before 18:30. Scheduled monthly billing keeps its existing civil cutoff.
     for (; processDueNow;) {
-      const due = await this.prisma.artistSubscription.findMany({ where: { provider: "allsecure", liveVerification: false, cancelAtPeriodEnd: false, suspendedAt: null, nextBillingDate: { lte: dateLabel(today) }, artistAccount: { isActive: true }, ...(dueCursor ? { id: { gt: dueCursor } } : {}) }, orderBy: { id: "asc" }, take: 100 });
+      const due = await this.prisma.artistSubscription.findMany({ where: { provider: "allsecure", cancelAtPeriodEnd: false, suspendedAt: null, nextBillingDate: { lte: dateLabel(today) }, artistAccount: { isActive: true }, ...(dueCursor ? { id: { gt: dueCursor } } : {}) }, orderBy: { id: "asc" }, take: 100 });
       if (!due.length) break;
       dueCursor = due[due.length - 1]!.id;
     for (const s of due) {
@@ -355,7 +344,7 @@ export class PremiumBillingService {
     for (;;) {
       const accounts = await this.prisma.artistAccount.findMany({ where: { isActive: true,
         ...(cursor ? { id: { gt: cursor } } : {}),
-        subscription: { is: { plan: "PLATINUM", provider: "allsecure", liveVerification: false, status: "ACTIVE", cancelAtPeriodEnd: false,
+        subscription: { is: { plan: "PLATINUM", provider: "allsecure", status: "ACTIVE", cancelAtPeriodEnd: false,
           suspendedAt: null, currentPeriodEnd: { gt: now } } } },
         select: { id: true }, orderBy: { id: "asc" }, take: 100 });
       if (!accounts.length) break;
@@ -400,72 +389,22 @@ export class PremiumBillingService {
     });
   }
 
-  private async submitRenewal(attempt: { id: string; amount: number; reference: string; customer: AllSecureCustomer }, sandboxReview = false, liveReview = false) {
-    return this.audit.run(async () => {
+  private async submitRenewal(attempt: { id: string; amount: number; reference: string; customer: AllSecureCustomer }, sandboxReview = false) {
+    await this.audit.run(async () => {
       await this.audit.bindSubscriptionAttempt(attempt.id);
       if (sandboxReview) await this.audit.record({ direction: "INTERNAL", operation: "PREMIUM_SANDBOX_RENEWAL", stage: "CONFIRMED" });
       try {
         const r = await this.gateway.debit({ merchantTransactionId: attempt.id, referenceUuid: attempt.reference, amount: (attempt.amount / 100).toFixed(2), currency: "EUR",
           transactionIndicator: "RECURRING", withRegister: false, description: "ArtBoard Premium - obnova", customer: attempt.customer, ...this.urls(attempt.id) });
         await this.bindResponse(attempt.id, r.uuid, r.returnType);
-        if (liveReview && r.success && r.returnType === "REDIRECT") return { redirectUrl: this.paymentRedirect(r.redirectUrl) };
         await this.reconcile(attempt.id);
       } catch { await this.markUnknown(attempt.id); }
-      return { redirectUrl: undefined };
     });
   }
 
-  private paymentRedirect(value: unknown): string {
-    if (typeof value !== "string" || value.length > 4096) throw new ConflictException("Potvrda banke trenutno nije dostupna. Nova naplata nije poslata.");
-    try {
-      const url = new URL(value);
-      if (url.protocol !== "https:" || url.username || url.password) throw Error();
-      return url.toString();
-    } catch { throw new ConflictException("Neispravna adresa potvrde banke."); }
-  }
-
-  /** Resume an existing LIVE renewal using STATUS only. Never issue another DEBIT. */
-  async continueLiveRenewal(owner: string, id: string) {
-    await requireLiveReviewer(this.prisma, owner);
-    const attempt = await this.prisma.subscriptionPaymentAttempt.findFirst({ where: { id, kind: "RECURRING",
-      invoice: { liveVerification: true, amountCents: 200, subscription: { artistAccountId: owner } } }, include: { invoice: true } });
-    if (!attempt) throw new NotFoundException("Obnova nije pronađena.");
-    await requireLiveMarker(this.prisma, id, owner);
-    if (!uncertain.includes(attempt.status)) return this.getAttempt(owner, id, false);
-    if (!attempt.gatewayTransactionId) throw new ConflictException("Identitet obnove još nije potvrđen. Nova naplata nije poslata.");
-    return this.audit.run(async () => {
-      await this.audit.bindSubscriptionAttempt(id);
-      const response = await this.gateway.status(id);
-      if (response.success !== true) throw new ConflictException("Status obnove nije potvrđen. Nova naplata nije poslata.");
-      const status = String(response.transactionStatus);
-      const payload = parseAllSecureWebhookPayload({ ...response, transactionType: String(response.transactionType).toUpperCase(),
-        result: status === "SUCCESS" ? "OK" : status === "ERROR" ? "ERROR" : "PENDING" });
-      if (payload.merchantTransactionId !== id || payload.uuid !== attempt.gatewayTransactionId || payload.transactionType !== "DEBIT" ||
-          payload.amountCents !== attempt.invoice.amountCents || payload.currency !== attempt.invoice.currency) throw new ConflictException("Status ne odgovara postojećoj obnovi.");
-      if (status === "SUCCESS" || status === "ERROR") {
-        await this.settle(payload, response, "STATUS");
-        return this.getAttempt(owner, id, false);
-      }
-      if (status !== "REDIRECT") throw new ConflictException("Obnova je još u obradi. Nova naplata nije poslata.");
-      const extra = response.extraData && typeof response.extraData === "object" && !Array.isArray(response.extraData)
-        ? response.extraData as Record<string, unknown> : {};
-      const redirectUrl = this.paymentRedirect(response.redirectUrl ?? extra.redirectUrl);
-      // A webhook may have settled the attempt while STATUS was in flight.
-      const current = await this.prisma.subscriptionPaymentAttempt.findUniqueOrThrow({ where: { id } });
-      if (!uncertain.includes(current.status)) return this.getAttempt(owner, id, false);
-      if (current.gatewayTransactionId !== payload.uuid) throw new ConflictException("Identitet obnove je promijenjen.");
-      return { ...await this.getAttempt(owner, id, false), returnType: "REDIRECT", redirectUrl };
-    });
-  }
-
-  private async sandboxReviewState(tx: Tx, owner: string, automaticFirstRenewal = false, verification = false) {
+  private async sandboxReviewState(tx: Tx, owner: string, automaticFirstRenewal = false) {
     const a = await this.account(tx, owner);
-    if (verification) {
-      await requireLiveReviewer(tx, owner);
-      if (!a.subscription?.registeredTransactionId) throw new ForbiddenException("Prvo plati početnu LIVE uplatu.");
-      await requireLiveRegistration(tx, owner, a.subscription.registeredTransactionId);
-    }
-    if (!verification && (automaticFirstRenewal ? !sandboxFirstRenewalsEnabled() : !canReviewSandboxRenewal(a.email))) throw new ForbiddenException("Testna obnova nije dostupna ovom nalogu.");
+    if (automaticFirstRenewal ? !sandboxFirstRenewalsEnabled() : !canReviewSandboxRenewal(a.email)) throw new ForbiddenException("Testna obnova nije dostupna ovom nalogu.");
     const s = a.subscription;
     const initial = s ? await tx.subscriptionPaymentAttempt.findFirst({ where: { invoice: { subscriptionId: s.id }, kind: "INITIAL", status: "SUCCEEDED" }, orderBy: { createdAt: "desc" } }) : null;
     const previous = initial ? await tx.subscriptionPaymentAttempt.findFirst({ where: { invoice: { subscriptionId: s!.id }, kind: "RECURRING", createdAt: { gte: initial.createdAt } }, orderBy: [{ createdAt: "desc" }, { id: "desc" }] }) : null;
@@ -474,11 +413,6 @@ export class PremiumBillingService {
     const cardBlocked = s ? await cardRenewalBlocked(tx, s) : true;
     const canRun = Boolean(!cardBlocked && initial && (!previous || previous.status === "SUCCEEDED") && !outstanding && s && isManagedRecurring(s) && hasPremiumAccess(s, this.clock.now()) && s.status === "ACTIVE" && !s.cancelAtPeriodEnd && amountCents && s.renewalAnchorDay);
     return { s, initial, previous, amountCents, canRun, account: a };
-  }
-
-  async liveRenewalInfo(owner: string) {
-    const state = await this.prisma.$transaction(tx => this.sandboxReviewState(tx, owner, false, true));
-    return { canRun: state.canRun && !state.previous, previousId: state.previous?.id ?? null };
   }
 
   async sandboxRenewalInfo(owner: string) {
@@ -493,12 +427,11 @@ export class PremiumBillingService {
         : "Prvo aktiviraj Premium uspješnom uplatom. Pretplata mora biti aktivna, bez otkazivanja i nerazriješenih naplata." };
   }
 
-  async runSandboxRenewal(owner: string, operationKey: string, amountCents: number, consent: boolean, afterAttemptId?: string, verification = false) {
+  async runSandboxRenewal(owner: string, operationKey: string, amountCents: number, consent: boolean, afterAttemptId?: string) {
     if (consent !== true) throw new BadRequestException("Potvrdi iznos testne recurring naplate.");
     const state = await this.prisma.$transaction(async tx => {
       await this.lock(tx, owner);
-      const review = await this.sandboxReviewState(tx, owner, false, verification);
-      if (verification && review.previous) return { existing: review.previous.id };
+      const review = await this.sandboxReviewState(tx, owner);
       const old = await tx.subscriptionPaymentAttempt.findUnique({ where: { operationKey }, include: { invoice: { include: { subscription: true } } } });
       if (old) {
         if (old.invoice.subscription.artistAccountId !== owner || old.kind !== "RECURRING" || old.invoice.amountCents !== amountCents) throw new ConflictException("Identifikator pripada drugoj naplati.");
@@ -511,20 +444,18 @@ export class PremiumBillingService {
       if (!review.previous && afterAttemptId) throw new ConflictException("Prethodna testna naplata ne odgovara ovom nalogu. Osvježi stranicu.");
       if (!review.canRun || !review.s?.registeredTransactionId) throw new ConflictException("Testna obnova trenutno nije dostupna. Provjeri status pretplate.");
       if (amountCents !== review.amountCents) throw new ConflictException("Iznos je promijenjen. Osvježi stranicu i ponovo potvrdi iznos.");
-      this.amount(amountCents, verification); this.gateway.assertConfigured(); this.urls(randomUUID());
+      this.amount(amountCents); this.gateway.assertConfigured(); this.urls(randomUUID());
       const now = this.clock.now(), today = localDate(now), s = review.s;
       const customer = buildAllSecureCustomer(s.billingCustomer, review.account.email, { legacyName: review.account.name, fallbackPhone: await accountBillingPhone(tx, owner, s.billingCustomer) });
       if (now <= s.currentPeriodStart) throw new ConflictException("Početna uplata je upravo potvrđena. Pokušaj za nekoliko trenutaka.");
       // A new sandbox period starts now; historical invoices and original payment
       // timestamps stay intact. Only verified settlement updates the subscription.
-      const invoice = await tx.subscriptionInvoice.create({ data: { subscriptionId: s.id, liveVerification: verification, periodStart: now, periodEnd: atBillingTime(nextMonth(today, s.renewalAnchorDay!)), dueDate: dateLabel(today), amountCents, automaticAttempts: 1 } });
+      const invoice = await tx.subscriptionInvoice.create({ data: { subscriptionId: s.id, periodStart: now, periodEnd: atBillingTime(nextMonth(today, s.renewalAnchorDay!)), dueDate: dateLabel(today), amountCents, automaticAttempts: 1 } });
       const attempt = await tx.subscriptionPaymentAttempt.create({ data: { invoiceId: invoice.id, operationKey, kind: "RECURRING", status: "SUBMITTED", attemptDate: dateLabel(today), submittedAt: now } });
-      if (verification) await reserveLiveVerification(tx, attempt.id, owner, "RECURRING");
       return { attempt: { id: attempt.id, amount: amountCents, reference: s.registeredTransactionId!, customer } };
     });
-    const continuation = state.attempt ? await this.submitRenewal(state.attempt, !verification, verification) : undefined;
-    const result = await this.getAttempt(owner, state.attempt?.id ?? state.existing!, false);
-    return { ...result, ...(verification && result.status === "PENDING" && continuation?.redirectUrl ? { returnType: "REDIRECT", redirectUrl: continuation.redirectUrl } : {}) };
+    if (state.attempt) await this.submitRenewal(state.attempt, true);
+    return this.getAttempt(owner, state.attempt?.id ?? state.existing!, false);
   }
 
   private async claimRenewal(owner: string) {
@@ -533,7 +464,7 @@ export class PremiumBillingService {
     const now = this.clock.now(), today = localDate(now);
     return this.prisma.$transaction(async tx => {
       await this.lock(tx, owner); const a = await this.account(tx, owner), s = a.subscription;
-      if (!s || s.liveVerification || !isManagedRecurring(s) || s.cancelAtPeriodEnd || s.suspendedAt || !s.nextBillingDate || s.nextBillingDate > dateLabel(today) || !s.currentPeriodEnd || !s.registeredTransactionId || !s.monthlyAmountCents || s.recurringConsentVersion !== RECURRING_CONSENT_VERSION) return null;
+      if (!s || !isManagedRecurring(s) || s.cancelAtPeriodEnd || s.suspendedAt || !s.nextBillingDate || s.nextBillingDate > dateLabel(today) || !s.currentPeriodEnd || !s.registeredTransactionId || !s.monthlyAmountCents || s.recurringConsentVersion !== RECURRING_CONSENT_VERSION) return null;
       if (await cardRenewalBlocked(tx, s)) return null;
       const customer = buildAllSecureCustomer(s.billingCustomer, a.email, { legacyName: a.name, fallbackPhone: await accountBillingPhone(tx, owner, s.billingCustomer) });
       const sqlReset = await tx.allSecureLog.findFirst({ where: { artistAccountId: owner, sandbox: true,
