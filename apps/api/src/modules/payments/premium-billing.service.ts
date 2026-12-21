@@ -1,3 +1,4 @@
+import { allsecureSandboxPaymentsEnabled } from "../../config/payment-availability";
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException, ServiceUnavailableException } from "@nestjs/common";
 import { Prisma, type SubscriptionPaymentAttempt } from "@prisma/client";
 import { randomUUID } from "node:crypto";
@@ -32,7 +33,7 @@ export class PremiumBillingService {
     private readonly audit: AllSecureAuditService, private readonly clock: BillingClock, private readonly mail: ResendMailService) {}
 
   private enabled() {
-    if (!env.premiumRecurringEnabled || env.appEnv === "production") throw new ServiceUnavailableException("Premium AllSecure testna naplata nije uključena.");
+    if (!env.premiumRecurringEnabled || !allsecureSandboxPaymentsEnabled()) throw new ServiceUnavailableException("Premium AllSecure testna naplata nije uključena.");
   }
   private amount(value: number) { if (!premiumMonthlyAmounts.includes(value)) throw new BadRequestException("Nedozvoljen mjesečni iznos."); }
   private async lock(tx: Tx, owner: string) {

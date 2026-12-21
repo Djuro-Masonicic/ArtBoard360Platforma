@@ -1,10 +1,11 @@
+import { allsecureSandboxPaymentsEnabled } from "../../config/payment-availability";
 import { env } from "../../config/env";
 
 // Explicit sandbox reviewers can confirm repeated renewals after a successful INITIAL.
 // Never use a request-supplied identity or enable this against a live gateway.
 const reviewEmails = new Set(["allsecureprovera@gmail.com", "allprovera@gmail.com", "djuromas+test@gmail.com", "djuromas@gmail.com"]);
 function sandboxRenewalEnvironmentEnabled() {
-  return env.appEnv !== "production" && env.allsecureSandboxEnabled && env.premiumRecurringEnabled &&
+  return allsecureSandboxPaymentsEnabled() && env.premiumRecurringEnabled &&
     env.allsecureApiOrigin === "https://asxgw.paymentsandbox.cloud";
 }
 export function canReviewSandboxRenewal(email: string) {

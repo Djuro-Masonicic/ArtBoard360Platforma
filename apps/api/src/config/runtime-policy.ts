@@ -1,9 +1,11 @@
 /** VPS is opt-in; existing staging/development defaults stay compatible. */
 import { readAppEnvironment } from "./app-environment";
 import { readDeploymentProfile } from "./deployment-profile";
+import { readVpsAllSecureSandbox } from "./allsecure-sandbox-policy";
 export function readRuntimePolicy(source: NodeJS.ProcessEnv) {
   const profile = readDeploymentProfile(source);
   const vps = profile === "vps";
+  const allsecureVpsSandboxEnabled = readVpsAllSecureSandbox(source, vps);
   const production = readAppEnvironment(source.APP_ENV, source.NODE_ENV) === "production";
   function flag(name: string, fallback: boolean, explicit = false) {
     const value = source[name];
@@ -21,7 +23,8 @@ export function readRuntimePolicy(source: NodeJS.ProcessEnv) {
     if (source.VPS_RESOURCE_ACKNOWLEDGEMENT !== "dedicated-production-resources") throw new Error("VPS resource acknowledgement required");
     if (source.ADMIN_SEED_EMAIL || source.ADMIN_SEED_PASSWORD) throw new Error("Use explicit admin bootstrap CLI");
     if (source.EMAIL_TEST_RECIPIENT || source.PAYMENT_TEST_COPY_EMAIL) throw new Error("TEST email routing forbidden on VPS");
-    if (["ALLSECURE_SANDBOX_ENABLED", "BILLING_WORKER_ENABLED", "PREMIUM_SANDBOX_FIRST_RENEWAL_ENABLED", "PREMIUM_SANDBOX_FIRST_RENEWAL_IMMEDIATE"].some(k => source[k] === "true")) throw new Error("TEST billing flags forbidden on VPS");
+    if ((!allsecureVpsSandboxEnabled && ["ALLSECURE_SANDBOX_ENABLED", "BILLING_WORKER_ENABLED"].some(k => source[k] === "true")) ||
+        ["PREMIUM_SANDBOX_FIRST_RENEWAL_ENABLED", "PREMIUM_SANDBOX_FIRST_RENEWAL_IMMEDIATE"].some(k => source[k] === "true")) throw new Error("TEST billing flags forbidden on VPS");
     if (!source.WEB_ORIGIN || !source.SITE_BASE_URL) throw new Error("Explicit public origins required on VPS");
     for (const raw of [source.SITE_BASE_URL, ...source.WEB_ORIGIN.split(",")]) {
       const url = new URL(raw.trim());
@@ -31,7 +34,7 @@ export function readRuntimePolicy(source: NodeJS.ProcessEnv) {
     if ([source.R2_BUCKET_NAME, source.R2_PRIVATE_PDF_BUCKET_NAME].some(n => ["artboard-platform", "artboard-platform-private"].includes(n ?? ""))) throw new Error("Known TEST storage forbidden on VPS");
     if ((source.ADMIN_AUTH_SECRET ?? "").length < 32 || /REPLACE|change-me|dev-admin|example/i.test(source.ADMIN_AUTH_SECRET ?? "")) throw new Error("VPS ADMIN_AUTH_SECRET requires a distinct non-placeholder secret");
   }
-  return { vps, autoSeedAdmin, shutdownTimeoutMs,
+  return { vps, allsecureVpsSandboxEnabled, autoSeedAdmin, shutdownTimeoutMs,
     promotionWorkerEnabled: flag("PROMOTION_WORKER_ENABLED", true, vps),
     portfolioRecoveryWorkerEnabled: flag("PORTFOLIO_RECOVERY_WORKER_ENABLED", true, vps) };
 }

@@ -1,3 +1,4 @@
+import { allsecureSandboxPaymentsEnabled } from "../../config/payment-availability";
 import {
   CanActivate,
   ExecutionContext,
@@ -19,7 +20,7 @@ export class AllSecureWebhookGuard implements CanActivate {
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const sharedSecret = env.allsecureSharedSecret;
 
-    if (env.appEnv === "production" || !env.allsecureSandboxEnabled || !sharedSecret) {
+    if (!allsecureSandboxPaymentsEnabled() || !sharedSecret) {
       await this.audit.record({ direction: "INBOUND", operation: "WEBHOOK", stage: "REJECTED", errorCode: "SANDBOX_WEBHOOK_DISABLED", httpStatus: 503 });
       throw new ServiceUnavailableException(
         "AllSecure testni webhook nije konfigurisan.",

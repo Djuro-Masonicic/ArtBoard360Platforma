@@ -1,3 +1,4 @@
+import { allsecureSandboxPaymentsEnabled } from "../../config/payment-availability";
 import { Injectable, ServiceUnavailableException } from "@nestjs/common";
 import { env } from "../../config/env";
 import { createAllSecureSignature } from "./allsecure-signature";
@@ -159,7 +160,7 @@ export class AllSecureGatewayService {
   }
 
   private getConfig() {
-    if (env.appEnv === "production" || !env.allsecureSandboxEnabled) {
+    if (!allsecureSandboxPaymentsEnabled()) {
       throw new ServiceUnavailableException(
         "AllSecure testno plaćanje nije uključeno.",
       );

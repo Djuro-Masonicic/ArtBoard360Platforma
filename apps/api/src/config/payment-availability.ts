@@ -1,5 +1,10 @@
 import { env } from "./env";
 
+export function allsecureSandboxPaymentsEnabled(): boolean {
+  return env.allsecureSandboxEnabled && (env.appEnv !== "production" ||
+    (env.runtimePolicy.vps && env.runtimePolicy.allsecureVpsSandboxEnabled));
+}
+
 export function oneTimePaymentsEnabled(): boolean {
-  return env.mockPaymentsEnabled || (env.appEnv !== "production" && env.allsecureSandboxEnabled);
+  return env.mockPaymentsEnabled || allsecureSandboxPaymentsEnabled();
 }

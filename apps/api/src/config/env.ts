@@ -96,16 +96,18 @@ export function readCollectionsEnabled(value: string | undefined): boolean {
 
 const appEnvironment = readAppEnvironment(process.env.APP_ENV, process.env.NODE_ENV);
 const runtimePolicy = readRuntimePolicy(process.env);
+const allsecureSandboxEnabled = runtimePolicy.allsecureVpsSandboxEnabled ||
+  sandboxAllowed(appEnvironment, process.env.ALLSECURE_SANDBOX_ENABLED === "true");
 
 export const env = {
   runtimePolicy,
   appEnv: appEnvironment,
   mockPaymentsEnabled: readMockPaymentsEnabled(process.env.MOCK_PAYMENTS_ENABLED),
-  allsecureSandboxEnabled: sandboxAllowed(appEnvironment, process.env.ALLSECURE_SANDBOX_ENABLED === "true"),
+  allsecureSandboxEnabled,
 
   // Approved sandbox rollout: the existing explicit sandbox switch also enables
-  // Premium. An explicit false remains the kill switch; live production is blocked.
-  premiumRecurringEnabled: sandboxAllowed(appEnvironment, process.env.ALLSECURE_SANDBOX_ENABLED === "true") && process.env.PREMIUM_RECURRING_ENABLED !== "false",
+  // Premium. An explicit false remains the kill switch; live payments stay blocked.
+  premiumRecurringEnabled: allsecureSandboxEnabled && process.env.PREMIUM_RECURRING_ENABLED !== "false",
   billingWorkerEnabled: process.env.BILLING_WORKER_ENABLED === "true",
   premiumSandboxFirstRenewalEnabled: process.env.PREMIUM_SANDBOX_FIRST_RENEWAL_ENABLED === "true",
   premiumSandboxFirstRenewalImmediate: process.env.PREMIUM_SANDBOX_FIRST_RENEWAL_IMMEDIATE === "true",
