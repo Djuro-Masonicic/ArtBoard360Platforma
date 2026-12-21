@@ -1,15 +1,15 @@
 # R4 identity-bound transfer and native acceptance
 
-Prepared only; no VPS access/execution has occurred. Requires operator approval before transfer and test execution. This runbook does not deploy/recreate production containers or authorize public launch. Release `artboard-phase1-de796a79e3`, built source `5f12d70b32128a3180e188ba190f5486d558ac70`, fingerprint `da51add110bb48db08f141b6d04f1fcd0d9514016fcd6dd8abb8c8f045b7f35c`. R3/frozen fallback are preserved. Full qualification/security/ENV delta: R4-RELEASE-HANDOFF.md.
+Prepared only; no VPS access/execution has occurred. Requires operator approval before transfer and test execution. This runbook does not deploy/recreate production containers or authorize public launch. Consolidated release `artboard-phase1-18c5c32181`, built source `0ddf843b915c2f2d3e3a03bde7fdd6bd275f5c32`, fingerprint `7b13e080df50662f8c27bffceee486420e6a6eaf5e0007198605305d1c1c8d4b`. R3/frozen fallback are preserved. Full qualification/security/ENV delta: R4-RELEASE-HANDOFF.md.
 
 ## A. Local Windows PowerShell — verified transfer only
 
-Existing archive is outside OneDrive/Git at `C:\Users\djuro\ArtBoard-Recovery\Native-Acceptance\n310-r4-artboard-phase1-de796a79e3-20261220T234825Z`. It is already exported; do not recreate or overwrite it. Required destination free space is checked again on VPS before image load. The transfer also carries artboard-r4-review-evidence.zip (complete security/SBOM and safe evidence); its SHA256 is covered by the pinned manifest. Normal SSH known-host verification stays enabled. Enter an approved deploy@hostname only after separate operational authorization; no credentials belong in commands or files. Copy this entire block without replacing values inside it.
+Existing archive is outside OneDrive/Git at `C:\Users\djuro\ArtBoard-Recovery\Native-Acceptance\n310-r4-systemic-artboard-phase1-18c5c32181-20261221T002208Z`. It is already exported; do not recreate or overwrite it. Required destination free space is checked again on VPS before image load. The transfer also carries artboard-r4-review-evidence.zip (complete security/SBOM and safe evidence); its SHA256 is covered by the pinned manifest. Normal SSH known-host verification stays enabled. Enter an approved deploy@hostname only after separate operational authorization; no credentials belong in commands or files. Copy this entire block without replacing values inside it.
 
 ```powershell
 $ErrorActionPreference = 'Stop'
-$Base = 'C:\Users\djuro\ArtBoard-Recovery\Native-Acceptance\n310-r4-artboard-phase1-de796a79e3-20261220T234825Z'
-$ExpectedManifest = '2444c14feab7857f4d8659b940a361488411bde417883d0e7e3fb75ee23b0b7e'
+$Base = 'C:\Users\djuro\ArtBoard-Recovery\Native-Acceptance\n310-r4-systemic-artboard-phase1-18c5c32181-20261221T002208Z'
+$ExpectedManifest = 'f67a2bf955864e788e5a7b5483c358d84d75deb4402a3193cdadca39f9bb7c0a'
 if (-not (Test-Path -LiteralPath $Base -PathType Container)) { throw 'Missing R4 archive folder' }
 if ($Base -match '(?i)OneDrive') { throw 'Archive must remain outside OneDrive' }
 if ((Get-FileHash -LiteralPath (Join-Path $Base 'TRANSFER-SHA256SUMS') -Algorithm SHA256).Hash.ToLowerInvariant() -ne $ExpectedManifest) { throw 'Manifest mismatch' }
@@ -21,10 +21,10 @@ Get-Content -LiteralPath (Join-Path $Base 'TRANSFER-SHA256SUMS') | ForEach-Objec
 # Deliberate operator action only: no connection has been made by Codex.
 $Target = Read-Host 'Approved VPS SSH destination (deploy@hostname)'
 if ($Target -notmatch '^deploy@[A-Za-z0-9][A-Za-z0-9.-]*$') { throw 'Invalid destination' }
-$Remote = 'artboard-r4-artboard-phase1-de796a79e3'
-$NativeFiles = @('artboard-r4-5f12d70b3212.tar','build-receipt.json','bundle.json','TRANSFER-SHA256SUMS','r4-private-files.cjs','r4-origin-compiled.cjs','r4-upload-contract.cjs','r4-native-acceptance.sh','artboard-r4-review-evidence.zip')
+$Remote = 'artboard-r4-artboard-phase1-18c5c32181'
+$NativeFiles = @('artboard-r4-0ddf843b915c.tar','build-receipt.json','bundle.json','TRANSFER-SHA256SUMS','r4-private-files.cjs','r4-origin-compiled.cjs','r4-upload-contract.cjs','r4-native-acceptance.sh','artboard-r4-review-evidence.zip')
 # Fails if target directory already exists. Never use a production/config directory.
-$RemotePreflight = 'set -eu; umask 077; test ! -e ~/artboard-r4-artboard-phase1-de796a79e3; test $(df -k --output=avail ~ | tail -n 1) -gt 4194304; mkdir -m 700 -- ~/artboard-r4-artboard-phase1-de796a79e3'
+$RemotePreflight = 'set -eu; umask 077; test ! -e ~/artboard-r4-artboard-phase1-18c5c32181; test $(df -k --output=avail ~ | tail -n 1) -gt 4194304; mkdir -m 700 -- ~/artboard-r4-artboard-phase1-18c5c32181'
 ssh $Target $RemotePreflight
 if ($LASTEXITCODE -ne 0) { throw 'Remote directory/free-space preflight failed' }
 $NativeFiles | ForEach-Object {
@@ -42,21 +42,21 @@ Log in as the deploy user using your approved SSH procedure. Before this block, 
 ```bash
 set -Eeuo pipefail
 umask 077
-cd -- "$HOME/artboard-r4-artboard-phase1-de796a79e3"
+cd -- "$HOME/artboard-r4-artboard-phase1-18c5c32181"
 test "$(stat -c %a .)" = 700
-printf '%s  %s\n' '2444c14feab7857f4d8659b940a361488411bde417883d0e7e3fb75ee23b0b7e' 'TRANSFER-SHA256SUMS' | sha256sum --check --strict
+printf '%s  %s\n' 'f67a2bf955864e788e5a7b5483c358d84d75deb4402a3193cdadca39f9bb7c0a' 'TRANSFER-SHA256SUMS' | sha256sum --check --strict
 sha256sum --check --strict TRANSFER-SHA256SUMS
-printf '%s  %s\n' '2db2982dd0ae368b9760f0496f44c79898e030c9ca257694405e5404e439a313' 'r4-native-acceptance.sh' | sha256sum --check --strict
+printf '%s  %s\n' 'aa8350e07f5d93ca64fe36d287325e6a6841c3a276e2816176f61bcfb17f1836' 'r4-native-acceptance.sh' | sha256sum --check --strict
 timeout --signal=TERM --kill-after=30s 1800s bash ./r4-native-acceptance.sh
 ```
 
-The companion private fixture retains an inherited diagnostic comment/runtime label mentioning R3/Docker Desktop. The **immutable R4 image IDs, sourceSha, tested compiled files and captured native Docker/kernel evidence** identify the execution. That old string is not evidence of a different binary and is not native acceptance by itself. This fixture intentionally mocks DB/auth/S3; it executes actual compiled private controller/services/guards/filter/R2 reader and actual compiled Web BFF. No AppModule workers or real provider actions start. Maximum28x10MiB payloads, multi-admin/revision, overload/timeout/abort/auth/integrity/read-recovery are assertions, not success inferred from a healthy container. The standalone Origin probe asserts18 cases with synthetic upstream and no payment calls. Full actual-database/auth/activation/upload44/42-case suites were qualified locally; this offline native script does not repeat production migrations or pretend to run a real provider acceptance.
+The companion private fixture retains an inherited diagnostic comment/runtime label mentioning R3/Docker Desktop. The **immutable R4 image IDs, sourceSha, tested compiled files and captured native Docker/kernel evidence** identify the execution. That old string is not evidence of a different binary and is not native acceptance by itself. This fixture intentionally mocks DB/auth/S3; it executes actual compiled private controller/services/guards/filter/R2 reader and actual compiled Web BFF. No AppModule workers or real provider actions start. Maximum28x10MiB payloads, multi-admin/revision, overload/timeout/abort/auth/integrity/read-recovery are assertions, not success inferred from a healthy container. Unlike the separately recorded local HTTPS Nginx test, this portable network:none probe uses HTTP loopback plus production HTTPS forwarding headers; it does not claim native TLS/proxy acceptance. The standalone Origin probe asserts78 legitimate operations,624 invalid-origin rejections,78 missing-Fetch-Metadata cases and5 authentication failures with synthetic upstream and no payment calls. Full actual-database/auth/activation/upload44/42-case suites were qualified locally; this offline native script does not repeat production migrations or pretend to run a real provider acceptance.
 
 ## C. Result review / PASS criteria / STOP
 
 Script prints a unique `$HOME/artboard-r4-native.XXXXXXXX` evidence directory (mode0700) and retains it. images.json alone is0644 for the nonroot inspection bind; its parent remains0700. No secrets are in this file. It records immutable identities, server and kernel details, hashes, security probes, suite logs, docker inspect limits, sampled CPU/memory/PID/tmpfs/shm and cgroup peaks. The strict AppArmor enforce assertion is intentionally unqualified on local WSL (observed attr/current=kernel); it must pass on Debian. Local syntax, five-image hash/browser-free probes and uploaded-test stdin invocation passed separately. API3GiB/2CPU/PIDs256/tmp768MiB/shm512MiB; Web1.5GiB/1.5CPU/PIDs128/tmp128MiB. No container swap allowance beyond its RAM. Host swap/security configuration is not modified.
 
-PASS requires every exit0, OOMKilled=false, every image/file hash, security assertion and all tests passing; Origin log contains R4_ORIGIN_PASS with18 cases, private log contains R4_COMPLETE with12 passing scenarios and sourceSha `5f12d70b32128a3180e188ba190f5486d558ac70`; max storage concurrency<=2, all maximum-file hashes match, unauthorized401/no read, wrong object404, transient Retry-After retained, integrity never retried, abort/timeout capacity recovers, and safe codes without UNKNOWN. Review resource peaks and maintenance503 again. A script PASS is **offline native application evidence**, not real production/provider acceptance or risk approval.
+PASS requires every exit0, OOMKilled=false, every image/file hash, security assertion and all tests passing; Origin log contains R4_ORIGIN_PASS with78 legitimate and624 rejected operations, private log contains R4_COMPLETE with12 passing scenarios and sourceSha `0ddf843b915c2f2d3e3a03bde7fdd6bd275f5c32`; max storage concurrency<=2, all maximum-file hashes match, unauthorized401/no read, wrong object404, transient Retry-After retained, integrity never retried, abort/timeout capacity recovers, and safe codes without UNKNOWN. Review resource peaks and maintenance503 again. A script PASS is **offline native application evidence**, not real production/provider acceptance or risk approval.
 
 STOP after collecting results for review. No automated rollout, no worker activation or emails/payments. After separately approved deployment, DevOps must verify actual migrated profiles and the existing pending submission `efcd2656-82b6-4ee9-9d29-ca97ef2c24c3`, including authorized PDF and all photos, behind maintenance bypass. The real ID was never used by local tests. Keep CVE dispositions, static native SBOM gaps, configured public checkout key and provider/ingress/privacy gates explicit.
 
@@ -115,8 +115,8 @@ WEB_ID=sha256:0e40bf808e84d08e8aa583ad6a4627817d2d7d11546649043ce65156287f2777
 MIGRATOR_ID=sha256:85db288500282ed07dbf5361fa58705a6b38e9033dc959eba36fbe679272e748
 BOOTSTRAP_ID=sha256:2c86d2270324449039dfb048b3b3880a7418ce01ee103ecdfddd54cbbcdf6d8c
 SMOKE_ID=sha256:e682408042da705dc08b55f970fc7d8874d9ec00f9d32ca3ed0439a2c7ea96b4
-RELEASE=artboard-phase1-de796a79e3
-ARCHIVE=artboard-r4-5f12d70b3212.tar
+RELEASE=artboard-phase1-18c5c32181
+ARCHIVE=artboard-r4-0ddf843b915c.tar
 PRIVATE_TEST=r4-private-files.cjs
 ORIGIN_TEST=r4-origin-compiled.cjs
 UPLOAD_TEST=r4-upload-contract.cjs
@@ -127,7 +127,7 @@ for KIND in api web migrator bootstrap render-smoke; do
 done
 
 sha256sum --check --strict <<'ARTBOARD_INPUT_SHA256'
-fa49c851e33291a268d4c3821d4a76d296c9d3e1e55c78c510feaf1eaa067b4a  artboard-r4-5f12d70b3212.tar
+a5911de35574183e75abc9829df000f179bc9bc8a8bf5c19ebae19a3426660cd  artboard-r4-0ddf843b915c.tar
 92b85a558da187e4f40f94ad53b504a2c862e6ddda3697f4689dbcabe48be576  r4-private-files.cjs
 364689972236a5c7e43118a911a8ab31f7326917918e5301cc678452cfda5b05  r4-origin-compiled.cjs
 d9eed2d4c41aba6f6b7df2e5116b6bc2e093b35aa544e507affc7d67f2f7dadd  r4-upload-contract.cjs
@@ -271,7 +271,7 @@ API=$(sudo docker create -i "${COMMON[@]}" --no-healthcheck --network "$NETWORK"
  --memory 3g --memory-swap 3g --cpus 2 --pids-limit 256 --shm-size 512m \
  --tmpfs /tmp:rw,nosuid,nodev,size=768m,uid=999,gid=987,mode=0700 \
  -e NODE_ENV=production -e APP_ENV=production -e ARTBOARD_DEPLOYMENT_PROFILE=vps -e OBSERVABILITY_ENABLED=true \
- -e UPLOAD_RECOVERY_WORKER_ENABLED=false -e R4_BROWSER_REQUIRED=false -e R4_SOURCE_SHA=5f12d70b32128a3180e188ba190f5486d558ac70 \
+ -e UPLOAD_RECOVERY_WORKER_ENABLED=false -e R4_BROWSER_REQUIRED=false -e R4_SOURCE_SHA=0ddf843b915c2f2d3e3a03bde7fdd6bd275f5c32 \
  -e NODE_OPTIONS=--max-old-space-size=1536 --entrypoint node "$API_ID" -)
 [[ "$API" =~ ^[0-9a-f]{64}$ ]]; IDS+=("$API"); printf '%s\n' "${IDS[@]}" > "$EVIDENCE/owned-container-ids.txt"
 printf '%s\n' "${IDS[@]}" > "$EVIDENCE/owned-container-ids.txt"

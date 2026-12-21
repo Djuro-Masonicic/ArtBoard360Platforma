@@ -1,6 +1,6 @@
 # R4 systemic Origin/CSRF audit supplement
 
-Status: source audit and targeted regressions PASS; final compiled HTTPS reverse-proxy qualification and renewed release identities follow separately. Do not deploy the earlier R4 archive as this supplement's result. Preserve it and R3.
+Status: final compiled-image qualification PASS for the consolidated R4 release artboard-phase1-18c5c32181, built source0ddf843b915c2f2d3e3a03bde7fdd6bd275f5c32. HTTPS Nginx:78 legitimate operations,624 blocked origins,78 Fetch Metadata variations and5 authentication checks; real Chrome8 mutation flows also PASS without Referer. Full release identities and operational limits: R4-RELEASE-HANDOFF.md. Public launch is not approved. Preserve earlier R4 and R3 artifacts.
 
 ## Root cause and differences
 
