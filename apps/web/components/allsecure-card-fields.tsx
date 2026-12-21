@@ -20,13 +20,14 @@ type PaymentJsInstance = {
   setCvvPlaceholder?: (text: string) => void;
 };
 
-export function AllSecureCardFields({ onToken, onTokenizing, disabled = false, amountLabel, buyerName = "", buyerPhone }: {
+export function AllSecureCardFields({ onToken, onTokenizing, disabled = false, amountLabel, buyerName = "", buyerPhone, live = false }: {
   onToken: (token: string, customer: PaymentCustomer) => Promise<void>;
   onTokenizing?: (active: boolean) => void;
   disabled?: boolean;
   amountLabel: string;
   buyerName?: string;
   buyerPhone?: string | null;
+  live?: boolean;
 }) {
   const id = useId().replace(/[^a-z0-9_-]/gi, "");
   const numberId = `allsecure-number-${id}`, cvvId = `allsecure-cvv-${id}`;
@@ -132,12 +133,12 @@ export function AllSecureCardFields({ onToken, onTokenizing, disabled = false, a
   }
 
   return (
-    <section className={styles.cardFields} aria-label="AllSecure sandbox plaćanje"
+    <section className={styles.cardFields} aria-label={live ? "AllSecure LIVE plaćanje" : "AllSecure sandbox plaćanje"}
       onKeyDown={event => {
         if (event.key === "Enter" && event.target instanceof HTMLInputElement) { event.preventDefault(); event.stopPropagation(); void submit(); }
       }}>
-      <Script id="allsecure-payment-js"
-        src="https://asxgw.paymentsandbox.cloud/js/integrated/payment.1.3.min.js"
+      <Script id={live ? "allsecure-payment-js-live" : "allsecure-payment-js"}
+        src={live ? "https://asxgw.com/js/integrated/payment.1.3.min.js" : "https://asxgw.paymentsandbox.cloud/js/integrated/payment.1.3.min.js"}
         data-main="payment-js" strategy="afterInteractive" onReady={initialize}
         onError={() => setError("AllSecure biblioteka nije mogla da se učita.")} />
       <h3 data-ab-type="eyebrow">Podaci kupca</h3>
@@ -168,7 +169,7 @@ export function AllSecureCardFields({ onToken, onTokenizing, disabled = false, a
           </div>
         </div>
       </div>
-      <h3 className={styles.cardFieldsHeading} data-ab-type="eyebrow">Testna kartica · AllSecure sandbox</h3>
+      <h3 className={styles.cardFieldsHeading} data-ab-type="eyebrow">{live ? "Plaćanje karticom · AllSecure LIVE" : "Testna kartica · AllSecure sandbox"}</h3>
       <div className={styles.fields}>
         <label>Ime i prezime na kartici
           <input autoComplete="cc-name" placeholder="Ime i prezime" maxLength={100}
@@ -185,7 +186,7 @@ export function AllSecureCardFields({ onToken, onTokenizing, disabled = false, a
       </div>
       <button type="button" className={styles.submit} onClick={() => void submit()}
         disabled={!ready || disabled || pending}>
-        {pending ? "Pripremamo plaćanje…" : `Plati testnom karticom · ${amountLabel}`}
+        {pending ? "Pripremamo plaćanje…" : `${live ? "Plati karticom" : "Plati testnom karticom"} · ${amountLabel}`}
       </button>
       {!ready && !error && <UiLoader variant="inline" label="Pripremamo kartična polja…" />}
       {error && <p role="alert">{error}</p>}

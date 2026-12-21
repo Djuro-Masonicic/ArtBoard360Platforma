@@ -348,6 +348,7 @@ model ArtistPasswordResetToken {
 }
 
 model ArtistSubscription {
+  liveVerification       Boolean            @default(false)
   id                     String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   artistAccountId        String             @unique @db.Uuid
   plan                   SubscriptionPlan   @default(BASIC)
@@ -1010,6 +1011,7 @@ model PortfolioCollection {
 
 // Immutable price/period per invoice. Card data and Payment.js tokens are never stored.
 model SubscriptionInvoice {
+  liveVerification Boolean @default(false)
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   subscriptionId String @db.Uuid
   periodStart DateTime @db.Timestamptz(3)

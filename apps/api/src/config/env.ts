@@ -2,6 +2,7 @@
  * This file centralizes environment parsing so the rest of the codebase can
  * rely on strongly shaped values instead of reading process.env everywhere.
  */
+import { readLiveVerification } from "./allsecure-live-verification";
 import { readAppEnvironment, sandboxAllowed } from "./app-environment";
 
 function requireEnv(name: string): string {
@@ -95,14 +96,18 @@ export function readCollectionsEnabled(value: string | undefined): boolean {
 
 const appEnvironment = readAppEnvironment(process.env.APP_ENV, process.env.NODE_ENV);
 
+const liveVerification = readLiveVerification(process.env);
+
 export const env = {
+  allsecureLiveVerificationEnabled: liveVerification.enabled,
+  allsecureLiveVerificationEmails: liveVerification.emails,
   appEnv: appEnvironment,
   mockPaymentsEnabled: readMockPaymentsEnabled(process.env.MOCK_PAYMENTS_ENABLED),
   allsecureSandboxEnabled: sandboxAllowed(appEnvironment, process.env.ALLSECURE_SANDBOX_ENABLED === "true"),
 
-  // Approved sandbox rollout: the existing explicit sandbox switch also enables
-  // Premium. An explicit false remains the kill switch; live production is blocked.
-  premiumRecurringEnabled: sandboxAllowed(appEnvironment, process.env.ALLSECURE_SANDBOX_ENABLED === "true") && process.env.PREMIUM_RECURRING_ENABLED !== "false",
+  // The existing sandbox switch enables Premium as before. LIVE is available
+  // only through the separately validated, account-restricted verification mode.
+  premiumRecurringEnabled: liveVerification.enabled || (sandboxAllowed(appEnvironment, process.env.ALLSECURE_SANDBOX_ENABLED === "true") && process.env.PREMIUM_RECURRING_ENABLED !== "false"),
   billingWorkerEnabled: process.env.BILLING_WORKER_ENABLED === "true",
   premiumSandboxFirstRenewalEnabled: process.env.PREMIUM_SANDBOX_FIRST_RENEWAL_ENABLED === "true",
   premiumSandboxFirstRenewalImmediate: process.env.PREMIUM_SANDBOX_FIRST_RENEWAL_IMMEDIATE === "true",
