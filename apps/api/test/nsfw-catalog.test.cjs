@@ -14,7 +14,7 @@ function matches(artist,where={}){
  if(where.AND&&!where.AND.every(w=>matches(artist,w)))return false;
  return ['slug','isArchived','isDraft','isNsfw'].every(key=>where[key]===undefined||artist[key]===where[key]);
 }
-test('Published NSFW identities are searchable without media leakage; profile/admin and safe artists keep images',async()=>{
+test('Published NSFW identities retain portraits but not artwork/cover URLs; profile/admin retain full media',async()=>{
  const {ArtistsService,StatsService}=await services();
  const rows=[makeArtist('ordinary',false),makeArtist('adult',true),makeArtist('draft',true,{isDraft:true}),makeArtist('archived',true,{isArchived:true})];
  const prisma={artist:{findMany:async q=>rows.filter(a=>matches(a,q.where)).slice(q.skip,q.skip+q.take),count:async q=>rows.filter(a=>matches(a,q.where)).length,findFirst:async q=>rows.find(a=>matches(a,q.where))??null},artwork:{count:async q=>rows.filter(a=>matches(a,q.where.artist)).reduce((sum,a)=>sum+a.artworks.length,0)},artistDiscipline:{findMany:async q=>[...new Set(rows.filter(a=>matches(a,q.where.artist)).flatMap(a=>a.disciplines.map(d=>d.discipline.id)))].map(disciplineId=>({disciplineId}))},$transaction:async promises=>Promise.all(promises)};
@@ -22,8 +22,11 @@ test('Published NSFW identities are searchable without media leakage; profile/ad
  const list=await service.listArtists(query);assert.equal(list.meta.total,2);assert.deepEqual(list.items.map(a=>a.id),['ordinary','adult']);
  const adult=list.items.find(a=>a.isNsfw);assert(adult);assert.equal(adult.name,'adult');assert.equal(adult.slug,'adult');assert.equal(adult.counts.artworks,1);assert.equal(adult.disciplines[0].slug,'slikarstvo');
  assert.deepEqual(adult.artworks,[]);assert.deepEqual(adult.collections,[]);
- for(const key of ['profileImageUrl','profileThumbnailUrl','thumbnailUrl','coverImageUrl'])assert.equal(adult[key],null);
- assert(!JSON.stringify(adult).includes('https://synthetic.invalid/'));
+ for(const key of ['profileImageUrl','profileThumbnailUrl'])assert.equal(adult[key],rows[1][key]);
+ for(const key of ['thumbnailUrl','coverImageUrl'])assert.equal(adult[key],null);
+ for(const key of ['thumbnailUrl','coverImageUrl'])assert(!JSON.stringify(adult).includes(rows[1][key]));
+ assert(!JSON.stringify(adult).includes(rows[1].artworks[0].imageUrl));
+ assert(!JSON.stringify(adult).includes(rows[1].collections[0].coverImageUrl));
  assert.equal(list.items[0].artworks[0].imageUrl,rows[0].artworks[0].imageUrl);
  assert.equal((await service.listArtists({...query,includeNsfw:false})).meta.total,1,'Explicit safe-only lists remain available');
  assert.equal((await service.listArtists({page:1,pageSize:100})).meta.total,1,'Existing list API default remains unchanged');

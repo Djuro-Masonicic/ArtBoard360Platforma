@@ -459,8 +459,8 @@ export class ArtistsService {
       return null;
     }
 
-    // The catalogue exposes identity and counts, not NSFW media URLs. Direct
-    // profile and authenticated admin responses retain their existing content.
+    // Portraits identify artists in the catalogue. NSFW artwork, collection and
+    // cover URLs stay hidden until the direct profile is opened.
     const hideMedia = catalogue && artist.isNsfw;
     return {
       id: artist.id,
@@ -471,8 +471,8 @@ export class ArtistsService {
       presentationForm: artist.presentationForm,
       quote: artist.quote,
       email: artist.email,
-      profileImageUrl: hideMedia ? null : artist.profileImageUrl,
-      profileThumbnailUrl: hideMedia ? null : artist.profileThumbnailUrl,
+      profileImageUrl: artist.profileImageUrl,
+      profileThumbnailUrl: artist.profileThumbnailUrl,
       coverImageUrl: hideMedia ? null : artist.coverImageUrl,
       thumbnailUrl: hideMedia ? null : artist.thumbnailUrl,
       isNsfw: artist.isNsfw,

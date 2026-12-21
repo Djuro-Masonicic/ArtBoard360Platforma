@@ -126,7 +126,7 @@ function AmountSlider({
       <div className={styles.ticks} aria-hidden="true">
         {[890, 1000, 1500, 2000, 2500, 3000].map((v, i) => (
           <span style={{ left: position(i * 20) }} key={v}>
-            {money(v)}
+            {money(v).replace(/\s+EUR$/, "")}<small> EUR</small>
           </span>
         ))}
       </div>
