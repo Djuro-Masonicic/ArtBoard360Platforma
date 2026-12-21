@@ -1,5 +1,6 @@
 "use client";
 import { PrivateSubmissionImage, PrivateSubmissionPdf } from "@/components/private-submission-file";
+import { isPrivateSubmissionPath } from "@/lib/private-file-loader";
 import { useEffect, useId, useRef, useState, type ReactNode, type KeyboardEventHandler } from "react";
 import { ArrowLeft, ArrowRight, Check, CheckCheck, ChevronLeft, ChevronRight, CircleAlert, ClipboardCheck, ExternalLink, FileText, Images, Link2, Mail, MessageSquare, Pencil, Plus, Save, ShieldCheck, Trash2, Undo2, UserRound, X } from "lucide-react";
 import { useUiFeedback } from "@/components/ui-feedback-provider";
@@ -105,7 +106,7 @@ export function AdminAdmissionEditor({submission}:{submission:ArtistSubmissionLi
 }
 function ReadField({label,children}:{label:string;children:ReactNode}) {return <div className={styles.readField}><span>{label}</span><div>{children||<span className={styles.empty}>Nije uneseno</span>}</div></div>}
 function Notice({children,warning=false}:{children:ReactNode;warning?:boolean}) {return <div className={styles.note} data-tone={warning?"warning":undefined}>{warning?<CircleAlert size={17}/>:<Check size={17}/>}<div>{children}</div></div>}
-function safeUrl(value:string) {try{const u=new URL(value);return ["https:","http:"].includes(u.protocol)?u.toString():undefined}catch{return undefined}}
+function safeUrl(value:string) {if(value.startsWith("/api/admin/submissions/")&&!/[?#]/.test(value)&&isPrivateSubmissionPath(value))return value;try{const u=new URL(value);return ["https:","http:"].includes(u.protocol)?u.toString():undefined}catch{return undefined}}
 function ReviewDialog({title,children,onClose,lightbox=false,onKeyDown}:{title:string;children:ReactNode;onClose:()=>void;lightbox?:boolean;onKeyDown?:KeyboardEventHandler<HTMLDialogElement>}) {
   const ref=useRef<HTMLDialogElement>(null),id=useId();
   useEffect(()=>{const previous=document.activeElement as HTMLElement|null;ref.current?.showModal();return()=>previous?.focus({preventScroll:true})},[]);

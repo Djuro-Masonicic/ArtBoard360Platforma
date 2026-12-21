@@ -138,3 +138,12 @@ test('password reset and unrelated notifications never acquire the payment BCC',
  await mail.sendWithLogging({mailType:'contact message',recipients:['contact@example.invalid'],subject:'Contact',text:'test',html:'<p>test</p>',sensitive:true});
  assert.deepEqual(messages[1].body.to,['contact@example.invalid']);assert.equal(messages[1].body.bcc,undefined);
 });
+
+test('new submission notification includes an authenticated admin deep link in branded HTML and plaintext',async()=>{
+ const{mail,messages}=transport();env.adminNotificationEmail='admin@example.invalid';env.emailTestRecipient=undefined;env.siteBaseUrl='https://example.invalid';
+ await mail.sendArtistSubmissionNotification({submissionId:id,fullName:'<Synthetic Artist>',email:common.email,biography:'Unused',disciplines:[],portfolioLinks:[],socialLinks:[],artworkUrls:[],submittedAt:now});
+ const{body}=messages[0],url=`https://example.invalid/admin/admissions/${id}`;
+ assert(body.text.includes(url));assert(body.html.includes(`href="${url}"`));assert(body.html.includes('Pregledaj prijavu'));
+ assert(body.html.includes('data-artboard-mail="13"'));assert(body.html.includes('&lt;Synthetic Artist&gt;'));assert(!body.html.includes('<Synthetic Artist>'));
+ assert(body.to.includes('admin@example.invalid'));assert(!body.to.includes(common.email));assert(!url.includes('token'));
+});

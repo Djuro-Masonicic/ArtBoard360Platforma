@@ -5,6 +5,7 @@ import { useFormStatus } from "react-dom";
 import { logoutAdminAction } from "@/actions/admin-auth";
 import { logoutArtistAction } from "@/app/artist/login/actions";
 import { UiLoader } from "./ui-loader";
+import { privateFiles } from "@/lib/private-file-loader";
 
 export function AccountLogoutForm({ kind = "artist", className, buttonClassName, children, disabled = false }: {
   kind?: "artist" | "admin";
@@ -13,7 +14,7 @@ export function AccountLogoutForm({ kind = "artist", className, buttonClassName,
   children: ReactNode;
   disabled?: boolean;
 }) {
-  return <form action={kind === "admin" ? logoutAdminAction : logoutArtistAction} className={className}>
+  return <form action={kind === "admin" ? logoutAdminAction : logoutArtistAction} className={className} onSubmit={() => privateFiles.clear()}>
     <LogoutButton className={buttonClassName} disabled={disabled}>{children}</LogoutButton>
   </form>;
 }

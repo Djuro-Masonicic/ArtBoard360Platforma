@@ -54,7 +54,10 @@ export function OpportunitiesPage({ couldLoad, opportunities, initialSelected = 
   }, [opportunities, initialSelected]);
 
   const active = useMemo(() => opportunities.filter((item) => isOpenOpportunity(item, now)), [opportunities, now]);
-  const featured = useMemo(() => active.filter((item) => item.isFeatured).slice(0, 2), [active]);
+  const featured = useMemo(() => {
+    const highlighted = active.filter((item) => item.isFeatured);
+    return (highlighted.length ? highlighted : [...active].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())).slice(0, 2);
+  }, [active]);
   const savedItems = opportunities.filter((item) => saved.includes(item.id));
   const typeCounts = Object.fromEntries(typeOrder.map((type) => [type, active.filter((item) => item.type === type).length]));
   const newThisWeek = active.filter((item) => now - new Date(item.createdAt).getTime() >= 0 && now - new Date(item.createdAt).getTime() <= 7 * 86400000).length;
@@ -145,7 +148,7 @@ export function OpportunitiesPage({ couldLoad, opportunities, initialSelected = 
       <aside className={`${styles.filters} ${mobileFilters ? styles.filtersOpen : ""}`} id="opportunity-filters" aria-label="Filteri oglasa" data-lenis-prevent>
         <div className={styles.filterHeader}><h2>Filteri</h2><button disabled={!filters.length} onClick={clearFilters} type="button">Očisti sve</button></div>
         <FilterGroup label="Država"><CountrySelect label="Filtriraj po državi" value={country} onChange={setCountry} /></FilterGroup>
-        <FilterGroup label="Vrsta prilike"><div className={styles.typePills}>{typeOrder.map((type) => <button aria-pressed={types.includes(type)} className={types.includes(type) ? styles.activeFilter : ""} key={type} onClick={() => setTypes((current) => current.includes(type) ? current.filter((value) => value !== type) : [...current, type])} type="button">{typeLabels[type]}<span>{typeCounts[type]}</span></button>)}</div></FilterGroup>
+        <FilterGroup label="Vrsta prilike"><div className={styles.typePills}>{typeOrder.map((type) => <button aria-pressed={types.includes(type)} className={types.includes(type) ? styles.activeFilter : ""} data-type={type} key={type} onClick={() => setTypes((current) => current.includes(type) ? current.filter((value) => value !== type) : [...current, type])} type="button"><i aria-hidden="true" />{typeLabels[type]}<span>{typeCounts[type]}</span></button>)}</div></FilterGroup>
         <FilterGroup label="Disciplina"><select aria-label="Disciplina" value={discipline} onChange={(event) => setDiscipline(event.target.value)}><option value="">Sve discipline</option>{ARTBOARD_DISCIPLINES.map(({ name }) => <option key={name}>{name}</option>)}</select></FilterGroup>
         <FilterGroup label="Način rada"><div className={`${styles.segmented} ${styles.workModes}`}>{(["", "ONSITE", "REMOTE", "HYBRID"] as const).map((value) => <button aria-pressed={workMode === value} className={workMode === value ? styles.selectedSegment : ""} key={value} onClick={() => setWorkMode(value)} type="button">{value ? workModeLabels[value] : "Sve"}</button>)}</div></FilterGroup>
         <FilterGroup label="Rok za prijavu"><div className={styles.segmented}>{["all", "7", "30"].map((value) => <button aria-pressed={deadline === value} className={deadline === value ? styles.selectedSegment : ""} key={value} onClick={() => setDeadline(value)} type="button">{value === "all" ? "Svi" : `${value} dana`}</button>)}</div></FilterGroup>
@@ -184,9 +187,11 @@ function Toggle({ checked, description, onChange, title }: { checked: boolean; d
   return <button className={styles.toggleRow} role="switch" aria-checked={checked} onClick={() => onChange(!checked)} type="button"><span><strong>{title}</strong><small>{description}</small></span><i className={checked ? styles.toggleOn : ""}><b /></i></button>;
 }
 function OpportunityCover({ item, className, children }: { item: Opportunity; className?: string; children?: ReactNode }) {
-  const [failed, setFailed] = useState(false);
-  const src = item.coverImageUrl && !failed ? item.coverImageUrl : item.type === "RESIDENCY" ? "/opportunities/ribbons-ocean.svg" : "/opportunities/ribbons-rose.svg";
-  return <div className={className}><img alt="" src={src} loading="lazy" onError={() => setFailed(true)} />{children}</div>;
+  const [failedSource, setFailedSource] = useState<string | null>(null);
+  const cover = item.coverImageUrl?.trim();
+  const fallback = item.type === "RESIDENCY" ? "/opportunities/ribbons-ocean.svg" : "/opportunities/ribbons-rose.svg";
+  const src = cover && cover !== failedSource ? cover : fallback;
+  return <div className={className}><img alt="" src={src} width={1400} height={650} loading="lazy" decoding="async" onError={() => { if (src !== fallback) setFailedSource(src); }} />{children}</div>;
 }
 function Badges({ item, now }: { item: Opportunity; now: number }) {
   const days = daysRemaining(item, now);
@@ -195,7 +200,7 @@ function Badges({ item, now }: { item: Opportunity; now: number }) {
 }
 function OpportunityCard({ item, now, view, isSaved, onOpen, onSave }: { item: Opportunity; now: number; view: View; isSaved: boolean; onOpen: (item: Opportunity) => void; onSave: (id: string) => void }) {
   return <article className={`${styles.opportunityCard} ${item.isFeatured ? styles.featuredOpportunity : ""}`} data-opportunity-id={item.id}>
-    {(item.isFeatured || (view === "grid" && item.coverImageUrl)) && <OpportunityCover item={item} className={styles.cardMedia}>{item.isFeatured && <span className={styles.featuredBadge}><i />Istaknuto</span>}</OpportunityCover>}
+    {(item.isFeatured || item.coverImageUrl?.trim() || view === "grid") && <OpportunityCover item={item} className={styles.cardMedia}>{item.isFeatured && <span className={styles.featuredBadge}><i />Istaknuto</span>}</OpportunityCover>}
     <div className={styles.cardContent}><div className={styles.cardBadges}><Badges item={item} now={now} /><button className={`${styles.saveButton} ${isSaved ? styles.savedButton : ""}`} aria-label={isSaved ? "Ukloni iz sačuvanih" : "Sačuvaj oglas"} aria-pressed={isSaved} onClick={() => onSave(item.id)} type="button"><Bookmark size={18} fill={isSaved ? "currentColor" : "none"} /></button></div>
       <div className={styles.cardDetails}><div className={styles.cardMain}>
         <h3><button className={styles.cardTitle} onClick={() => onOpen(item)} type="button">{item.title}</button></h3>

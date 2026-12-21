@@ -13,7 +13,7 @@
 .viewToggle { composes: ab-cta-secondary-group from global; }
 .drawerTools { composes: ab-cta-secondary-group from global; }
 
-.page, .drawer { --ink: #111318; --muted: #5b6070; --line: #e3e5ec; --paper: #f7f7f9; color: var(--ink); font-family: var(--font-alcyone), system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+.page, .drawer { --ink: #282a2f; --muted: #5b6070; --line: #e3e5ec; --paper: #f7f7f9; --opportunity-gradient: linear-gradient(90deg, #0d74ff, #0d74ff 12%, #8a3bf2 32%, #fe171d 52%, #ff8a1f 76%, #ffd31b); --opportunity-dot: linear-gradient(120deg, #0d74ff, #0d74ff 50%, #fe171d); color: var(--ink); font-family: var(--font-alcyone), system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
 .page { padding-top: 77px; background: var(--paper); }
 .page *, .drawer * { box-sizing: border-box; }
 .page button, .page input, .page select, .drawer button { font-family: inherit; }
@@ -41,23 +41,24 @@
 .featuredSection { padding-bottom: 72px; }
 .sectionTitle { margin: 0 0 46px; font-size: clamp(32px, 3.35vw, 60px); font-weight: 800; line-height: 1.1; letter-spacing: -.04em; }
 .sectionTitle span { color: transparent; background: linear-gradient(90deg, #147bff, #863afa 55%, #ff183a); background-clip: text; -webkit-background-clip: text; }
-.featuredGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px; }
+.featuredGrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: clamp(16px, 2vw, 28px); }
 .featuredCard, .opportunityCard { position: relative; min-width: 0; border: 1px solid transparent; border-radius: 24px; background: #fff; box-shadow: 0 14px 30px #1113180a; isolation: isolate; }
-.featuredCard, .featuredOpportunity { background: linear-gradient(#fff, #fff) padding-box, conic-gradient(from 220deg, #117aff, #7443ff, #ff174b, #ffc500, #ff174b, #117aff) border-box; }
+.featuredCard, .featuredOpportunity { border-width: 1.5px; background: linear-gradient(#fff, #fff) padding-box, var(--opportunity-gradient) border-box; background-size: 100% 100%, 200% 100%; animation: opportunity-flow 10s ease-in-out infinite alternate; }
 .featuredCard { display: flex; flex-direction: column; }
 .featuredCard:focus-within, .opportunityCard:focus-within { box-shadow: 0 0 0 3px #1a7cff40; }
 .featuredCard:hover, .opportunityCard:hover { box-shadow: 0 18px 40px #11131813; }
-.featuredMedia, .cardMedia { position: relative; overflow: hidden; border-radius: 23px 23px 0 0; background: #e8e9f4; }
+.featuredMedia, .cardMedia { position: relative; flex-shrink: 0; overflow: hidden; border-radius: 22px 22px 0 0; background: #e8e9f4; }
 .featuredMedia { aspect-ratio: 2 / 1; }
-.featuredMedia > img, .cardMedia > img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.featuredMedia > img, .cardMedia > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
 .mediaBadges { position: absolute; inset: 16px 16px auto; display: flex; flex-wrap: wrap; gap: 8px; }
 .darkBadge, .whiteBadge, .featuredBadge { display: inline-flex; align-items: center; gap: 7px; min-height: 28px; padding: 5px 13px; border-radius: 999px; font-size: 11px; font-weight: 800; line-height: 1.3; }
 .darkBadge { background: #111318c9; color: #fff; text-transform: uppercase; letter-spacing: .04em; }
-.darkBadge i, .featuredBadge i { display: inline-block; flex-shrink: 0; height: 7px; width: 7px; border-radius: 50%; background: #167aff; }
-.darkBadge i[data-type="RESIDENCY"] { background: #ff174b; }
+.darkBadge i, .featuredBadge i { display: inline-block; flex-shrink: 0; height: 7px; width: 7px; border-radius: 50%; background: var(--opportunity-dot); }
+.darkBadge i[data-type="RESIDENCY"], .typeBadge[data-type="RESIDENCY"], .typeBadge[data-type="COLLABORATION"], .typePills button[data-type="RESIDENCY"], .typePills button[data-type="COLLABORATION"] { --opportunity-dot: linear-gradient(120deg, #fe171d, #fe171d 50%, #ffd31b); }
+.typeBadge[data-type="JOB"], .typeBadge[data-type="EXHIBITION"], .typePills button[data-type="JOB"], .typePills button[data-type="EXHIBITION"] { --opportunity-dot: linear-gradient(120deg, #ffd31b, #ffd31b 50%, #fe171d); }
 .whiteBadge { background: #fff; color: #111318; }
 .featuredBody { display: flex; flex: 1; flex-direction: column; padding: 26px; }
-.featuredBody h3 { margin: 0 0 11px; font-size: clamp(21px, 1.9vw, 31px); font-weight: 800; line-height: 1.16; letter-spacing: -.03em; }
+.featuredBody h3 { margin: 0 0 11px; font-size: clamp(20px, 1.9vw, 26px); font-weight: 800; line-height: 1.15; letter-spacing: -.028em; text-wrap: pretty; }
 .cardTitle { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
 .cardTitle::after { content: ""; position: absolute; inset: 0; z-index: 1; border-radius: 24px; }
 .organization { margin: 0; color: var(--muted); font-size: 13px; font-weight: 750; line-height: 1.5; }
@@ -81,6 +82,7 @@
 .filterGroup > select { width: 100%; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); color: #2a2f3d; font-size: 13px; font-weight: 700; }
 .typePills { display: flex; flex-wrap: wrap; gap: 7px; }
 .typePills button { display: flex; align-items: center; gap: 7px; min-height: 31px; padding: 5px 11px; border: 1px solid var(--line); border-radius: 999px; background: #fff; color: #2a2f3d; font-size: 12px; font-weight: 700; line-height: 1.4; }
+.typePills i { width: 7px; height: 7px; flex-shrink: 0; border-radius: 50%; background: var(--opportunity-dot); }
 .typePills button span { color: #8b8f9a; font-size: 10px; }
 .typePills .activeFilter { border-color: #a3c5ff; background: #eaf2ff; color: #125bd7; }
 .segmented { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px; padding: 4px; border-radius: 13px; background: #f0f1f5; }
@@ -115,14 +117,14 @@
 .filterChips button { display: flex; align-items: center; gap: 6px; padding: 5px 9px; border: 1px solid #d9e4fb; border-radius: 999px; background: #edf3ff; color: #1853bd; font-size: 11px; }
 .cards { display: grid; gap: 20px; }
 .opportunityCard { transition: box-shadow .2s; }
-.cardMedia { aspect-ratio: 2.6 / 1; }
+.cardMedia { aspect-ratio: 21 / 8; min-height: 150px; }
 .featuredBadge { position: absolute; left: 15px; top: 15px; background: var(--ink); color: #fff; text-transform: uppercase; letter-spacing: .06em; }
 .featuredBadge i { background: linear-gradient(110deg, #187aff, #b632eb, #ff2544, #ffd128); }
 .cardContent { padding: 24px; }
 .cardBadges { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-right: 44px; min-height: 35px; position: relative; margin-bottom: 15px; }
 .typeBadge, .deadlineBadge, .newBadge, .demoBadge { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 5px 11px; border-radius: 999px; font-size: 10px; font-weight: 800; line-height: 1.3; }
 .typeBadge { background: #e5efff; color: #145ee8; text-transform: uppercase; letter-spacing: .08em; }
-.typeBadge i { width: 6px; height: 6px; flex-shrink: 0; border-radius: 50%; background: currentColor; }
+.typeBadge i { width: 6px; height: 6px; flex-shrink: 0; border-radius: 50%; background: var(--opportunity-dot); }
 .typeBadge[data-type="RESIDENCY"], .typeBadge[data-type="EXHIBITION"] { color: #e8204e; background: #ffe6ed; }
 .typeBadge[data-type="JOB"], .typeBadge[data-type="FREELANCE"] { color: #926d04; background: #fff3cd; }
 .typeBadge[data-type="COLLABORATION"], .typeBadge[data-type="WORKSHOP"] { color: #7945ce; background: #f0e9ff; }
@@ -135,7 +137,7 @@
 .saveButton.savedButton { color: #ff2d55; border-color: #ffc9d5; }
 .cardDetails { display: grid; grid-template-columns: minmax(0, 1fr) 170px; gap: 22px; }
 .cardMain { min-width: 0; }
-.cardMain h3 { margin: 0 0 10px; font-size: clamp(19px, 1.65vw, 28px); font-weight: 800; line-height: 1.16; letter-spacing: -.035em; }
+.cardMain h3 { margin: 0 0 10px; font-size: clamp(19px, 1.7vw, 23px); font-weight: 800; line-height: 1.18; letter-spacing: -.025em; text-wrap: pretty; }
 .cardOrganization { margin: 0 0 8px; color: #343946; font-size: 13px; font-weight: 750; line-height: 1.4; }
 .cardOrganization > span { color: #8a8f9f; font-weight: 650; }
 .cardFacts { display: flex; flex-wrap: wrap; gap: 6px 16px; color: #555d70; font-size: 12px; font-weight: 600; line-height: 1.5; }
@@ -205,8 +207,9 @@
 .drawerTools > .reportLink { color: #8a8f9f; }
 .copyError { font-size: 12px; color: #6e7485; }
 @keyframes drawer-in { from { transform: translateX(45px); opacity: .5; } to { transform: translateX(0); opacity: 1; } }
+@keyframes opportunity-flow { from { background-position: 0 0, 0 0; } to { background-position: 0 0, 100% 0; } }
 @media (min-width: 1700px) { .boardLayout { grid-template-columns: 290px minmax(0, 1fr); } .cardContent { padding: 28px; } }
 @media (max-width: 1200px) { .wrap, .heroGrid { width: 90%; } .heroGrid { gap: 6%; grid-template-columns: minmax(0, 1fr) 19%; } .heroCopy h1 { font-size: clamp(44px, 5.3vw, 64px); } .boardLayout { grid-template-columns: 245px minmax(0, 1fr); gap: 24px; } .filters { padding: 20px; } .cardDetails { grid-template-columns: minmax(0, 1fr) 138px; gap: 16px; } .cardSide { padding-left: 14px; } .cardSide strong { font-size: 20px; } .countryField { flex-basis: 170px; } .searchBar > button { padding-inline: 20px; } .featuredBottom { flex-wrap: wrap; } }
 @media (max-width: 900px) { .hero { padding-block: 65px; } .heroGrid { grid-template-columns: minmax(0, 1fr); } .heroCopy h1 { font-size: clamp(44px, 6.8vw, 64px); } .heroCopy { max-width: 760px; } .liveStats { flex-direction: row; align-items: center; flex-wrap: wrap; gap: 30px; margin-top: 34px; padding: 0; } .liveStats strong { font-size: 56px; } .liveStats span { font-size: 9px; } .liveLabel { width: 100%; } .boardLayout { grid-template-columns: minmax(0, 1fr); gap: 15px; } .mobileFilterButton { display: flex; align-items: center; gap: 10px; width: fit-content; padding: 11px 18px; border: 1px solid var(--line); border-radius: 999px; background: #fff; color: #343946; font-size: 13px; font-weight: 750; } .mobileFilterButton span { color: #1a7cff; } .filters { display: none; position: static; max-height: none; overflow: visible; } .filtersOpen { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; } .filterHeader { grid-column: 1 / -1; margin: 0; } .filterGroup { margin-top: 0; } .toggleRow { margin-top: 0; align-self: center; } .featuredSection { padding-bottom: 45px; } .featuredGrid { gap: 20px; } .sectionTitle { margin-bottom: 28px; } .steps { gap: 24px; } .drawerContent > h2 { font-size: 32px; } }
 @media (max-width: 580px) { .page { padding-top: 70px; } .wrap, .heroGrid { width: calc(100% - 36px); } .hero { padding: 44px 0 42px; } .heroCopy h1 { margin-bottom: 18px; font-size: clamp(35px, 9.5vw, 49px); line-height: 1.08; } .lead { margin: 0 0 24px; font-size: 15px; line-height: 1.65; } .searchBar { flex-wrap: wrap; border-radius: 23px; gap: 5px; padding: 7px; } .searchField { flex-basis: 100%; padding-left: 10px; } .searchField input { height: 40px; font-size: 13px; } .countryField { flex: 1; border-left: 0; padding: 0 6px 0 10px; } .countryField select { height: 38px; font-size: 12px; } .searchBar > button { min-height: 40px; padding-inline: 19px; font-size: 11px; } .liveStats { gap: 22px; margin-top: 28px; } .liveLabel { margin-bottom: -3px; font-size: 9px; } .liveStats > div { flex: 1; gap: 5px; } .liveStats strong { font-size: 53px; } .featuredGrid { grid-template-columns: minmax(0, 1fr); gap: 22px; } .featuredMedia { aspect-ratio: 1.95 / 1; } .featuredBody { padding: 20px; } .featuredBody h3 { font-size: 23px; } .featuredSummary { font-size: 13px; } .featuredBottom { flex-wrap: nowrap; gap: 10px; } .featuredBottom strong { font-size: 22px; } .featuredBottom small { font-size: 9px; } .featuredOpenButton { padding: 12px 14px; font-size: 9px; gap: 7px; } .sectionTitle { font-size: 31px; letter-spacing: -.045em; } .boardSection { padding-bottom: 48px; scroll-margin-top: 88px; } .filtersOpen { grid-template-columns: minmax(0, 1fr); } .filterHeader { grid-column: auto; } .resultsToolbar { align-items: center; gap: 8px; } .resultCount { font-size: 12px; white-space: nowrap; } .resultControls { gap: 5px; } .resultControls > select { width: 150px; padding-inline: 9px; font-size: 10px; } .viewToggle button { width: 28px; height: 29px; } .viewToggle svg { width: 15px; } .tabs { gap: 4px; margin-bottom: 15px; } .tabs button { padding: 9px 13px; font-size: 12px; } .cardContent { padding: 18px; } .cardMedia { aspect-ratio: 1.75 / 1; } .cardDetails { grid-template-columns: minmax(0, 1fr); gap: 14px; } .cardMain h3 { font-size: 23px; } .cardOrganization { font-size: 12px; } .cardFacts { font-size: 11px; gap: 7px 12px; } .cardSide { border-left: 0; border-top: 1px solid #edeef3; padding: 13px 0 0; } .cardSide strong { font-size: 21px; } .cardBadges { gap: 5px; padding-right: 34px; } .typeBadge, .deadlineBadge { padding: 5px 9px; font-size: 9px; } .saveButton { width: 32px; height: 32px; top: 0; } .demoBadge { font-size: 8px; } .cardGrid { grid-template-columns: minmax(0, 1fr); } .organizers { padding-block: 50px; } .organizers h2 { font-size: 38px; } .organizerLead { font-size: 15px; margin-bottom: 32px; } .steps { grid-template-columns: minmax(0, 1fr); gap: 25px; margin-bottom: 32px; } .steps h3 { font-size: 22px; } .steps p { font-size: 13px; } .drawerHeader { padding: 15px 18px; } .drawerContent { padding: 25px 18px 35px; } .drawerContent > h2 { font-size: 29px; } .drawerMetaGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; } .drawerMetaCard { padding: 13px; border-radius: 15px; } .drawerMetaCard strong { font-size: 13px; } .drawerMetaCard small { font-size: 9px; } .drawerOrganization { font-size: 13px; } .drawerSection p { font-size: 14px; } .documents { padding: 16px; } .documents > div { align-items: start; flex-direction: column; } .drawerTools > a, .drawerTools > button { padding-inline: 13px; font-size: 10px; } }
-@media (prefers-reduced-motion: reduce) { .drawer { animation: none; } .opportunityCard { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .drawer, .featuredCard, .featuredOpportunity { animation: none; } .opportunityCard { transition: none; } }

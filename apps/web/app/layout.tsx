@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { brandIcons, publicSiteOrigin } from "@/lib/site-metadata";
 import localFont from "next/font/local";
 import { Suspense } from "react";
 
@@ -54,15 +55,10 @@ const alcyonePriority = localFont({
 });
 
 export const metadata: Metadata = {
-  title: "ArtBoard Platforma",
-  description: "Minimal scaffold for the ArtBoard artist platform.",
-  icons: {
-    icon: "https://pub-a9581a241dac41e7afe35c382ed6f17e.r2.dev/legacy-webflow/site/681b5dac4415aa941af374fe/681b5f1cb811f54718bd2d75_360%20Logo%20Symbols%20Only%2032.png",
-    shortcut:
-      "https://pub-a9581a241dac41e7afe35c382ed6f17e.r2.dev/legacy-webflow/site/681b5dac4415aa941af374fe/681b5f1cb811f54718bd2d75_360%20Logo%20Symbols%20Only%2032.png",
-    apple:
-      "https://pub-a9581a241dac41e7afe35c382ed6f17e.r2.dev/legacy-webflow/site/681b5dac4415aa941af374fe/681b5f1cb811f54718bd2d75_360%20Logo%20Symbols%20Only%2032.png",
-  },
+  metadataBase: new URL(publicSiteOrigin),
+  title: "ArtBoard",
+  description: "Otkrij umjetnike, njihove radove i kolekcije na platformi ArtBoard.",
+  icons: brandIcons("artboard"),
 };
 
 /** Stream the shell and loader before remote session/profile requests finish. */

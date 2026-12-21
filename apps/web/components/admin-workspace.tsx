@@ -1,5 +1,7 @@
 "use client";
-import Link from "next/link";
+import { useEffect } from "react";
+import { privateFiles } from "@/lib/private-file-loader";
+import Link from "@/components/ui-link";
 import { usePathname } from "next/navigation";
 import { Activity, BriefcaseBusiness, FileText, LayoutDashboard, Mail, Megaphone, Settings, ShieldCheck, Trash2, Users } from "lucide-react";
 import { logoutAdminAction } from "@/actions/admin-auth";
@@ -23,12 +25,13 @@ const links = [
 ];
 
 export function AdminWorkspace({ children, name = "Administrator", email }: { children: React.ReactNode; name?: string; email?: string }) {
+  useEffect(() => () => privateFiles.clear(), []);
   const pathname = usePathname();
   const initials = name.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join("").toUpperCase() || "A";
   return <div className={styles.workspace} data-admin-workspace="">
     <header className={styles.header}>
       <Link href="/admin" className={styles.brand} aria-label="ArtBoard administracija"><ArtBoardHeaderLogo reactive={false} tone="dark"/><span>Administracija</span></Link>
-      <div className={styles.account}><span>{name}</span><form action={logoutAdminAction}><button type="submit">Odjavi se</button></form></div>
+      <div className={styles.account}><span>{name}</span><form action={logoutAdminAction} onSubmit={() => privateFiles.clear()}><button type="submit">Odjavi se</button></form></div>
     </header>
     <div className={styles.layout}>
       <aside className={styles.sidebar} data-admin-sidebar="">

@@ -1,7 +1,7 @@
 export const artBoardFreeFeatures = [
   "Besplatna prijava i profil",
   "Uređivanje profila jednom mjesečno",
-  "1 besplatna Instagram objava (dopuna 4,90\u00a0€)",
+  "1 besplatna Instagram objava",
   "1 besplatan Portfolio Builder export",
   "1 besplatna QR vizit karta",
   "Prisustvo u pretraživaču umjetnika",

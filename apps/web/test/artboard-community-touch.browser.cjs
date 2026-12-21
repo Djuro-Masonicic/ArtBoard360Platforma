@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict');
 const { build } = require('esbuild');
 const { chromium } = require('@playwright/test');
+const railPosition = el => el.scrollLeft - new DOMMatrixReadOnly(getComputedStyle(el.querySelector('.artboard-community__gallery-track')).transform).m41;
 
 async function buildFixture() {
   const result = await build({
@@ -15,7 +16,7 @@ async function buildFixture() {
     }, bundle: true, write: false, outdir: '.tmp/artboard-touch-test', jsx: 'automatic', logLevel: 'silent',
     plugins: [{ name: 'plain-links-for-isolated-test', setup(build) {
       build.onResolve({ filter: /^next\/link$/ }, () => ({ path: 'link', namespace: 'test' }));
-      build.onLoad({ filter: /.*/, namespace: 'test' }, () => ({ contents: "import {createElement,forwardRef} from 'react'; export default forwardRef(({href,children,...props},ref)=>createElement('a',{...props,ref,href},children));", resolveDir: process.cwd() }));
+      build.onLoad({ filter: /.*/, namespace: 'test' }, () => ({ contents: "import {createElement,forwardRef} from 'react'; export const useLinkStatus=()=>({pending:false}); export default forwardRef(({href,children,...props},ref)=>createElement('a',{...props,ref,href},children));", resolveDir: process.cwd() }));
     } }],
   });
   return result.outputFiles.find(file => file.path.endsWith('.js')).text;
@@ -29,7 +30,7 @@ async function buildFixture() {
     const page = await context.newPage();
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
-    await page.addInitScript(() => sessionStorage.setItem('artboard-intro-seen-v1', '1'));
+    await page.addInitScript(() => sessionStorage.setItem('artboard-intro-seen-v2', '1'));
     await page.goto(`${base}/artboard`);
     await page.locator('.artboard-entry-guard').waitFor({ state: 'hidden' });
     const styles = await page.locator('link[rel="stylesheet"]').evaluateAll(links => links.map(link => `<link rel="stylesheet" href="${link.href}">`).join(''));
@@ -56,7 +57,7 @@ async function buildFixture() {
     await catalog.scrollIntoViewIfNeeded();
     await page.waitForTimeout(1300);
     await catalog.evaluate(el => { el.scrollLeft = 200; });
-    const scroll = () => catalog.evaluate(el => el.scrollLeft);
+    const scroll = () => catalog.evaluate(railPosition);
     const start = await scroll();
     await page.waitForTimeout(250);
     assert(await scroll() > start + 3, 'Visible strip auto-scrolls');
@@ -138,17 +139,17 @@ async function buildFixture() {
     await desktop.mouse.move(1, 1);
     await desktopCatalog.evaluate(el => window.scrollTo({ top: scrollY + el.getBoundingClientRect().top - innerHeight + 80, behavior: 'instant' }));
     await desktop.waitForTimeout(150);
-    const enteringScroll = await desktopCatalog.evaluate(el => el.scrollLeft);
+    const enteringScroll = await desktopCatalog.evaluate(railPosition);
     await desktop.waitForTimeout(350);
-    assert(await desktopCatalog.evaluate(el => el.scrollLeft) > enteringScroll + 3, 'The strip starts with only its top 80px visible, without another scroll');
+    assert(await desktopCatalog.evaluate(railPosition) > enteringScroll + 3, 'The strip starts with only its top 80px visible, without another scroll');
     await desktop.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
     await desktop.waitForTimeout(100);
-    const offscreenScroll = await desktopCatalog.evaluate(el => el.scrollLeft);
+    const offscreenScroll = await desktopCatalog.evaluate(railPosition);
     await desktop.waitForTimeout(250);
-    assert.equal(await desktopCatalog.evaluate(el => el.scrollLeft), offscreenScroll, 'Offscreen strip stays paused');
+    assert.equal(await desktopCatalog.evaluate(railPosition), offscreenScroll, 'Offscreen strip stays paused');
     await desktopCatalog.evaluate(el => window.scrollTo({ top: scrollY + el.getBoundingClientRect().top - innerHeight + 80, behavior: 'instant' }));
     await desktop.waitForTimeout(350);
-    assert(await desktopCatalog.evaluate(el => el.scrollLeft) > offscreenScroll + 3, 'Re-entering with 80px visible resumes without further scrolling');
+    assert(await desktopCatalog.evaluate(railPosition) > offscreenScroll + 3, 'Re-entering with 80px visible resumes without further scrolling');
     await desktopCatalog.scrollIntoViewIfNeeded();
     await desktop.waitForTimeout(1300);
     const box = await desktopCatalog.boundingBox();
@@ -156,28 +157,28 @@ async function buildFixture() {
     const hovered = desktop.locator('[data-ab-artist]:hover');
     await desktop.waitForTimeout(1050);
     assert.equal(await hovered.locator('.ab-cv.on').count(), 1, 'Desktop hover still changes artworks');
-    const hoverScroll = await desktopCatalog.evaluate(el => el.scrollLeft);
+    const hoverScroll = await desktopCatalog.evaluate(railPosition);
     await desktop.waitForTimeout(200);
-    assert.equal(await desktopCatalog.evaluate(el => el.scrollLeft), hoverScroll);
+    assert.equal(await desktopCatalog.evaluate(railPosition), hoverScroll);
     await desktop.mouse.move(1, 1);
     await desktop.waitForTimeout(250);
-    assert(await desktopCatalog.evaluate(el => el.scrollLeft) > hoverScroll + 3, 'Mouse exit immediately resumes the strip');
+    assert(await desktopCatalog.evaluate(railPosition) > hoverScroll + 3, 'Mouse exit immediately resumes the strip');
     for (let repeat = 0; repeat < 3; repeat++) {
       await desktop.mouse.move(box.x + 200, box.y + 100);
       await desktop.waitForTimeout(100);
-      const stopped = await desktopCatalog.evaluate(el => el.scrollLeft);
+      const stopped = await desktopCatalog.evaluate(railPosition);
       await desktop.waitForTimeout(150);
-      assert.equal(await desktopCatalog.evaluate(el => el.scrollLeft), stopped);
+      assert.equal(await desktopCatalog.evaluate(railPosition), stopped);
       await desktop.mouse.move(1, 1);
       await desktop.waitForTimeout(250);
-      assert(await desktopCatalog.evaluate(el => el.scrollLeft) > stopped + 3, 'Repeated mouse exits must resume playback');
+      assert(await desktopCatalog.evaluate(railPosition) > stopped + 3, 'Repeated mouse exits must resume playback');
     }
     await desktop.mouse.move(box.x + 200, box.y + 100);
     await desktopCatalog.dispatchEvent('wheel', { deltaX: 32 });
-    const wheelPaused = await desktopCatalog.evaluate(el => el.scrollLeft);
+    const wheelPaused = await desktopCatalog.evaluate(railPosition);
     await desktop.mouse.move(1, 1);
     await desktop.waitForTimeout(250);
-    assert(await desktopCatalog.evaluate(el => el.scrollLeft) > wheelPaused + 3, 'Leaving after wheel input clears the interaction delay');
+    assert(await desktopCatalog.evaluate(railPosition) > wheelPaused + 3, 'Leaving after wheel input clears the interaction delay');
     await desktop.locator('#umjetnici input').fill('Test Umjetnik 0');
     assert.equal(await desktop.locator('[data-ab-artist]').count(), 1);
     await desktop.keyboard.press('Tab');

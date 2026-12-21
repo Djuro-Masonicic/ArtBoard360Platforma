@@ -5,14 +5,14 @@ type Metric = {
   delayMs: number;
   label: string;
   tone: "blue" | "red" | "yellow";
-  value: number;
+  value: number | null;
 };
 
 export function HomeImpactStatsSection({ stats }: { stats: ArtBoardStats }) {
   const metrics: Metric[] = [
-    { delayMs: 120, label: "Objavljenih umjetnika", tone: "blue", value: Math.max(stats.artists, 70) },
-    { delayMs: 260, label: "Predstavljenih radova", tone: "red", value: Math.max(stats.artworks, 1100) },
-    { delayMs: 400, label: "Umjetničkih disciplina", tone: "yellow", value: Math.max(stats.disciplines, 25) },
+    { delayMs: 120, label: "Objavljenih umjetnika", tone: "blue", value: stats.artists },
+    { delayMs: 260, label: "Predstavljenih radova", tone: "red", value: stats.artworks },
+    { delayMs: 400, label: "Umjetničkih disciplina", tone: "yellow", value: stats.disciplines },
   ];
 
   return (
@@ -28,6 +28,7 @@ export function HomeImpactStatsSection({ stats }: { stats: ArtBoardStats }) {
                   delayMs={metric.delayMs}
                   formatValue
                   value={metric.value}
+                  suffix=""
                 />
               </div>
               <p>{metric.label}</p>

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { brandIcons } from "@/lib/site-metadata";
 
 import { ServicesHeroCollage } from "@/components/services-hero-collage";
 import { ServicesJugglingBalls } from "@/components/services-juggling-balls";
@@ -8,6 +9,7 @@ import { SiteCtaButton } from "@/components/site-cta-button";
 import styles from "./services-page.module.css";
 
 export const metadata: Metadata = {
+  icons: brandIcons("studio"),
   title: "Usluge | Art Studio 360",
   description:
     "Dizajn, fotografija, video, digitalni marketing i profesionalne usluge za umjetnike.",

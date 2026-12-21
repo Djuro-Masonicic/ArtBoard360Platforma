@@ -1,9 +1,9 @@
 import { apiFetch } from "./api";
 
 export type ArtBoardStats = {
-  artists: number;
-  artworks: number;
-  disciplines: number;
+  artists: number | null;
+  artworks: number | null;
+  disciplines: number | null;
 };
 
 /**

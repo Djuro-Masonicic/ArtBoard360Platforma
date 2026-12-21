@@ -1,6 +1,8 @@
 "use client";
 
 import { usePathname, useRouter } from "next/navigation";
+import { useTransition } from "react";
+import { UiLoadingOverlay } from "./ui-loading-overlay";
 
 import { ArtBoardTransitionButton } from "@/components/artboard-transition-link";
 import { shouldOpenArtBoardInNewTab } from "@/lib/site-surface";
@@ -29,6 +31,7 @@ export function NavigationButton({
 }: NavigationButtonProps) {
   const router = useRouter();
   const pathname = usePathname();
+  const [isNavigating, startNavigation] = useTransition();
 
   if (withArtBoardTransition) {
     return (
@@ -59,12 +62,13 @@ export function NavigationButton({
       return;
     }
 
-    router.push(href);
+    startNavigation(() => router.push(href));
   }
 
   return (
-    <button  className={className} style={style} onClick={handleClick} title={title} type="button">
+    <><UiLoadingOverlay active={isNavigating} label="Učitavamo stranicu" />
+    <button className={className} style={style} onClick={handleClick} title={title} type="button">
       {children}
-    </button>
+    </button></>
   );
 }

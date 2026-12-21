@@ -3,7 +3,7 @@ import { UiLoadingOverlay } from "./ui-loading-overlay";
 
 import Link from "@/components/ui-link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import { Trash2 } from "lucide-react";
 import { deleteCurrentArtistPortfolioDraft } from "@/services/portfolio-projects";
 import { PortfolioConfirmDialog } from "./portfolio-confirm-dialog";
@@ -38,7 +38,7 @@ export function PortfolioBuilderLanding({
   recentProjects = [],
 }: PortfolioBuilderLandingProps) {
   const router = useRouter();
-  const [isCreating, setIsCreating] = useState(false);
+  const [isCreating, startNavigation] = useTransition();
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [deletedIds, setDeletedIds] = useState<string[]>([]), [deleting, setDeleting] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<PortfolioProject | null>(null);
@@ -53,18 +53,16 @@ export function PortfolioBuilderLanding({
 
   async function handleCreateFromProfile() {
     if (!isArtistLoggedIn) {
-      router.push(`/artist/login?returnTo=${encodeURIComponent("/portfolio-builder")}`);
+      startNavigation(() => router.push(`/artist/login?returnTo=${encodeURIComponent("/portfolio-builder")}`));
       return;
     }
 
-    setIsCreating(true);
     setErrorMessage(null);
 
     try {
-      router.push("/portfolio-builder/from-profile");
+      startNavigation(() => router.push("/portfolio-builder/from-profile"));
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : "Portfolio nije mogao biti kreiran.");
-      setIsCreating(false);
     }
   }
 
@@ -147,7 +145,8 @@ export function PortfolioBuilderLanding({
             <div className={styles.manualEntrance}>
             <button
               className={`${styles.optionCard} ${styles.manualCard}`}
-              onClick={() => router.push("/portfolio-builder/new")}
+              disabled={isCreating}
+              onClick={() => startNavigation(() => router.push("/portfolio-builder/new"))}
               type="button"
             >
               <span className={styles.optionInner}>

@@ -1263,7 +1263,6 @@ export function QrCardEditor({ initial }: { initial: QrCardState }) {
                   Preuzmi karticu
                 </button>
               )}
-              <button type="button" className={`${s.outline} ${s.scanAction}`} onClick={() => setScanOpen(true)}><QrCode size={15} aria-hidden="true" />Uvećaj QR kod</button>
             </div>
             <small role="status">
               {dirty

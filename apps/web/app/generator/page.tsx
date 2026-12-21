@@ -2,7 +2,7 @@ import { requireArtistSession } from '@/lib/artist-session';
 import { getPromotions } from '@/services/promotions';
 import { PromotionEditor } from '@/components/promotion-editor';
 import { ApiError } from '@/services/api';
-export const metadata={title:'Generator promotivnih materijala | ArtBoard',icons:{icon:'/artboard-logo/ArtBoard-Baza-Gradient.svg'}};
+export const metadata={title:'Generator promotivnih materijala | ArtBoard'};
 export default async function GeneratorPage(){
   const session=await requireArtistSession();
   try{return <PromotionEditor initial={await getPromotions(session.token)}/>;}
