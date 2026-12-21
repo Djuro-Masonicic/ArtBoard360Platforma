@@ -1,3 +1,5 @@
+import { LiveVerificationGatewayService } from "./live-verification-gateway.service";
+import { LiveVerificationController } from "./live-verification.controller";
 import { BillingClock, PremiumBillingService } from "./premium-billing.service";
 import { PremiumBillingController } from "./premium-billing.controller";
 import { PremiumCardService } from "./premium-card.service";
@@ -16,9 +18,9 @@ import { AllSecureAuditService } from "./allsecure-audit.service";
 import { AllSecureAuditMiddleware } from "./allsecure-audit.middleware";
 import { AuthModule } from "../auth/auth.module";
 @Module({
-  controllers: [PremiumBillingController, PremiumCardController, AllSecureWebhookController, AllSecureCheckoutController],
+  controllers: [LiveVerificationController, PremiumBillingController, PremiumCardController, AllSecureWebhookController, AllSecureCheckoutController],
   providers: [
-    BillingClock, PremiumBillingService, PremiumCardService,
+    LiveVerificationGatewayService, BillingClock, PremiumBillingService, PremiumCardService,
     AllSecureGatewayService,
     AllSecureWebhookGuard,
     AllSecureWebhookService,

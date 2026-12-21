@@ -1,3 +1,4 @@
+import { requireLiveMarker } from "./live-verification-policy";
 import {
   BadRequestException,
   ConflictException,
@@ -140,6 +141,7 @@ export class AllSecureCheckoutService {
       `;
 
       const row = await this.authorize(purchaseId, access, tx);
+      if (env.allsecureLiveVerificationEnabled) await requireLiveMarker(tx, row.id, row.artistAccountId ?? undefined);
       const customer = buildAllSecureCustomer(customerInput, row.buyerEmail, { requireAddress: true,
         fallbackPhone: row.artistAccountId ? await accountBillingPhone(tx, row.artistAccountId) : undefined });
       const generator = "owner" in access;
@@ -157,7 +159,7 @@ export class AllSecureCheckoutService {
       if (
         row.status !== "PENDING" ||
         !(generator ? row.product === "GENERATOR_PACK" : ["PORTFOLIO", "CV"].includes(row.product)) ||
-        (generator && (row.amountCents !== 490 || (row.snapshot as Record<string, unknown>)?.credits !== 10)) ||
+        (generator && ((row.amountCents !== 490 && !(env.allsecureLiveVerificationEnabled && row.amountCents === 200 && (row.snapshot as Record<string, unknown>)?.liveVerification === true)) || (row.snapshot as Record<string, unknown>)?.credits !== 10)) ||
         ![null, "allsecure-pending"].includes(row.provider) ||
         row.providerPaymentRef !== null ||
         row.currency !== "EUR" ||
@@ -288,7 +290,7 @@ export class AllSecureCheckoutService {
       if (url.origin !== origin || url.username || url.password || !allowed.has(origin) ||
           (url.protocol !== "https:" && !(env.appEnv !== "production" && local && url.protocol === "http:")) ||
           (env.appEnv === "production" && local)) throw Error("Invalid return origin");
-      return new URL("/pretplata/placanje", url);
+      return new URL(env.allsecureLiveVerificationEnabled ? "/placanje/provjera" : "/pretplata/placanje", url);
     } catch {
       throw new BadRequestException("Povratna adresa plaćanja nije dozvoljena.");
     }

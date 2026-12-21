@@ -1,5 +1,6 @@
-import { allsecureSandboxPaymentsEnabled } from "../../config/payment-availability";
-import { Injectable, ServiceUnavailableException } from "@nestjs/common";
+import { allsecurePaymentsEnabled } from "../../config/payment-availability";
+import { LiveVerificationGatewayService } from "./live-verification-gateway.service";
+import { Injectable, Optional, ServiceUnavailableException } from "@nestjs/common";
 import { env } from "../../config/env";
 import { createAllSecureSignature } from "./allsecure-signature";
 import { AllSecureAuditService } from "./allsecure-audit.service";
@@ -10,7 +11,13 @@ import {
 
 @Injectable()
 export class AllSecureGatewayService {
-  constructor(private readonly audit: AllSecureAuditService) {}
+  constructor(private readonly audit: AllSecureAuditService, @Optional() private readonly live?: LiveVerificationGatewayService) {}
+
+  private async authorizeLive(id: unknown, operation: "DEBIT" | "DEREGISTER" | "STATUS", payload?: Record<string, unknown>) {
+    if (!env.allsecureLiveVerificationEnabled) return;
+    if (!this.live) throw new ServiceUnavailableException("LIVE boundary unavailable");
+    await this.live.authorize(id, operation, payload);
+  }
 
   assertConfigured(): void {
     this.getConfig();
@@ -26,6 +33,7 @@ export class AllSecureGatewayService {
   }
 
   private async sendDebit(payload: Record<string, unknown>, operation: "DEBIT" | "DEREGISTER" = "DEBIT"): Promise<AllSecureResponse> {
+    await this.authorizeLive(payload.merchantTransactionId, operation, payload);
     const request = this.buildDebitRequest(payload, operation);
     this.audit.setToken(payload.transactionToken);
     this.audit.rememberCredentials(request.headers);
@@ -75,6 +83,7 @@ export class AllSecureGatewayService {
   async status(merchantId: string): Promise<Record<string, unknown>> {
     if (!/^[a-f0-9-]{36}$/i.test(merchantId)) throw new Error("Invalid merchant transaction id");
     return this.audit.run(async () => {
+      await this.authorizeLive(merchantId, "STATUS");
       const c = this.getConfig();
       const requestUri = `/api/v3/status/${encodeURIComponent(c.apiKey)}/getByMerchantTransactionId/${merchantId}`;
       const contentType = "application/json; charset=utf-8", date = new Date().toUTCString();
@@ -160,7 +169,7 @@ export class AllSecureGatewayService {
   }
 
   private getConfig() {
-    if (!allsecureSandboxPaymentsEnabled()) {
+    if (!allsecurePaymentsEnabled()) {
       throw new ServiceUnavailableException(
         "AllSecure testno plaćanje nije uključeno.",
       );
