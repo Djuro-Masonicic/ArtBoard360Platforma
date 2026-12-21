@@ -31,9 +31,17 @@
 .tick { position: absolute; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; }
 .thumb { position: absolute; top: 50%; width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: 50%; background: radial-gradient(circle, transparent 0, transparent 4px, #fff 4.6px); box-shadow: 0 0 0 2px #4a4f60, 0 8px 22px rgba(17,19,24,.18); }
 .ticks { position: relative; height: 18px; margin-top: 6px; color: #6b7184; font-size: 11px; font-weight: 700; }
-.ticks span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
-.ticks span:first-child { left: 0 !important; transform: none; }
-.ticks span:last-child { left: 100% !important; transform: translateX(-100%); }
+.ticks > span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+.ticks > span:first-child { left: 0 !important; transform: none; }
+.ticks > span:last-child { left: 100% !important; transform: translateX(-100%); }
+.ticks small { font: inherit; }
+@container payment-price (max-width: 400px) {
+  .ticks { height: 32px; font-size: 10px; line-height: 1.4; }
+  .ticks > span { text-align: center; }
+  .ticks > span:first-child { text-align: left; }
+  .ticks > span:last-child { text-align: right; }
+  .ticks small { display: block; font-size: 9px; font-weight: 500; }
+}
 .benefits { border-top: 1px solid #eceef3; margin-top: clamp(24px, 3vw, 32px); }
 .benefits h3, .cardFields h3, .method h3, .account h3, .guest h3 { margin: 20px 0 12px; font-size: 11px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: #8a8f9f; }
 .benefits ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; }

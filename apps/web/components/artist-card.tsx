@@ -15,7 +15,7 @@ export function ArtistCard({ artist }: { artist: Artist }) {
   if (!artworks.length && fallback) artworks.push({ url: fallback, alt: artist.name });
   const card: CommunityArtist = {
     id: artist.id, name: artist.name, slug: artist.slug, artworks,
-    avatarUrl: artist.isNsfw ? null : artist.profileThumbnailUrl || artist.profileImageUrl || artist.thumbnailUrl || null,
+    avatarUrl: artist.profileThumbnailUrl || artist.profileImageUrl || (!artist.isNsfw ? artist.thumbnailUrl : null) || null,
     isNsfw: artist.isNsfw,
     disciplines: artist.disciplines.map(item => formatDiscipline(item.name)),
   };

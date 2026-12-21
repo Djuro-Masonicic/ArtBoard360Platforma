@@ -163,7 +163,7 @@ export const CommunityArtistCard = memo(function CommunityArtistCard({
       <div className="artboard-community__card-info">
         <div className="artboard-community__card-top">
           <Name title={artist.name}><span>{firstName || artist.name}</span>{lastName ? <><br />{lastName}</> : null}</Name>
-          <span className="artboard-community__avatar" aria-hidden="true">{!artist.isNsfw && artist.avatarUrl && !avatarFailed ? <img alt="" decoding="async" loading="lazy" onError={() => setAvatarFailed(true)} src={artist.avatarUrl} /> : null}</span>
+          <span className="artboard-community__avatar" aria-hidden="true">{artist.avatarUrl && !avatarFailed ? <img alt="" decoding="async" loading="lazy" onError={() => setAvatarFailed(true)} src={artist.avatarUrl} /> : null}</span>
         </div>
         <span className="artboard-community__line" aria-hidden="true" />
         <span className="artboard-community__disciplines" title={artist.disciplines.join(" · ")}>{artist.disciplines.length > 0 ? artist.disciplines.slice(0, 2).join(" · ") : "Umjetnost"}</span>
