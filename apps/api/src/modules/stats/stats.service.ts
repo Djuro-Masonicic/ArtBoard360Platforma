@@ -16,9 +16,8 @@ export class StatsService {
     const publicArtistWhere = {
       isArchived: false,
       isDraft: false,
-      // Keep this aligned with GET /artists default behavior.
-      // The public catalog hides NSFW artists unless the caller explicitly asks for them.
-      isNsfw: false,
+      // Count every published artist, including profiles marked 18+.
+      // Restricting media previews must not remove an artist from these totals.
     };
 
     const [artists, artworks, disciplineRows] = await this.prisma.$transaction([

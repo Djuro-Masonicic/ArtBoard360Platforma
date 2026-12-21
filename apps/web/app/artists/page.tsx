@@ -7,10 +7,11 @@ export default async function ArtistsPage() {
   const response = await getArtists({
     page: 1,
     pageSize: 100,
+    includeNsfw: true,
   });
   const artists = [...response.items];
   for (let page = 2; page <= response.meta.totalPages; page++) {
-    const next = await getArtists({ page, pageSize: 100 });
+    const next = await getArtists({ page, pageSize: 100, includeNsfw: true });
     artists.push(...next.items);
   }
 

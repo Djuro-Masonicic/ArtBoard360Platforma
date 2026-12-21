@@ -5,7 +5,7 @@ import { CommunityArtistCard, type CommunityArtist } from "./artboard-community-
 
 // The catalog and both community rails render the same card, not separate copies.
 export function ArtistCard({ artist }: { artist: Artist }) {
-  const sources = [...artist.artworks.filter(work => work.isFeatured), ...artist.artworks];
+  const sources = artist.isNsfw ? [] : [...artist.artworks.filter(work => work.isFeatured), ...artist.artworks];
   const seen = new Set<string>();
   const artworks = sources.filter(work => {
     if (!work.imageUrl || seen.has(work.imageUrl)) return false;
@@ -15,13 +15,15 @@ export function ArtistCard({ artist }: { artist: Artist }) {
   if (!artworks.length && fallback) artworks.push({ url: fallback, alt: artist.name });
   const card: CommunityArtist = {
     id: artist.id, name: artist.name, slug: artist.slug, artworks,
-    avatarUrl: artist.profileThumbnailUrl || artist.profileImageUrl || artist.thumbnailUrl || null,
+    avatarUrl: artist.isNsfw ? null : artist.profileThumbnailUrl || artist.profileImageUrl || artist.thumbnailUrl || null,
+    isNsfw: artist.isNsfw,
     disciplines: artist.disciplines.map(item => formatDiscipline(item.name)),
   };
   return <CommunityArtistCard artist={card} kind="large" standalone isClone={false} touchKey={artist.id} isTouchActive={false} />;
 }
 
 export function getArtistVisual(artist: Artist) {
+  if (artist.isNsfw) return null;
   return (
     artist.artworks.find((artwork) => artwork.isFeatured)?.imageUrl ||
     artist.artworks[0]?.imageUrl ||

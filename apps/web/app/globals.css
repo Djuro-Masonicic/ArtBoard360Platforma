@@ -13088,6 +13088,13 @@ html[data-artboard-intro-active="true"] header .artboard-logo__lockup-image { op
   text-align: center;
 }
 
+.artboard-community__restricted {
+  background: #eceef3;
+  color: #515766;
+}
+.artboard-community__restricted strong { font-size: 22px; line-height: 1.2; }
+.artboard-community__restricted > span { max-width: 180px; font-size: 13px; line-height: 1.5; }
+
 .artboard-community__card-info {
   display: block;
   flex: none;

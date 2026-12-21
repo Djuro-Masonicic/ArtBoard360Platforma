@@ -21,7 +21,7 @@ function isHiddenFromCommunityShowcase(artist: Artist) {
 
 export function toCommunityArtists(artists: Artist[]): CommunityArtist[] {
   return artists.flatMap((artist) => {
-    if (isHiddenFromCommunityShowcase(artist)) return [];
+    if (artist.isNsfw || isHiddenFromCommunityShowcase(artist)) return [];
 
     const seen = new Set<string>();
     const artworks = [...artist.artworks.filter((work) => work.isFeatured), ...artist.artworks]
