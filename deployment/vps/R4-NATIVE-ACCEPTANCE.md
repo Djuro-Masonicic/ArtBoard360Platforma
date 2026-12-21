@@ -110,11 +110,11 @@ test "$(sudo docker version --format '{{.Server.Version}} {{.Server.GitCommit}}'
 sudo docker info --format '{{json .SecurityOptions}}' | grep -F 'name=seccomp,profile=builtin' >/dev/null
 awk '/MemAvailable:/ {if ($2 < 5242880) exit 1; found=1} END {if (!found) exit 1}' /proc/meminfo
 # Fail on an existing conflicting tag BEFORE load. Never replace R3/fallback.
-API_ID=sha256:43f1f111f658c70ebcc23e7fe89b01c8fd00d66070bf3978627a631283830b9f
-WEB_ID=sha256:0e40bf808e84d08e8aa583ad6a4627817d2d7d11546649043ce65156287f2777
-MIGRATOR_ID=sha256:85db288500282ed07dbf5361fa58705a6b38e9033dc959eba36fbe679272e748
-BOOTSTRAP_ID=sha256:2c86d2270324449039dfb048b3b3880a7418ce01ee103ecdfddd54cbbcdf6d8c
-SMOKE_ID=sha256:e682408042da705dc08b55f970fc7d8874d9ec00f9d32ca3ed0439a2c7ea96b4
+API_ID=sha256:37b262fe24351b11add4ed2b868ea3f2327bee34ca1e3caafdb142d0fec0e647
+WEB_ID=sha256:06592289e873240d8c11695aca53cd1f82dbd7c82296aac90b7beb02b65c1713
+MIGRATOR_ID=sha256:dfc655dee1c6c75cb5acbf13a2a21b2c3f4881559182b85350cbd3786a4b8947
+BOOTSTRAP_ID=sha256:8f4db92c375c72779cf971d240a7da3871cf777bd3c0f80367474feff1c7063f
+SMOKE_ID=sha256:a5bf44d106c4e7dd0cf94eca48475fe8e30aaa7aa2979092daa4d8978a1e612b
 RELEASE=artboard-phase1-18c5c32181
 ARCHIVE=artboard-r4-0ddf843b915c.tar
 PRIVATE_TEST=r4-private-files.cjs
@@ -129,7 +129,7 @@ done
 sha256sum --check --strict <<'ARTBOARD_INPUT_SHA256'
 a5911de35574183e75abc9829df000f179bc9bc8a8bf5c19ebae19a3426660cd  artboard-r4-0ddf843b915c.tar
 92b85a558da187e4f40f94ad53b504a2c862e6ddda3697f4689dbcabe48be576  r4-private-files.cjs
-364689972236a5c7e43118a911a8ab31f7326917918e5301cc678452cfda5b05  r4-origin-compiled.cjs
+7198b2a182e8e9f4644bd182b4e01f44ef74eb626f87517f6de258a4d9fbe156  r4-origin-compiled.cjs
 d9eed2d4c41aba6f6b7df2e5116b6bc2e093b35aa544e507affc7d67f2f7dadd  r4-upload-contract.cjs
 ARTBOARD_INPUT_SHA256
 DOCKER_ROOT=$(sudo docker info --format '{{.DockerRootDir}}')
@@ -287,5 +287,4 @@ test "$(curl --max-time 15 --silent --output /dev/null --write-out '%{http_code}
 printf '%s\n' 'Native offline R4 suites PASS. STOP for evidence review; no deployment/public launch approval.' | tee -a "$EVIDENCE/summary.txt"
 printf 'Evidence: %s\n' "$EVIDENCE"
 # EXIT removes only recorded task-owned containers/network. Keep all files/images.
-
 ```
