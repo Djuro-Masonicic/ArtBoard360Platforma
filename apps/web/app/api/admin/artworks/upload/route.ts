@@ -6,15 +6,13 @@ import { getAdminSessionToken, getAdminSessionUser } from "@/lib/admin-session";
 import { serverEnv } from "@/lib/env";
 
 export async function POST(request: Request) {
+  if (invalidRequestOrigin(request)) {
+    return NextResponse.json({ message: "Nedozvoljeno porijeklo zahtjeva." }, { status: 403 });
+  }
   const [token, session] = await Promise.all([getAdminSessionToken(), getAdminSessionUser()]);
   if (!token || !session) {
     return NextResponse.json({ message: "Moras biti prijavljen kao administrator." }, { status: 401 });
   }
-  const origin = request.headers.get("origin");
-  if (invalidRequestOrigin(request)) {
-    return NextResponse.json({ message: "Nedozvoljeno porijeklo zahtjeva." }, { status: 403 });
-  }
-
   return withUploadBudget(request, uploadBudgets.single, async (request) => {
     const incoming = await request.formData();
     const file = incoming.get("file");
