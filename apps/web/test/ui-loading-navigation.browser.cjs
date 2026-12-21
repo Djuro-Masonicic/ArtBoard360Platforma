@@ -22,13 +22,14 @@ const write=(file,content)=>{const p=path.join(dir,file);fs.mkdirSync(path.dirna
   const layout=fs.readFileSync(path.join(root,'apps/web/app/layout.tsx'),'utf8')
     .replaceAll('"./fonts/','"../../../../apps/web/app/fonts/')
     .replace('import "./globals.css";','import "@/app/globals.css";')
-    .replace('import "./artboard/typography.css";','import "@/app/artboard/typography.css";');
+    .replace('import "./artboard/typography.css";','import "@/app/artboard/typography.css";')
+    .replace('import "./artboard/ui.css";','import "@/app/artboard/ui.css";');
   write('app/layout.tsx',layout);
   write('app/loading.tsx',`export{default}from'@/app/loading';`);
   write('app/pretplata/loading.tsx',`export{default}from'@/app/pretplata/loading';`);
   write('app/qr-vizit-karta/loading.tsx',`export{default}from'@/app/qr-vizit-karta/loading';`);
-  write('app/loading-test/page.tsx',`import Link from'@/components/ui-link';export default function Page(){return <div style={{padding:30}}><h1>Spremna stranica</h1><Link prefetch={false} href="/loading-test/slow">Globalna stranica</Link><br/><Link prefetch={false} href="/qr-vizit-karta">QR editor</Link><br/><Link prefetch={false} href="/pretplata/placanje">Plaćanje</Link><br/><Link prefetch={false} href="/loading-test/redirect">Preusmjeravanje</Link><br/><Link href="#details">Detalji</Link><p id="details">Detalji stranice</p><Link download href="/fixture.txt">Preuzmi</Link></div>}`);
-  for(const [route,label]of[['loading-test/slow','Sadržaj je spreman'],['qr-vizit-karta','QR sadržaj je spreman'],['pretplata/placanje','Podaci plaćanja su spremni']])write('app/'+route+'/page.tsx',`import{connection}from'next/server';export default async function Page(){await connection();await new Promise(r=>setTimeout(r,2000));return <h1>${label}</h1>}`);
+  write('app/loading-test/page.tsx',`import Link from'@/components/ui-link';import{NavigationButton}from'@/components/navigation-button';import{SiteCtaButton}from'@/components/site-cta-button';import{PortfolioBuilderLanding}from'@/components/portfolio-builder-landing';export default function Page(){return <div style={{padding:30}}><h1>Spremna stranica</h1><Link prefetch={false} href="/loading-test/slow">Globalna stranica</Link><br/><Link prefetch={false} href="/qr-vizit-karta">QR editor</Link><br/><Link prefetch={false} href="/pretplata/placanje">Plaćanje</Link><br/><Link prefetch={false} href="/loading-test/redirect">Preusmjeravanje</Link><br/><Link href="#details">Detalji</Link><p id="details">Detalji stranice</p><NavigationButton href="/loading-test/slow">Navigation button</NavigationButton><SiteCtaButton href="/loading-test/slow" label="CTA button"/><SiteCtaButton asLink href="/loading-test/slow" label="CTA link"/><PortfolioBuilderLanding isArtistLoggedIn={true}/><Link download href="/fixture.txt">Preuzmi</Link></div>}`);
+  for(const [route,label]of[['loading-test/slow','Sadržaj je spreman'],['qr-vizit-karta','QR sadržaj je spreman'],['pretplata/placanje','Podaci plaćanja su spremni'],['portfolio-builder/new','Novi portfolio je spreman'],['portfolio-builder/from-profile','Portfolio iz profila je spreman']])write('app/'+route+'/page.tsx',`import{connection}from'next/server';export default async function Page(){await connection();await new Promise(r=>setTimeout(r,2000));return <h1>${label}</h1>}`);
   write('app/loading-test/redirect/page.tsx',`import{connection}from'next/server';import{redirect}from'next/navigation';export default async function Page(){await connection();await new Promise(r=>setTimeout(r,1200));redirect('/loading-test?returned=1');}`);
   write('app/failure/error.tsx',`'use client';export default function Error({reset}:{reset:()=>void}){return <section role="alert"><h1>Test error recovery</h1><button onClick={reset}>Retry</button></section>}`);
   write('app/failure/page.tsx',`import{connection}from'next/server';export default async function Page(){await connection();await new Promise(r=>setTimeout(r,1400));throw new Error('Synthetic navigation failure');}`);
@@ -36,7 +37,7 @@ const write=(file,content)=>{const p=path.join(dir,file);fs.mkdirSync(path.dirna
   write('public/fixture.txt','Isolated download fixture');
   write('app/ignored-links/page.tsx',`'use client';import Link from'@/components/ui-link';export default function Page(){return <><h1>Link checks</h1><Link href="#details">Anchor</Link><p id="details">Details</p><Link download href="/fixture.txt">Download</Link><Link prefetch={false} href="/loading-test/slow" onNavigate={event=>event.preventDefault()}>Canceled</Link><Link prefetch={false} target="_blank" href="/loading-test/slow">New tab</Link></>}`);
   fs.cpSync(path.join(root,'apps/web/public/artboard-logo'),path.join(dir,'public/artboard-logo'),{recursive:true});
-  const env={...process.env,NODE_ENV:'production',NEXT_TELEMETRY_DISABLED:'1',INTERNAL_API_BASE_URL:`http://127.0.0.1:${api.address().port}`};
+  const env={...Object.fromEntries(Object.entries(process.env).filter(([key])=>/^(path|systemroot|temp|tmp|localappdata|appdata|userprofile|comspec|pathext)$/i.test(key))),NODE_ENV:'production',NEXT_TELEMETRY_DISABLED:'1',INTERNAL_API_BASE_URL:`http://127.0.0.1:${api.address().port}`};
   if(!process.argv.includes('--reuse-build'))execFileSync(process.execPath,[path.join(root,'node_modules/next/dist/bin/next'),'build','--webpack'],{cwd:dir,env,stdio:['ignore',fs.openSync(path.join(out,'build.log'),'w'),fs.openSync(path.join(out,'build.err.log'),'w')]});
   server=spawn(process.execPath,[path.join(root,'node_modules/next/dist/bin/next'),'start','-p','3148'],{cwd:dir,env,stdio:['ignore',fs.openSync(path.join(out,'server.log'),'w'),fs.openSync(path.join(out,'server.err.log'),'w')]});
   let ready=false;for(let n=0;n<90;n++){try{if((await fetch(base+'/loading-test')).ok){ready=true;break;}}catch{}await new Promise(r=>setTimeout(r,500));}assert(ready,'Isolated Next server starts');
@@ -69,6 +70,19 @@ const write=(file,content)=>{const p=path.join(dir,file);fs.mkdirSync(path.dirna
     await page.goBack();await expect(page.getByRole('heading',{name:'Spremna stranica',exact:true})).toBeVisible();
     checks.push(`${link}: real client navigation, fallback, completion, Back and scroll cleanup`);
   }
+  for(const width of [390,768]){
+    await page.setViewportSize({width,height:844});
+    for(const [role,name,heading]of [['button','Navigation button','Sadr\u017eaj je spreman'],['button','CTA button','Sadr\u017eaj je spreman'],['link','CTA link','Sadr\u017eaj je spreman'],['button',/Bez ArtBoard profila/,'Novi portfolio je spreman'],['button',/Imam ArtBoard profil/,'Portfolio iz profila je spreman']]){
+      await page.goto(base+'/loading-test');
+      await page.getByRole(role,{name,exact:typeof name==='string'}).click();
+      await expect(page.locator('[data-ui-loader="fullscreen"]').first()).toBeVisible();
+      await expect(page.getByRole('heading',{name:heading,exact:true})).toBeVisible();
+      await expect(page.locator('dialog[open]')).toHaveCount(0);
+      assert.equal(await page.evaluate(()=>document.body.style.overflow),'');
+    }
+    checks.push(width+'px: navigation button, CTA button/link and both Portfolio entry paths show loaders and clean up');
+  }
+  await page.goto(base+'/loading-test');
   await page.getByRole('link',{name:'Preusmjeravanje',exact:true}).click();
   await expect(page.getByRole('status').filter({hasText:'Učitavamo stranicu'})).toBeVisible();
   await expect(page).toHaveURL(base+'/loading-test?returned=1');

@@ -729,7 +729,8 @@
 /* Artwork around the text area; tune the white veil using --ab-hero-mist-* above. */
 .artboard-platform-page .artboard-redesign-hero {
   min-height: 100vh;
-  min-height: 100dvh;
+  /* The mobile address bar must not resize the hero during a touch scroll. */
+  min-height: 100svh;
   padding-top: var(--ab-hero-copy-top);
 }
 
@@ -1068,7 +1069,7 @@
     animation-delay: var(--card-mobile-delay);
   }
   /* Keep in sync with ARTBOARD_HERO_MOBILE_ARTWORK_COUNT. */
-  .artboard-platform-page .artboard-redesign-hero__card:nth-child(n + 31) { display: none; }
+  .artboard-platform-page .artboard-redesign-hero__card:nth-child(n + 13) { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {

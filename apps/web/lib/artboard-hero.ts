@@ -33,5 +33,5 @@ export const artBoardHeroCardPaths = [
 export const ARTBOARD_HERO_ARTWORK_COUNT = artBoardHeroCardPaths.length;
 
 // Keep in sync with the phone visibility rule in artboard-home.css.
-export const ARTBOARD_HERO_MOBILE_ARTWORK_COUNT = 30;
+export const ARTBOARD_HERO_MOBILE_ARTWORK_COUNT = 12;
 

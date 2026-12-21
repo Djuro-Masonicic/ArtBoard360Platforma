@@ -9,6 +9,7 @@ import type {
 } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArtBoardIntroOverlay } from "./artboard-intro-overlay";
+import { UiLoadingScreen } from "./ui-loading-scene";
 
 import { shouldOpenArtBoardInNewTab } from "@/lib/site-surface";
 
@@ -236,7 +237,7 @@ export function ArtBoardDirectEntry() {
     return () => window.clearTimeout(timeoutId);
   }, []);
 
-  if (entryState === "checking") return <div aria-hidden="true" className="artboard-entry-guard" />;
+  if (entryState === "checking") return <UiLoadingScreen label="Pripremamo ArtBoard" />;
   return entryState === "animating" ? <ArtBoardIntroOverlay /> : null;
 }
 

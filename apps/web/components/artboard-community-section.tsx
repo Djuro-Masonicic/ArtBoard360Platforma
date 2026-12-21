@@ -183,6 +183,8 @@ export function ArtBoardArtistRail(props: ArtistRailOptions) {
 export function ArtBoardCommunitySection({ artists, railOnly = false, direction = "left", layout = "mosaic", catalogId = "ab-catalog", revealOnScroll = true, autoScrollSpeed = AUTO_SCROLL_SPEED }: ArtistRailOptions & { railOnly?: boolean }) {
   const sectionRef = useRef<HTMLElement>(null);
   const catalogRef = useRef<HTMLDivElement>(null);
+  const trackRef = useRef<HTMLDivElement>(null);
+  const settleScrollRef = useRef<() => void>(() => {});
   const [searchTerm, setSearchTerm] = useState("");
   const normalizedSearch = searchTerm.trim().toLocaleLowerCase();
   const filteredArtists = useMemo(
@@ -222,6 +224,7 @@ export function ArtBoardCommunitySection({ artists, railOnly = false, direction 
       touchInteraction = event.pointerType !== "mouse";
       if (!touchInteraction) return;
       if (!event.isPrimary || gesture) { finish(); return; }
+      settleScrollRef.current();
       gesture = { id: event.pointerId, x: event.clientX, y: event.clientY, scrollLeft: catalog.scrollLeft, started: performance.now(), axis: null };
       suppressClickUntil = 0;
       touchActiveRef.current = true;
@@ -301,7 +304,8 @@ export function ArtBoardCommunitySection({ artists, railOnly = false, direction 
 
   useEffect(() => {
     const catalog = catalogRef.current;
-    if (!catalog || !shouldLoop || typeof IntersectionObserver === "undefined") return;
+    const track = trackRef.current;
+    if (!catalog || !track || !shouldLoop || typeof IntersectionObserver === "undefined") return;
 
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
     const hoverPointer = window.matchMedia("(hover: hover) and (pointer: fine)");
@@ -311,28 +315,44 @@ export function ArtBoardCommunitySection({ artists, railOnly = false, direction 
     let frame = 0;
     let wakeTimeout = 0;
     let lastTime: number | null = null;
-    let remainder = 0;
+    let offset = 0;
     let isVisible = false;
     let midpoint = getLoopWidth(catalog);
+    const wrap = (value: number) => midpoint > 0 ? ((value % midpoint) + midpoint) % midpoint : value;
+    const paint = () => { track.style.transform = `translate3d(${-offset}px, 0, 0)`; };
+    // Hand the same visible position to native scrolling before touch, wheel
+    // or keyboard interaction. Preserve subpixel precision on rounded scrollers.
+    const settleScroll = () => {
+      const position = wrap(catalog.scrollLeft + offset);
+      track.style.transform = "none";
+      catalog.scrollLeft = position;
+      offset = position - catalog.scrollLeft;
+      paint();
+    };
+    settleScrollRef.current = settleScroll;
     const measure = () => {
+      settleScroll();
       midpoint = getLoopWidth(catalog);
       if (direction === "right" && catalog.scrollLeft < 1) catalog.scrollLeft = midpoint;
     };
     const normalizeScroll = () => {
       if (midpoint <= 0) return;
       if (catalog.scrollLeft >= midpoint) catalog.scrollLeft -= midpoint;
-      else if (catalog.scrollLeft <= 0) catalog.scrollLeft += midpoint;
+      else if (catalog.scrollLeft < 0) catalog.scrollLeft += midpoint;
     };
     const updatePlayback = () => {
       window.cancelAnimationFrame(frame);
       window.clearTimeout(wakeTimeout);
       lastTime = null;
+      settleScroll();
+      track.style.willChange = "auto";
       if (!isVisible || document.hidden || reducedMotion.matches || pointerInside || touchActiveRef.current) return;
       const delay = pauseUntilRef.current - performance.now();
       if (delay > 0) {
         wakeTimeout = window.setTimeout(updatePlayback, delay);
         return;
       }
+      track.style.willChange = "transform";
       frame = window.requestAnimationFrame(tick);
     };
     const tick = (time: number) => {
@@ -344,13 +364,11 @@ export function ArtBoardCommunitySection({ artists, railOnly = false, direction 
       const delta = Math.min(time - lastTime, 48);
       lastTime = time;
       if (isVisible && !pointerInside && time >= pauseUntilRef.current) {
-        remainder += delta * autoScrollSpeed;
-        const pixels = Math.floor(remainder);
-        if (pixels >= 1) {
-          remainder -= pixels;
-          const next = catalog.scrollLeft + (direction === "right" ? -pixels : pixels);
-          catalog.scrollLeft = next <= 0 ? next + midpoint : next;
-        }
+        // One compositor transform per frame; no integer stepping, native scroll
+        // events or layout measurements during autoplay (also smooth at 120Hz).
+        const position = wrap(catalog.scrollLeft + offset + delta * autoScrollSpeed * (direction === "right" ? -1 : 1));
+        offset = position - catalog.scrollLeft;
+        paint();
       }
       frame = window.requestAnimationFrame(tick);
     };
@@ -392,6 +410,9 @@ export function ArtBoardCommunitySection({ artists, railOnly = false, direction 
     resizeObserver?.observe(catalog);
     return () => {
       playbackRef.current = () => {};
+      settleScrollRef.current = () => {};
+      track.style.transform = "";
+      track.style.willChange = "";
       catalog.removeEventListener("scroll", normalizeScroll);
       catalog.removeEventListener("pointerenter", syncPointer);
       catalog.removeEventListener("pointerleave", releasePointer);
@@ -408,6 +429,7 @@ export function ArtBoardCommunitySection({ artists, railOnly = false, direction 
 
   function pauseFor(milliseconds: number) {
     pauseUntilRef.current = Math.max(pauseUntilRef.current, performance.now() + milliseconds);
+    settleScrollRef.current();
     playbackRef.current();
   }
 
@@ -429,14 +451,16 @@ export function ArtBoardCommunitySection({ artists, railOnly = false, direction 
         {renderedColumns.length > 0 ? (
           <div className="artboard-community__gallery-shell">
             <div className="artboard-community__gallery-viewport" data-loop="" id={catalogId} onFocusCapture={(event) => { if (event.target.matches(":focus-visible")) pauseFor(4000); }} onPointerDown={(event) => { if (event.pointerType === "mouse") pauseFor(4000); }} onWheel={() => pauseFor(4000)} ref={catalogRef}>
-              {renderedColumns.map((column, columnIndex) => (
-                <div aria-hidden={column.isClone ? "true" : undefined} data-community-clone={column.isClone ? "true" : undefined} className={`artboard-community__gallery-column artboard-community__gallery-column--${column.kind}`} key={`${column.isClone ? "clone" : "source"}-${column.key}-${columnIndex}`}>
-                  {column.artists.map((artist) => {
-                    const touchKey = `${column.isClone ? "clone" : "source"}-${column.key}-${artist.id}`;
-                    return <CommunityArtistCard artist={artist} isClone={column.isClone} key={touchKey} kind={column.kind} touchKey={touchKey} isTouchActive={heldCard === touchKey} revealOnScroll={revealOnScroll} />;
-                  })}
-                </div>
-              ))}
+              <div className="artboard-community__gallery-track" ref={trackRef}>
+                {renderedColumns.map((column, columnIndex) => (
+                  <div aria-hidden={column.isClone ? "true" : undefined} data-community-clone={column.isClone ? "true" : undefined} className={`artboard-community__gallery-column artboard-community__gallery-column--${column.kind}`} key={`${column.isClone ? "clone" : "source"}-${column.key}-${columnIndex}`}>
+                    {column.artists.map((artist) => {
+                      const touchKey = `${column.isClone ? "clone" : "source"}-${column.key}-${artist.id}`;
+                      return <CommunityArtistCard artist={artist} isClone={column.isClone} key={touchKey} kind={column.kind} touchKey={touchKey} isTouchActive={heldCard === touchKey} revealOnScroll={revealOnScroll} />;
+                    })}
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
         ) : <p className="artboard-community__empty">{searchTerm.trim() ? "Nema umjetnika za ovu pretragu." : "Radovi umjetnika trenutno nisu dostupni."}</p>}
@@ -451,7 +475,7 @@ export function ArtBoardCommunitySection({ artists, railOnly = false, direction 
 }
 
 function getLoopWidth(catalog: HTMLElement) {
-  const source = catalog.firstElementChild as HTMLElement | null;
+  const source = catalog.querySelector(".artboard-community__gallery-track")?.firstElementChild as HTMLElement | null;
   const clone = catalog.querySelector<HTMLElement>("[data-community-clone]");
-  return source && clone ? clone.offsetLeft - source.offsetLeft : catalog.scrollWidth / 2;
+  return source && clone ? clone.getBoundingClientRect().left - source.getBoundingClientRect().left : catalog.scrollWidth / 2;
 }

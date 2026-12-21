@@ -23,6 +23,6 @@ async function getHomepageStats(): Promise<ArtBoardStats> {
     return await getArtBoardStats();
   } catch (error) {
     console.error("Homepage ArtBoard stats could not be loaded.", error);
-    return { artists: 70, artworks: 1013, disciplines: 26 };
+    return { artists: null, artworks: null, disciplines: null };
   }
 }

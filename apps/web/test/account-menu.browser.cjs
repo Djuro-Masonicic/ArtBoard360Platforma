@@ -13,7 +13,7 @@ const out = path.join(root, '.tmp/account-menu');
   try {
     fs.mkdirSync(out, { recursive: true });
     const mocks = {
-      'next/link': `import {forwardRef} from 'react';export default forwardRef(function Link({href,children,prefetch,replace,scroll,...props},ref){return <a ref={ref} href={href} {...props}>{children}</a>})`,
+      'next/link': `import {forwardRef} from 'react';export const useLinkStatus=()=>({pending:false});export default forwardRef(function Link({href,children,prefetch,replace,scroll,...props},ref){return <a ref={ref} href={href} {...props}>{children}</a>})`,
       'next/navigation': `export const usePathname=()=>window.__path||'/artboard';export const useRouter=()=>({push(){},replace(){},refresh(){}});export const useSearchParams=()=>new URLSearchParams();`,
       '@/actions/admin-auth': `export async function logoutAdminAction(){window.__logoutKinds.push('admin');await new Promise(r=>setTimeout(r,100));document.cookie='test_session=; Max-Age=0; path=/';}`,
       '@/app/artist/login/actions': `export async function logoutArtistAction(){window.__logoutKinds.push('artist');await new Promise(r=>setTimeout(r,100));document.cookie='test_session=; Max-Age=0; path=/';}`,
@@ -39,7 +39,7 @@ const out = path.join(root, '.tmp/account-menu');
       if (req.url === '/app.js') { res.setHeader('Content-Type', 'text/javascript'); res.end(js); }
       else if (req.url === '/app.css') { res.setHeader('Content-Type', 'text/css'); res.end(css); }
       else if (req.url === '/globals.css') { res.setHeader('Content-Type', 'text/css'); res.end(fs.readFileSync(path.join(root, 'apps/web/app/globals.css'))); }
-      else if (req.url === '/avatar.svg') { res.setHeader('Content-Type', 'image/svg+xml'); res.end('<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"><rect width="80" height="80" fill="#ded6ed"/><circle cx="40" cy="30" r="15" fill="#756491"/><path d="M10 80v-9a30 30 0 0 1 60 0v9" fill="#756491"/></svg>'); }
+      else if (req.url.startsWith('/avatar.svg')) { const shape = new URL(req.url, 'http://localhost').searchParams.get('shape');const width = shape === 'landscape' ? 160 : 80, height = shape === 'portrait' ? 160 : 80;res.setHeader('Content-Type', 'image/svg+xml'); res.end(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 80 80"><rect width="80" height="80" fill="#ded6ed"/><circle cx="40" cy="30" r="15" fill="#756491"/><path d="M10 80v-9a30 30 0 0 1 60 0v9" fill="#756491"/></svg>`); }
       else if (req.url.startsWith('/artboard-logo/')) { res.setHeader('Content-Type', 'image/svg+xml'); res.end(fs.readFileSync(path.join(root, 'apps/web/public', path.basename(path.dirname(req.url)), path.basename(req.url)))); }
       else if (req.url === '/') { res.setHeader('Content-Type', 'text/html; charset=utf-8'); res.end('<!doctype html><html lang="sr"><head><link rel="stylesheet" href="/globals.css"><link rel="stylesheet" href="/app.css"><style>' + fonts + 'body{margin:0;background:#f7f7f9;font-family:Alcyone,sans-serif}a{color:inherit;text-decoration:none}button{font-family:inherit}</style></head><body><div id="root"></div><script type="module" src="/app.js"></script></body></html>'); }
       else { res.writeHead(404); res.end(); }
@@ -55,6 +55,20 @@ const out = path.join(root, '.tmp/account-menu');
     const trigger = page.getByRole('button', { name: 'Otvori korisnički meni', exact: true });
     const menu = page.getByRole('navigation', { name: 'Korisnički meni', exact: true });
     await expect(trigger.getByRole('img')).toBeVisible(); await expect(menu).toHaveCount(0);
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: 1000 });
+      for (const shape of ['square', 'portrait', 'landscape']) {
+        await page.evaluate(shape => window.__setTest({session:{kind:'artist',name:'Ivona Medenica',avatarUrl:'/avatar.svg?shape='+shape,primaryHref:'/artist/dashboard',publicProfileHref:'/umjetnik/isolated-artist'}}), shape);
+        const image = trigger.getByRole('img');await expect.poll(()=>image.evaluate(el=>el.complete&&el.naturalWidth>0)).toBe(true);
+        const buttonBox = await trigger.boundingBox(), imageBox = await image.boundingBox();
+        assert.equal(buttonBox.width,44);assert.equal(buttonBox.height,44);
+        assert(Math.abs(imageBox.width-imageBox.height)<.1,'photo must fill a square circle regardless of its source orientation');
+        assert(imageBox.width>=42,'no narrow portrait inside the avatar button');
+        assert.equal(await image.evaluate(el=>getComputedStyle(el).objectFit),'cover');
+      }
+    }
+    check('Square, portrait and landscape photos fill a circular 44px avatar on desktop and mobile');
+    await page.setViewportSize({width:1440,height:1000});
     await trigger.hover(); await expect(menu).toBeVisible(); await expect(trigger).toHaveAttribute('aria-expanded', 'true');
     await page.setViewportSize({ width: 1920, height: 1000 });
     await trigger.hover();

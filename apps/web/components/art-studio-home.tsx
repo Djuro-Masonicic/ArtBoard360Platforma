@@ -24,6 +24,7 @@ import { artStudioTestimonials as testimonials } from "@/lib/artstudio-testimoni
 import styles from "./art-studio-home.module.css";
 import { FooterPaymentInfo } from "./footer-payment-info";
 import { ArtStudioSiteHeader } from "./art-studio-site-header";
+import { ArtBoardAnimatedStat } from "./artboard-animated-stat";
 
 const asset = (id: string, extension = "jpg") => `/artstudio-home/${id}.${extension}`;
 
@@ -623,36 +624,17 @@ function Stats({ stats }: { stats: ArtBoardStats }) {
   return (
     <section className={styles.stats}>
       <div className={styles.statNumbers}>
-        <Stat value={Math.max(stats.artists, 70)} suffix="+" label="Objavljenih umjetnika" />
-        <Stat value={Math.max(stats.artworks, 1013)} suffix="+" label="Predstavljenih radova" />
-        <Stat value={Math.max(stats.disciplines, 26)} label="Umjetničkih disciplina" />
+        <Stat value={stats.artists} label="Objavljenih umjetnika" />
+        <Stat value={stats.artworks} label="Predstavljenih radova" />
+        <Stat value={stats.disciplines} label="Umjetničkih disciplina" />
       </div>
       <div className={styles.supporter}><span>Podržano od strane</span><img alt="Ministarstvo kulture i medija Crne Gore" src={asset("5a0e3f10-0601-4c1e-9a11-a5360a5e0601", "png")} /></div>
     </section>
   );
 }
 
-function Stat({ label, suffix = "", value }: { label: string; suffix?: string; value: number }) {
-  const [display, setDisplay] = useState(0);
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const element = ref.current;
-    if (!element) return;
-    const observer = new IntersectionObserver(([entry]) => {
-      if (!entry?.isIntersecting) return;
-      const started = performance.now();
-      const tick = (time: number) => {
-        const progress = Math.min(1, (time - started) / 1400);
-        setDisplay(Math.round(value * (1 - Math.pow(1 - progress, 4))));
-        if (progress < 1) requestAnimationFrame(tick);
-      };
-      requestAnimationFrame(tick);
-      observer.disconnect();
-    }, { threshold: 0.35 });
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [value]);
-  return <div className={styles.stat} ref={ref}><strong>{display.toLocaleString("sr-Latn").replace(/,/g, ".")}{suffix}</strong><span>{label}</span></div>;
+function Stat({ label, value }: { label: string; value: number | null }) {
+  return <div className={styles.stat}><ArtBoardAnimatedStat value={value} suffix="" formatValue /><span>{label}</span></div>;
 }
 
 function Team() {

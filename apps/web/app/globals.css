@@ -12936,14 +12936,18 @@ html[data-artboard-intro-active="true"] header .artboard-logo__lockup-image { op
   }
 }
 
-.artboard-community__gallery-track {
+.artboard-community__gallery-viewport > .artboard-community__gallery-track {
   position: relative;
   display: flex;
   width: max-content;
   align-items: stretch;
-  gap: clamp(14px, 1.45cqw, 24px);
   transform: translate3d(0, 0, 0);
-  will-change: transform;
+  will-change: auto;
+  /* Inherit the current rail's spacing, including the compact proof strip. */
+  gap: inherit;
+  flex: 0 0 auto;
+  min-width: 100%;
+  overflow-anchor: none;
 }
 
 .artboard-community__gallery-track.is-animated {

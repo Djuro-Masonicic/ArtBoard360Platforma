@@ -1,5 +1,5 @@
 "use client";
-import Link from "next/link";
+import Link from "@/components/ui-link";
 import { usePathname } from "next/navigation";
 import { BriefcaseBusiness, FileText, LayoutDashboard, Mail, Megaphone, Settings, ShieldCheck, Trash2, Users } from "lucide-react";
 import { logoutAdminAction } from "@/actions/admin-auth";

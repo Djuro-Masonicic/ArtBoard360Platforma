@@ -1,6 +1,9 @@
 "use client";
 
 import { usePathname, useRouter } from "next/navigation";
+import { useTransition } from "react";
+import Link from "@/components/ui-link";
+import { UiLoadingOverlay } from "./ui-loading-overlay";
 
 import { ArtBoardTransitionButton, ArtBoardTransitionLink } from "@/components/artboard-transition-link";
 import { shouldOpenArtBoardInNewTab } from "@/lib/site-surface";
@@ -27,6 +30,7 @@ export function SiteCtaButton({
 }: SiteCtaButtonProps) {
   const router = useRouter();
   const pathname = usePathname();
+  const [isNavigating, startNavigation] = useTransition();
   const opensArtBoardInNewTab = shouldOpenArtBoardInNewTab(pathname, href);
   const classNames = `site-cta-button inline-flex items-center justify-center whitespace-nowrap ${className}`.trim();
   const content = (
@@ -66,14 +70,14 @@ export function SiteCtaButton({
     }
 
     return (
-      <a
+      <Link
         className={classNames}
         href={href}
         rel={opensArtBoardInNewTab ? "noopener noreferrer" : undefined}
         target={opensArtBoardInNewTab ? "_blank" : undefined}
       >
         {content}
-      </a>
+      </Link>
     );
   }
 
@@ -86,6 +90,7 @@ export function SiteCtaButton({
   }
 
   return (
+    <><UiLoadingOverlay active={isNavigating} label="Učitavamo stranicu" />
     <button
       className={classNames}
       onClick={() => {
@@ -99,11 +104,11 @@ export function SiteCtaButton({
           return;
         }
 
-        router.push(href);
+        startNavigation(() => router.push(href));
       }}
       type="button"
     >
       {content}
-    </button>
+    </button></>
   );
 }

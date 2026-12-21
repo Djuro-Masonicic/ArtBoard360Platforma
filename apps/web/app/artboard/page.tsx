@@ -124,22 +124,17 @@ export default async function ArtBoardPage() {
   const artistData = artBoardData?.artistData ?? null;
   const stats = artBoardData?.stats ?? null;
   const artists = artistData?.items ?? [];
-  const artworkCount = artists.reduce(
-    (total, artist) => total + (artist.counts?.artworks ?? artist.artworks.length),
-    0,
-  );
-
-  // Artist count is intentionally taken from the same endpoint as the public
-  // catalog first, so the homepage number stays aligned with /umjetnici.
+  // Global counters must not be inferred from the limited artwork previews.
+  // The API uses the same publication/visibility rules as the public catalog.
   const artistCount = stats?.artists ?? artistData?.meta.total;
-  const resolvedArtworkCount = stats?.artworks ?? (artworkCount > 0 ? artworkCount : null);
-  const resolvedDisciplineCount = 25;
+  const resolvedArtworkCount = stats?.artworks ?? null;
+  const resolvedDisciplineCount = stats?.disciplines ?? null;
   const proofItems = [
-    { label: "Objavljenih umjetnika", value: artistCount ?? null, suffix: "+", tone: "blue" as const },
+    { label: "Objavljenih umjetnika", value: artistCount ?? null, suffix: "", tone: "blue" as const },
     {
       label: "Objavljenih radova",
       value: resolvedArtworkCount,
-      suffix: "+",
+      suffix: "",
       tone: "pink" as const,
     },
     {

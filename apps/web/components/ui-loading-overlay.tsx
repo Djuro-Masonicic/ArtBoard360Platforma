@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { UiLoadingScene, UiLoadingScreen } from "./ui-loading-scene";
 import styles from "./ui-loader.module.css";
@@ -13,7 +13,9 @@ export function UiLoadingOverlay({ active, label = "Molimo sačekaj…", detail,
   const dialog = useRef<HTMLDialogElement>(null);
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
-  useEffect(() => {
+  // Open the portal dialog before paint: the streamed fallback must never be
+  // replaced for a frame by a closed (invisible) dialog during hydration.
+  useLayoutEffect(() => {
     if (!active || !mounted || !dialog.current) return;
     const node = dialog.current, focused = document.activeElement;
     node.showModal();

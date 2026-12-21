@@ -9,7 +9,7 @@ import {
 } from "lucide-react";
 import type { ReactNode } from "react";
 
-import Link from "next/link";
+import Link from "@/components/ui-link";
 import { redirect } from "next/navigation";
 import { AdminActivityList, adminOverviewHref, parseAdminActivityPage } from "@/components/admin-activity-list";
 import styles from "@/components/admin-activity-list.module.css";
