@@ -7,7 +7,7 @@ const db = new URL(process.env.ARTBOARD_LIVE_VERIFICATION_TEST_DATABASE_URL || '
 assert.equal(db.hostname, '127.0.0.1'); assert.equal(db.pathname, '/artboard_recurring_test');
 const config = { NODE_ENV: 'test', APP_ENV: 'test', DATABASE_URL: db.href, DIRECT_URL: db.href,
   ADMIN_AUTH_SECRET: 'synthetic-local-only', R2_ACCOUNT_ID: 'unused', R2_ACCESS_KEY_ID: 'unused', R2_SECRET_ACCESS_KEY: 'unused', R2_BUCKET_NAME: 'unused', R2_PUBLIC_URL: 'https://storage.invalid',
-  ALLSECURE_LIVE_VERIFICATION_ENABLED: 'true', ALLSECURE_LIVE_VERIFICATION_EMAILS: 'visa@example.invalid,mc@example.invalid',
+  ALLSECURE_LIVE_VERIFICATION_ENABLED: 'true', ALLSECURE_LIVE_VERIFICATION_EMAILS: 'visa@example.invalid,mc@example.invalid,redirect@example.invalid',
   ALLSECURE_API_ORIGIN: 'https://asxgw.com', ALLSECURE_SANDBOX_ENABLED: 'false', PREMIUM_RECURRING_ENABLED: 'true', BILLING_WORKER_ENABLED: 'false',
   ALLSECURE_API_USERNAME: 'synthetic-user', ALLSECURE_API_PASSWORD: 'synthetic-password', ALLSECURE_API_KEY: 'synthetic-key', ALLSECURE_SHARED_SECRET: 'synthetic-signature-secret',
   ALLSECURE_CALLBACK_URL: 'https://shop.example.invalid/payments/allsecure/webhook', SITE_BASE_URL: 'https://shop.example.invalid', WEB_ORIGIN: 'https://shop.example.invalid',
@@ -38,7 +38,8 @@ const { AuthService } = require('../src/modules/auth/auth.service');
 const { createAllSecureSignature } = require('../src/modules/payments/allsecure-signature');
 const merchant = require('../src/config/payment-merchant.json');
 const nativeFetch = global.fetch, transactions = new Map(), sessions = new Map(), calls = [], mails = [];
-let app, base, prisma, billing, gateway, visa, mc, outsider;
+let app, base, prisma, billing, gateway, visa, mc, outsider, renewalRedirect = false, statusReads = 0;
+const bankUrl = 'https://3ds.example.invalid/confirmation?capability=synthetic-private-value';
 const buyer = { firstName: 'Payment', lastName: 'Reviewer', billingAddress1: 'Ulica 1', billingCity: 'Podgorica', billingPostcode: '81000', billingCountry: 'ME' };
 const dto = () => ({ operationKey: randomUUID(), consent: true, acknowledgement: 'PAY_2_EUR' });
 async function request(user, route, body, method = 'POST') {
@@ -81,7 +82,7 @@ before(async () => {
   global.fetch = async (input, init = {}) => {
     const u = new URL(String(input));
     if (u.origin === config.ALLSECURE_API_ORIGIN) {
-      if (init.method === 'GET') return Response.json(transactions.get(u.pathname.split('/').pop()) || { success: false });
+      if (init.method === 'GET') { statusReads++; return Response.json(transactions.get(u.pathname.split('/').pop()) || { success: false }); }
       const p = JSON.parse(init.body); calls.push({ path: u.pathname, payload: p }); const uuid = randomUUID();
       assert.equal(init.headers['X-Signature'], createAllSecureSignature({ method: 'POST', requestUri: u.pathname, body: init.body, date: init.headers.Date, contentType: init.headers['Content-Type'], sharedSecret: config.ALLSECURE_SHARED_SECRET }));
       const removal = u.pathname.endsWith('/deregister');
@@ -89,6 +90,11 @@ before(async () => {
       transactions.set(p.merchantTransactionId, { success: true, transactionStatus: 'SUCCESS', merchantTransactionId: p.merchantTransactionId, uuid,
         transactionType: removal ? 'DEREGISTER' : 'DEBIT', ...(removal ? { referenceUuid: p.referenceUuid } : { amount: p.amount, currency: p.currency,
           returnData: { type: p.customer.email.startsWith('visa') ? 'visa' : 'mastercard', firstSixDigits: '411111', lastFourDigits: '1111' }, extraData: { authCode: 'ABC12300' } }) });
+      if (renewalRedirect && p.transactionIndicator === 'RECURRING') {
+        transactions.get(p.merchantTransactionId).transactionStatus = 'REDIRECT';
+        transactions.get(p.merchantTransactionId).extraData.redirectUrl = bankUrl;
+        return Response.json({ success: true, returnType: 'REDIRECT', uuid, redirectUrl: bankUrl });
+      }
       return Response.json({ success: true, returnType: 'FINISHED', uuid });
     }
     if (u.origin === base) return nativeFetch(input, init);
@@ -181,4 +187,45 @@ test('outbound boundary rejects tampered price even for a prepared owner-authori
   await assert.rejects(gateway.debit({ merchantTransactionId: marker.correlationId, amount: '0.02', currency: 'EUR' }));
   await assert.rejects(gateway.debit({ merchantTransactionId: marker.correlationId, amount: '2.00', currency: 'USD' }));
   assert.equal(calls.length, n);
+});
+
+test('renewal redirect reaches the caller and an existing renewal resumes using STATUS only', async () => {
+  const account = await createUser('redirect@example.invalid');
+  const initial = await request(account, '/artist-subscriptions/live-verification/premium', { ...dto(), cardStorageConsent: true });
+  assert.equal(initial.status, 201);
+  assert.equal((await request(account, `/payments/allsecure/premium/attempts/${initial.data.id}/debit`, { consent: true, cardStorageConsent: true, termsVersion: merchant.paymentTermsVersion, transactionToken: 'synthetic', customer: buyer })).status, 200);
+  assert.equal(await hook(initial.data.id), 200);
+  renewalRedirect = true;
+  const renewal = await request(account, '/artist-subscriptions/live-verification/renewal', dto());
+  assert.equal(renewal.status, 201); assert.equal(renewal.data.status, 'PENDING'); assert.equal(renewal.data.redirectUrl, bankUrl);
+  const id = renewal.data.id, route = `/artist-subscriptions/live-verification/renewal/${id}/continue`, body = { consent: true, acknowledgement: 'CONTINUE_EXISTING' };
+  const debitCount = calls.length, readsBeforeAuth = statusReads;
+  assert.equal((await request(null, route, body)).status, 401);
+  assert.equal((await request(outsider, route, body)).status, 403);
+  assert.equal((await request(mc, route, body)).status, 404);
+  assert.equal((await request(account, route, { ...body, consent: false })).status, 400);
+  assert.equal((await request(account, route, { ...body, amountCents: 200 })).status, 400);
+  assert.equal((await request(account, `/artist-subscriptions/live-verification/renewal/${initial.data.id}/continue`, body)).status, 404);
+  assert.equal(statusReads, readsBeforeAuth);
+  const repeated = await request(account, '/artist-subscriptions/live-verification/renewal', dto()); assert.equal(repeated.data.id, id); assert.equal(calls.length, debitCount);
+  const resumed = await request(account, route, body);
+  assert.equal(resumed.status, 201); assert.equal(resumed.data.id, id); assert.equal(resumed.data.status, 'PENDING'); assert.equal(resumed.data.redirectUrl, bankUrl);
+  const original = structuredClone(transactions.get(id));
+  for (const patch of [{ uuid: randomUUID() }, { merchantTransactionId: randomUUID() }, { amount: '3.00' }, { currency: 'USD' }, { transactionType: 'REGISTER' }]) {
+    transactions.set(id, { ...original, ...patch });
+    const r = await request(account, route, body); assert([400, 409].includes(r.status), JSON.stringify({ patch, r })); assert.equal(r.data.redirectUrl, undefined);
+  }
+  for (const unsafe of ['http://bank.invalid', 'javascript:alert(1)', 'https://user:synthetic-secret@bank.invalid', '', 'x'.repeat(5000)]) {
+    transactions.set(id, { ...original, extraData: { ...original.extraData, redirectUrl: unsafe } });
+    const r = await request(account, route, body); assert.equal(r.status, 409); assert.equal(r.data.redirectUrl, undefined);
+  }
+  transactions.set(id, { ...original, success: false }); assert.equal((await request(account, route, body)).status, 409);
+  transactions.set(id, { ...original, transactionStatus: 'PENDING' }); assert.equal((await request(account, route, body)).status, 409);
+  transactions.set(id, original);
+  assert((await Promise.all([request(account, route, body), request(account, route, body)])).every(x => x.data.redirectUrl === bankUrl));
+  assert.equal(calls.length, debitCount); assert.equal((await prisma.subscriptionPaymentAttempt.findUniqueOrThrow({ where: { id } })).status, 'PENDING');
+  const auditRows = await prisma.allSecureLog.findMany({ where: { artistAccountId: account.id } }); assert(!JSON.stringify(auditRows).includes('synthetic-private-value'));
+  transactions.set(id, { ...original, transactionStatus: 'SUCCESS' });
+  const complete = await request(account, route, body); assert.equal(complete.data.status, 'PAID'); assert.equal(complete.data.redirectUrl, undefined);
+  const readsAfterPaid = statusReads; assert.equal((await request(account, route, body)).data.status, 'PAID'); assert.equal(statusReads, readsAfterPaid); assert.equal(calls.length, debitCount);
 });

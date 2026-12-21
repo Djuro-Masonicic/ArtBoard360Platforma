@@ -52,7 +52,8 @@ export function LivePaymentVerification() {
         if (!state.card.paymentMethod) throw Error("Nema sačuvane kartice.");
         await post("card-removals", { operationKey, cardId: state.card.paymentMethod.id, consent: true });
       } else {
-        await post(type, { operationKey, consent: true, acknowledgement: "PAY_2_EUR", ...(type === "premium" ? { cardStorageConsent: true } : {}) });
+        const result = await post(type, { operationKey, consent: true, acknowledgement: "PAY_2_EUR", ...(type === "premium" ? { cardStorageConsent: true } : {}) });
+        if (type === "renewal" && result.redirectUrl) { bankRedirect(result.redirectUrl); return; }
       }
       setConfirm(null); await refresh();
     } catch (e) { setError(e instanceof Error ? e.message : "Odgovor nije potvrđen. Provjeri status."); }
@@ -60,6 +61,23 @@ export function LivePaymentVerification() {
   }
   const checkout = state?.operations.find(x => ["PREMIUM", "GENERATOR_PACK"].includes(x.kind) && x.status === "PENDING" && !x.started);
   const unresolved = state?.operations.some(x => x.started && x.status === "PENDING");
+  const pendingRenewal = state?.operations.find(x => x.kind === "RECURRING" && x.status === "PENDING");
+  function bankRedirect(value: unknown) {
+    if (typeof value !== "string" || value.length > 4096) throw Error("Neispravna adresa potvrde banke.");
+    const url = new URL(value);
+    if (url.protocol !== "https:" || url.username || url.password) throw Error("Neispravna adresa potvrde banke.");
+    window.location.assign(url.href);
+  }
+  async function continueRenewal() {
+    if (lock.current || !pendingRenewal || !consent) return;
+    lock.current = true; setBusy(true); setError("");
+    try {
+      const result = await post(`renewal/${pendingRenewal.id}/continue`, { consent: true, acknowledgement: "CONTINUE_EXISTING" });
+      if (result.redirectUrl) { bankRedirect(result.redirectUrl); return; }
+      await refresh();
+    } catch (e) { setError(e instanceof Error ? e.message : "Potvrda postojeće obnove nije dostupna."); }
+    finally { lock.current = false; setBusy(false); }
+  }
   async function pay(token: string, customer: PaymentCustomer) {
     if (lock.current || !checkout || !consent || checkout.kind === "PREMIUM" && !storage) return;
     lock.current = true; setBusy(true); setError("");
@@ -67,7 +85,7 @@ export function LivePaymentVerification() {
       const path = checkout.kind === "PREMIUM" ? "premium" : "generator";
       const data = await post(`${path}/${checkout.id}/debit`, { transactionToken: token, customer, consent: true, termsVersion: paymentMerchant.paymentTermsVersion,
         ...(path === "premium" ? { cardStorageConsent: true } : {}) });
-      if (data.redirectUrl) { const url = new URL(data.redirectUrl); if (url.protocol !== "https:" || url.username || url.password) throw Error("Neispravna povratna adresa."); window.location.assign(url.href); return; }
+      if (data.redirectUrl) { bankRedirect(data.redirectUrl); return; }
       await refresh();
     } catch (e) { setError(e instanceof Error ? e.message : "Status naplate nije potvrđen."); }
     finally { lock.current = false; setBusy(false); }
@@ -96,6 +114,8 @@ export function LivePaymentVerification() {
         {state.card.cardRemoval && <p>Deregister: {state.card.cardRemoval.status}</p>}
         <div className={styles.actions}><button disabled={!consent || busy || !state.canRenew || unresolved || Boolean(checkout)} onClick={() => setConfirm("renewal")}>Obnova Premiuma · 2,00 EUR</button>
           <button disabled={busy || !consent || !state.card.canDeleteCard || unresolved || Boolean(checkout)} onClick={() => setConfirm("remove")}>Obriši karticu · Deregister</button></div>
+        {pendingRenewal && <div className={styles.confirm}><p>Obnova je već pokrenuta. Nastavi potvrdu iste transakcije kod banke; nova naplata se ne šalje.</p>
+          <button disabled={busy || !consent} onClick={() => void continueRenewal()}>Nastavi potvrdu postojeće obnove</button></div>}
         {confirm && <div className={styles.confirm} role="group" aria-label="Potvrda operacije"><p>{confirm === "renewal" ? "Potvrđujem novu stvarnu recurring naplatu od 2,00 EUR sačuvanom karticom." : "Potvrđujem brisanje kartice kod AllSecurea i isključivanje budućih obnova. Brisanje nije povraćaj novca."}</p>
           <button disabled={busy || !consent} onClick={() => void action(confirm === "renewal" ? "renewal" : "remove")}>{busy ? "Sačekaj…" : "Potvrdi"}</button><button disabled={busy} onClick={() => setConfirm(null)}>Odustani</button></div>}
       </section>

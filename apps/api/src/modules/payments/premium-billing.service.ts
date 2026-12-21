@@ -399,16 +399,61 @@ export class PremiumBillingService {
     });
   }
 
-  private async submitRenewal(attempt: { id: string; amount: number; reference: string; customer: AllSecureCustomer }, sandboxReview = false) {
-    await this.audit.run(async () => {
+  private async submitRenewal(attempt: { id: string; amount: number; reference: string; customer: AllSecureCustomer }, sandboxReview = false, liveReview = false) {
+    return this.audit.run(async () => {
       await this.audit.bindSubscriptionAttempt(attempt.id);
       if (sandboxReview) await this.audit.record({ direction: "INTERNAL", operation: "PREMIUM_SANDBOX_RENEWAL", stage: "CONFIRMED" });
       try {
         const r = await this.gateway.debit({ merchantTransactionId: attempt.id, referenceUuid: attempt.reference, amount: (attempt.amount / 100).toFixed(2), currency: "EUR",
           transactionIndicator: "RECURRING", withRegister: false, description: "ArtBoard Premium - obnova", customer: attempt.customer, ...this.urls(attempt.id) });
         await this.bindResponse(attempt.id, r.uuid, r.returnType);
+        if (liveReview && r.success && r.returnType === "REDIRECT") return { redirectUrl: this.paymentRedirect(r.redirectUrl) };
         await this.reconcile(attempt.id);
       } catch { await this.markUnknown(attempt.id); }
+      return { redirectUrl: undefined };
+    });
+  }
+
+  private paymentRedirect(value: unknown): string {
+    if (typeof value !== "string" || value.length > 4096) throw new ConflictException("Potvrda banke trenutno nije dostupna. Nova naplata nije poslata.");
+    try {
+      const url = new URL(value);
+      if (url.protocol !== "https:" || url.username || url.password) throw Error();
+      return url.toString();
+    } catch { throw new ConflictException("Neispravna adresa potvrde banke."); }
+  }
+
+  /** Resume an existing LIVE renewal using STATUS only. Never issue another DEBIT. */
+  async continueLiveRenewal(owner: string, id: string) {
+    await requireLiveReviewer(this.prisma, owner);
+    const attempt = await this.prisma.subscriptionPaymentAttempt.findFirst({ where: { id, kind: "RECURRING",
+      invoice: { liveVerification: true, amountCents: 200, subscription: { artistAccountId: owner } } }, include: { invoice: true } });
+    if (!attempt) throw new NotFoundException("Obnova nije pronađena.");
+    await requireLiveMarker(this.prisma, id, owner);
+    if (!uncertain.includes(attempt.status)) return this.getAttempt(owner, id, false);
+    if (!attempt.gatewayTransactionId) throw new ConflictException("Identitet obnove još nije potvrđen. Nova naplata nije poslata.");
+    return this.audit.run(async () => {
+      await this.audit.bindSubscriptionAttempt(id);
+      const response = await this.gateway.status(id);
+      if (response.success !== true) throw new ConflictException("Status obnove nije potvrđen. Nova naplata nije poslata.");
+      const status = String(response.transactionStatus);
+      const payload = parseAllSecureWebhookPayload({ ...response, transactionType: String(response.transactionType).toUpperCase(),
+        result: status === "SUCCESS" ? "OK" : status === "ERROR" ? "ERROR" : "PENDING" });
+      if (payload.merchantTransactionId !== id || payload.uuid !== attempt.gatewayTransactionId || payload.transactionType !== "DEBIT" ||
+          payload.amountCents !== attempt.invoice.amountCents || payload.currency !== attempt.invoice.currency) throw new ConflictException("Status ne odgovara postojećoj obnovi.");
+      if (status === "SUCCESS" || status === "ERROR") {
+        await this.settle(payload, response, "STATUS");
+        return this.getAttempt(owner, id, false);
+      }
+      if (status !== "REDIRECT") throw new ConflictException("Obnova je još u obradi. Nova naplata nije poslata.");
+      const extra = response.extraData && typeof response.extraData === "object" && !Array.isArray(response.extraData)
+        ? response.extraData as Record<string, unknown> : {};
+      const redirectUrl = this.paymentRedirect(response.redirectUrl ?? extra.redirectUrl);
+      // A webhook may have settled the attempt while STATUS was in flight.
+      const current = await this.prisma.subscriptionPaymentAttempt.findUniqueOrThrow({ where: { id } });
+      if (!uncertain.includes(current.status)) return this.getAttempt(owner, id, false);
+      if (current.gatewayTransactionId !== payload.uuid) throw new ConflictException("Identitet obnove je promijenjen.");
+      return { ...await this.getAttempt(owner, id, false), returnType: "REDIRECT", redirectUrl };
     });
   }
 
@@ -476,8 +521,9 @@ export class PremiumBillingService {
       if (verification) await reserveLiveVerification(tx, attempt.id, owner, "RECURRING");
       return { attempt: { id: attempt.id, amount: amountCents, reference: s.registeredTransactionId!, customer } };
     });
-    if (state.attempt) await this.submitRenewal(state.attempt, !verification);
-    return this.getAttempt(owner, state.attempt?.id ?? state.existing!, false);
+    const continuation = state.attempt ? await this.submitRenewal(state.attempt, !verification, verification) : undefined;
+    const result = await this.getAttempt(owner, state.attempt?.id ?? state.existing!, false);
+    return { ...result, ...(verification && result.status === "PENDING" && continuation?.redirectUrl ? { returnType: "REDIRECT", redirectUrl: continuation.redirectUrl } : {}) };
   }
 
   private async claimRenewal(owner: string) {

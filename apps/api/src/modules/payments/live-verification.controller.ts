@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Header, Post, Req, UseGuards } from "@nestjs/common";
+import { Body, Controller, Get, Header, Param, ParseUUIDPipe, Post, Req, UseGuards } from "@nestjs/common";
 import { Equals, IsUUID } from "class-validator";
 import { ArtistAuthGuard, type ArtistRequest } from "../auth/artist-auth.guard";
 import { GuestProcessingGuard } from "../portfolio-projects/portfolio-commerce.controller";
@@ -17,6 +17,10 @@ class VerificationDto {
 }
 class PremiumVerificationDto extends VerificationDto {
   @Equals(true) cardStorageConsent!: boolean;
+}
+class ContinueRenewalDto {
+  @Equals(true) consent!: boolean;
+  @Equals("CONTINUE_EXISTING") acknowledgement!: string;
 }
 @Controller("artist-subscriptions/live-verification")
 @UseGuards(ArtistAuthGuard)
@@ -72,5 +76,12 @@ export class LiveVerificationController {
   async renewal(@Req() r: ArtistRequest, @Body() dto: VerificationDto) {
     await requireLiveReviewer(this.prisma, r.artistUser!.id);
     return this.billing.runSandboxRenewal(r.artistUser!.id, dto.operationKey, 200, dto.consent, undefined, true);
+  }
+
+  @Post("renewal/:id/continue")
+  @Header("Cache-Control", "private, no-store")
+  @UseGuards(GuestProcessingGuard)
+  continueRenewal(@Req() r: ArtistRequest, @Param("id", ParseUUIDPipe) id: string, @Body() _dto: ContinueRenewalDto) {
+    return this.billing.continueLiveRenewal(r.artistUser!.id, id);
   }
 }

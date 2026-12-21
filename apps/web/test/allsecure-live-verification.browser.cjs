@@ -27,7 +27,16 @@ let api, next, browser, page;
       if (op.kind === 'PREMIUM') { state.canStartPremium = false; state.canRenew = true; state.card = { paymentMethod: { id: 'a'.repeat(64), brand: 'visa', first6: '411111', last4: '1111' }, canDeleteCard: true, cardRemoval: null }; }
       res.end(JSON.stringify({ success: true, returnType: 'FINISHED' })); return;
     }
-    if (req.url.endsWith('/live-verification/renewal')) { state.canRenew = false; state.operations.unshift({ id: randomUUID(), kind: 'RECURRING', status: 'PAID', started: true, receipt: null }); res.end('{}'); return; }
+    if (req.url.endsWith('/live-verification/renewal')) {
+      state.canRenew = false;
+      const op = { id: randomUUID(), kind: 'RECURRING', status: 'PENDING', started: true, receipt: null };
+      state.operations.unshift(op); res.end(JSON.stringify({ ...op, returnType: 'REDIRECT', redirectUrl: 'https://3ds.example.invalid/confirmation' })); return;
+    }
+    if (/\/live-verification\/renewal\/[a-f0-9-]+\/continue$/.test(req.url)) {
+      assert.equal(body.consent, true); assert.equal(body.acknowledgement, 'CONTINUE_EXISTING'); assert.equal(body.returnOrigin, undefined);
+      const op = state.operations.find(x => x.kind === 'RECURRING'); assert(req.url.includes(op.id));
+      res.end(JSON.stringify({ ...op, returnType: 'REDIRECT', redirectUrl: 'https://3ds.example.invalid/confirmation' })); return;
+    }
     if (req.url.endsWith('/billing/card-removals')) { assert.equal(body.consent, true); state.card = { paymentMethod: null, canDeleteCard: false, cardRemoval: { status: 'SUCCEEDED' } }; res.end('{}'); return; }
     res.writeHead(404); res.end('{}');
   });
@@ -50,6 +59,7 @@ let api, next, browser, page;
   let scripts = 0;
   await page.route('https://asxgw.com/**', route => { scripts++; return route.fulfill({ contentType: 'application/javascript', body: `window.PaymentJs=class{init(key,num,cvv,ready){setTimeout(ready,0)}tokenize(data,ok){ok('synthetic-token')}}` }); });
   await page.route('https://asxgw.paymentsandbox.cloud/**', () => { throw Error('LIVE page requested sandbox'); });
+  await page.route('https://3ds.example.invalid/**', route => route.fulfill({ contentType: 'text/html', body: '<h1>Synthetic bank confirmation</h1>' }));
   await page.goto(origin + '/placanje/provjera'); await expect(page.getByText('reviewer@example.invalid', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Premium · 2,00 EUR', exact: true })).toBeDisabled();
   await page.getByRole('checkbox').nth(0).check(); await page.getByRole('checkbox').nth(1).check();
@@ -64,7 +74,29 @@ let api, next, browser, page;
   await page.reload(); await expect(page.getByText('reviewer@example.invalid', { exact: true })).toBeVisible(); assert.equal(writes.filter(x => x.path.endsWith('/debit')).length, 1); checks.push('Reload restores result without another payment');
   await page.getByRole('checkbox').nth(0).check();
   await page.getByRole('button', { name: 'Obnova Premiuma · 2,00 EUR', exact: true }).click(); assert.equal(writes.filter(x => x.path.endsWith('/renewal')).length, 0);
-  await page.getByRole('button', { name: 'Potvrdi', exact: true }).click(); await expect.poll(() => writes.filter(x => x.path.endsWith('/renewal')).length).toBe(1); await expect(page.getByRole('button', { name: 'Obnova Premiuma · 2,00 EUR', exact: true })).toBeDisabled();
+  await page.getByRole('button', { name: 'Potvrdi', exact: true }).click();
+  await page.waitForURL('https://3ds.example.invalid/confirmation');
+  assert.equal(writes.filter(x => x.path.endsWith('/renewal')).length, 1); checks.push('New LIVE renewal opens provider redirect');
+  // Reopening a previously pending renewal must resume it, never create another debit.
+  await page.goto(origin + '/placanje/provjera');
+  const resume = page.getByRole('button', { name: 'Nastavi potvrdu postojeće obnove', exact: true });
+  await expect(resume).toBeDisabled(); await page.getByRole('checkbox').nth(0).check(); await expect(resume).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Obnova Premiuma · 2,00 EUR', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Obriši karticu · Deregister', exact: true })).toBeDisabled();
+  const renewalId = state.operations.find(x => x.kind === 'RECURRING').id;
+  const resumePath = '/api/artist/live-verification/renewal/' + renewalId + '/continue';
+  const before = writes.length;
+  const forbidden = await context.request.post(origin + resumePath, { headers: { Origin: 'https://evil.invalid' }, data: { consent: true, acknowledgement: 'CONTINUE_EXISTING' } });
+  assert.equal(forbidden.status(), 403);
+  assert.equal((await context.request.get(origin + resumePath)).status(), 404);
+  assert.equal((await context.request.post(origin + '/api/artist/live-verification/renewal/not-a-uuid/continue', { headers: { Origin: origin }, data: {} })).status(), 404);
+  assert.equal(writes.length, before);
+  await resume.click(); await page.waitForURL('https://3ds.example.invalid/confirmation');
+  assert.equal(writes.filter(x => x.path.endsWith('/renewal')).length, 1);
+  assert.equal(writes.filter(x => x.path.endsWith('/continue')).length, 1);
+  assert.equal(writes.filter(x => x.path.endsWith('/debit')).length, 1); checks.push('Pending renewal resumes through authenticated CSRF-protected BFF without a new debit');
+  state.operations.find(x => x.kind === 'RECURRING').status = 'PAID';
+  await page.goto(origin + '/placanje/provjera'); await expect(resume).toHaveCount(0); await page.getByRole('checkbox').nth(0).check();
   await page.getByRole('button', { name: 'Obriši karticu · Deregister', exact: true }).click();
   await page.getByRole('button', { name: 'Potvrdi', exact: true }).click(); await expect(page.getByText('Deregister: SUCCEEDED')).toBeVisible(); checks.push('Renewal and Deregister require separate confirmation');
   for (const width of [390, 768, 1440]) { await page.setViewportSize({ width, height: 900 }); assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'overflow at ' + width); await page.screenshot({ path: path.join(out, `live-${width}.png`), fullPage: true }); }

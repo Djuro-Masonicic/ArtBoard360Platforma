@@ -117,6 +117,34 @@ that lose their response must be reconciled by status before another payment;
 POST debits are never automatically retried. The page polls at most six minutes,
 then offers a manual status refresh.
 
+## Continue a pending LIVE renewal
+
+An AllSecure `REDIRECT` response is not a completed payment. The browser must
+open the gateway-provided URL. New verification renewals now return that URL to
+the browser instead of silently remaining on the verification screen.
+
+For a renewal already pending before this correction, deploy the corrected API
+and Web, reopen `/placanje/provjera` using the same artist account, accept the
+payment terms and choose **Nastavi potvrdu postojeće obnove**. This authenticated,
+CSRF-protected action sends **STATUS only**, using the existing merchant attempt
+ID. It checks the owner, LIVE marker, transaction UUID, DEBIT type, 2.00 EUR amount
+and currency before accepting `redirectUrl` or `extraData.redirectUrl` from the
+authenticated provider response. It never submits another DEBIT or resets the
+invoice. A final status uses the existing settlement path; an uncertain response
+keeps the attempt pending. Deregister remains blocked while payment is unresolved.
+
+The redirect must use HTTPS without embedded credentials. The URL is returned
+only in the owner's private, no-store response; it is not persisted as a reusable
+capability or included in application/audit logs. Polling and reload never navigate
+or charge automatically. Unknown, invalid or expired redirects must be resolved
+with AllSecure rather than opening a second payment attempt.
+
+This correction introduces no migration or environment variable. Both API and Web
+must be updated. Existing successful payments and pending attempt IDs are kept.
+An interactive bank confirmation does not by itself establish that unattended
+merchant-initiated recurring payments are fully configured: AllSecure must confirm
+the expected LIVE behavior if a RECURRING request requires a customer redirect.
+
 ## Safety and rollback
 
 Existing sandbox orders, references and delivery capabilities are rejected at the
@@ -140,12 +168,16 @@ merchant registration, 3DS, webhook reachability or delivery configuration work.
 
 ## Local verification evidence
 
-- New LIVE API suite: 7/7 passed, including database constraints, unauthorized
+- New LIVE API suite: 8/8 passed, including database constraints, unauthorized
   accounts, amount/currency manipulation, old sandbox references, signed callback
   mismatch, concurrent renewal/deregistration and exactly ten Generator credits.
+  Redirect regression covers resuming an existing renewal with STATUS only,
+  ownership/consent/identity checks, invalid URLs, concurrent continuation,
+  URL privacy and terminal settlement without a second debit.
 - Existing Premium/sandbox API suite: 89/89 passed.
-- Actual Next.js BFF/browser checks: 5 passed, covering access, CSRF, hosted-fields
-  handoff, explicit confirmations, reload reconciliation and responsive layouts.
+- Actual Next.js BFF/browser checks: 7 passed, covering access, CSRF, hosted-fields
+  handoff, explicit confirmations, reload reconciliation, new/pending renewal
+  redirects without a duplicate debit and responsive layouts.
 - Existing one-time checkout suite: 64/65. The only failure is the existing Guest
   CV assertion that assumes exactly two PDF pages. The unchanged main baseline
   independently produces the same 64/65 result and same assertion failure.
