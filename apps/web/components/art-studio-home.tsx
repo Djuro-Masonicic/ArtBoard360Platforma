@@ -24,7 +24,7 @@ import { artStudioTestimonials as testimonials } from "@/lib/artstudio-testimoni
 import styles from "./art-studio-home.module.css";
 import { FooterPaymentInfo } from "./footer-payment-info";
 import { ArtStudioSiteHeader } from "./art-studio-site-header";
-import { ArtBoardAnimatedStat } from "./artboard-animated-stat";
+import { ArtBoardStatsGrid } from "./artboard-stats-grid";
 
 const asset = (id: string, extension = "jpg") => `/artstudio-home/${id}.${extension}`;
 
@@ -622,19 +622,10 @@ function Community({ artists }: { artists: CommunityArtist[] }) {
 
 function Stats({ stats }: { stats: ArtBoardStats }) {
   return (
-    <section className={styles.stats}>
-      <div className={styles.statNumbers}>
-        <Stat value={stats.artists} label="Objavljenih umjetnika" />
-        <Stat value={stats.artworks} label="Predstavljenih radova" />
-        <Stat value={stats.disciplines} label="Umjetničkih disciplina" />
-      </div>
-      <div className={styles.supporter}><span>Podržano od strane</span><img alt="Ministarstvo kulture i medija Crne Gore" src={asset("5a0e3f10-0601-4c1e-9a11-a5360a5e0601", "png")} /></div>
+    <section className={styles.stats} aria-label="ArtBoard u brojevima">
+      <ArtBoardStatsGrid stats={stats} />
     </section>
   );
-}
-
-function Stat({ label, value }: { label: string; value: number | null }) {
-  return <div className={styles.stat}><ArtBoardAnimatedStat value={value} suffix="" formatValue /><span>{label}</span></div>;
 }
 
 function Team() {

@@ -128,24 +128,7 @@ export default async function ArtBoardPage() {
   const artists = artistData?.items ?? [];
   // Global counters must not be inferred from the limited artwork previews.
   // The API uses the same publication/visibility rules as the public catalog.
-  const artistCount = stats?.artists ?? artistData?.meta.total;
-  const resolvedArtworkCount = stats?.artworks ?? null;
-  const resolvedDisciplineCount = stats?.disciplines ?? null;
-  const proofItems = [
-    { label: "Objavljenih umjetnika", value: artistCount ?? null, suffix: "", tone: "blue" as const },
-    {
-      label: "Objavljenih radova",
-      value: resolvedArtworkCount,
-      suffix: "",
-      tone: "pink" as const,
-    },
-    {
-      label: "Umjetničkih disciplina",
-      value: resolvedDisciplineCount,
-      suffix: "",
-      tone: "red" as const,
-    },
-  ];
+  const proofStats = stats ?? { artists: null, artworks: null, disciplines: null };
   const communityArtists = toCommunityArtists(getRandomArtists(artists, artists.length))
     .sort((left, right) => Number(right.artworks.length > 1) - Number(left.artworks.length > 1));
   const heroArtworks = getRandomHeroArtworks(artists, ARTBOARD_HERO_ARTWORK_COUNT);
@@ -160,7 +143,7 @@ export default async function ArtBoardPage() {
       <div className="pointer-events-none absolute right-[-16vw] top-[860px] -z-10 h-[42vw] w-[42vw] rounded-full border border-[#dce5f1]" />
       <div className="artboard-hero-proof-stage">
         <ArtBoardPlatformHero artworks={heroArtworks} />
-        <ArtBoardProofStrip artists={communityArtists} metrics={proofItems} />
+        <ArtBoardProofStrip artists={communityArtists} stats={proofStats} />
       </div>
 
       <ArtBoardWhySection />

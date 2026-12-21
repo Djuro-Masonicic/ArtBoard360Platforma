@@ -41,7 +41,7 @@ const checks = [];
   checks.push('ArtBoard, Art Studio and legacy impact counters show identical exact values, including zero, with no artificial minimum or plus suffix');
   global.__statsUnavailable = true;
   const originalError = console.error;
-  try { console.error = () => {};assert.deepEqual(values(await ArtBoardPage()), ['0', '—', '—']);assert.deepEqual(values(await HomePage()), ['—', '—', '—']); }
+  try { console.error = () => {};assert.deepEqual(values(await ArtBoardPage()), ['—', '—', '—']);assert.deepEqual(values(await HomePage()), ['—', '—', '—']); }
   finally { console.error = originalError;global.__statsUnavailable = false; }
   checks.push('Unavailable statistics never display historical fabricated numbers or partial artwork sums');
   global.__artists = Array.from({ length: 105 }, (_, index) => ({ id: 'artist-'+index, slug: 'artist-'+index, name: 'Synthetic '+index, isDraft: false, isArchived: false, isNsfw: false,
@@ -57,9 +57,9 @@ const checks = [];
   assert(!inclusiveCatalogue.props.communityAvatars.some(a=>a.id==='artist-104'));
   const landing=renderToStaticMarkup(await ArtBoardPage());assert(!landing.includes('https://synthetic.invalid/adult-'));
   const originalError2=console.error;
-  try{global.__statsUnavailable=true;console.error=()=>{};assert.equal(values(await ArtBoardPage())[0],'105');}
+  try{global.__statsUnavailable=true;console.error=()=>{};assert.equal(values(await ArtBoardPage())[0],'—');}
   finally{global.__statsUnavailable=false;console.error=originalError2;}
-  checks.push('NSFW profiles survive every catalogue page and count fallback, while all landing artwork/portrait previews exclude them');
+  checks.push('NSFW profiles survive every catalogue page; unavailable stats show the same placeholder on both sites while landing media excludes adult previews');
   const calls = [];
   const prisma = { artist: { count: args => { calls.push(['artists', args]);return 7; } }, artwork: { count: args => { calls.push(['artworks', args]);return 12; } },
     artistDiscipline: { findMany: args => { calls.push(['disciplines', args]);return [{ disciplineId: 'a' }, { disciplineId: 'b' }, { disciplineId: 'c' }]; } }, $transaction: values => Promise.all(values) };
