@@ -20,3 +20,10 @@ export function invalidRequestOrigin(request: Request, requireOrigin = false): b
   if (!origin) return requireOrigin || process.env.ARTBOARD_DEPLOYMENT_PROFILE === "vps";
   return origin !== expected;
 }
+
+/** Run before cookie access, body buffering, or upstream side effects. */
+export function rejectInvalidRequestOrigin(request: Request): Response | null {
+  return invalidRequestOrigin(request)
+    ? Response.json({ message: "Nedozvoljen zahtjev." }, { status: 403, headers: { "Cache-Control": "no-store" } })
+    : null;
+}

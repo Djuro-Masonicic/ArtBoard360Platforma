@@ -1,3 +1,4 @@
+import { rejectInvalidRequestOrigin } from "@/lib/request-origin";
 import { NextResponse } from "next/server";
 
 import { getArtistSessionToken, setArtistSessionToken } from "@/lib/artist-session";
@@ -8,6 +9,8 @@ import { serverEnv } from "@/lib/env";
  * session, just like the other artist self-service routes.
  */
 export async function POST(request: Request) {
+  const denied = rejectInvalidRequestOrigin(request);
+  if (denied) return denied;
   const token = await getArtistSessionToken();
 
   if (!token) {

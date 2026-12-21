@@ -1,3 +1,4 @@
+import { rejectInvalidRequestOrigin } from "@/lib/request-origin";
 import { NextResponse } from "next/server";
 
 import { getAdminSessionToken } from "@/lib/admin-session";
@@ -16,6 +17,8 @@ interface RouteContext {
  * Next.js where the HTTP-only cookie is available.
  */
 export async function PATCH(request: Request, context: RouteContext) {
+  const denied = rejectInvalidRequestOrigin(request);
+  if (denied) return denied;
   const token = await getAdminSessionToken();
 
   if (!token) {
@@ -51,6 +54,8 @@ export async function PATCH(request: Request, context: RouteContext) {
 }
 
 export async function DELETE(_request: Request, context: RouteContext) {
+  const denied = rejectInvalidRequestOrigin(_request);
+  if (denied) return denied;
   const token = await getAdminSessionToken();
 
   if (!token) {

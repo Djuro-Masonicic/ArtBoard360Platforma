@@ -1,10 +1,13 @@
+import { rejectInvalidRequestOrigin } from "@/lib/request-origin";
 import { NextResponse } from "next/server";
 
 import { getArtistSessionToken } from "@/lib/artist-session";
 import { ApiError, apiFetch } from "@/services/api";
 import type { PortfolioProject } from "@/types/api";
 
-export async function POST() {
+export async function POST(request: Request) {
+  const denied = rejectInvalidRequestOrigin(request);
+  if (denied) return denied;
   const token = await getArtistSessionToken();
 
   if (!token) {

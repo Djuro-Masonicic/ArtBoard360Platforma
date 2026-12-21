@@ -1,3 +1,4 @@
+import { rejectInvalidRequestOrigin } from "@/lib/request-origin";
 import { NextResponse } from "next/server";
 
 import { getAdminSessionToken } from "@/lib/admin-session";
@@ -10,6 +11,8 @@ import { serverEnv } from "@/lib/env";
  * and forwards the request to NestJS with the Authorization header attached.
  */
 export async function POST(request: Request) {
+  const denied = rejectInvalidRequestOrigin(request);
+  if (denied) return denied;
   const token = await getAdminSessionToken();
 
   if (!token) {

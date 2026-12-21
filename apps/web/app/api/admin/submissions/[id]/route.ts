@@ -1,3 +1,4 @@
+import { rejectInvalidRequestOrigin } from "@/lib/request-origin";
 import { NextResponse } from "next/server";
 
 import { getAdminSessionToken } from "@/lib/admin-session";
@@ -15,6 +16,8 @@ interface RouteContext {
  * to the NestJS API with the proper Authorization header.
  */
 export async function PATCH(request: Request, context: RouteContext) {
+  const denied = rejectInvalidRequestOrigin(request);
+  if (denied) return denied;
   const token = await getAdminSessionToken();
 
   if (!token) {

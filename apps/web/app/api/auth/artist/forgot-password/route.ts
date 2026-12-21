@@ -1,8 +1,11 @@
+import { rejectInvalidRequestOrigin } from "@/lib/request-origin";
 import { NextResponse } from "next/server";
 
 import { serverEnv } from "@/lib/env";
 
 export async function POST(request: Request) {
+  const denied = rejectInvalidRequestOrigin(request);
+  if (denied) return denied;
   return proxyAuthRequest(request, "/auth/artist/forgot-password");
 }
 

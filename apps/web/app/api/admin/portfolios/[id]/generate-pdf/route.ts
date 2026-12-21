@@ -1,3 +1,4 @@
+import { rejectInvalidRequestOrigin } from "@/lib/request-origin";
 import { NextResponse } from "next/server";
 
 import { getAdminSessionToken } from "@/lib/admin-session";
@@ -14,6 +15,8 @@ interface RouteContext {
  * is stored in an HTTP-only cookie. The browser should never receive that token.
  */
 export async function POST(_request: Request, context: RouteContext) {
+  const denied = rejectInvalidRequestOrigin(_request);
+  if (denied) return denied;
   const token = await getAdminSessionToken();
 
   if (!token) {

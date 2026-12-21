@@ -1,3 +1,4 @@
+import { rejectInvalidRequestOrigin } from "@/lib/request-origin";
 import { NextRequest, NextResponse } from "next/server";
 
 import { getArtistSessionToken } from "@/lib/artist-session";
@@ -10,6 +11,8 @@ type RouteContext = {
 };
 
 export async function DELETE(_request: NextRequest, context: RouteContext) {
+  const denied = rejectInvalidRequestOrigin(_request);
+  if (denied) return denied;
   const token = await getArtistSessionToken();
 
   if (!token) {

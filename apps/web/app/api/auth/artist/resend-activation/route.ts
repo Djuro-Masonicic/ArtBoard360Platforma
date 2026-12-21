@@ -1,8 +1,8 @@
-import { requestOrigin } from "@/lib/request-origin";
+import { invalidRequestOrigin } from "@/lib/request-origin";
 import { NextResponse } from 'next/server';
 import { serverEnv } from '@/lib/env';
 export async function POST(request:Request){
- if(request.headers.get('origin')!==requestOrigin(request)!)return NextResponse.json({message:'Forbidden'},{status:403});
+ if(invalidRequestOrigin(request,true))return NextResponse.json({message:'Forbidden'},{status:403});
  try {
  const reader=request.body?.getReader();if(!reader)return NextResponse.json({message:'Invalid request'},{status:400});
  const chunks:Uint8Array[]=[];let bytes=0,expired=false;

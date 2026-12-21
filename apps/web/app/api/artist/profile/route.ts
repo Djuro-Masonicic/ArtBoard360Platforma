@@ -1,3 +1,4 @@
+import { rejectInvalidRequestOrigin } from "@/lib/request-origin";
 import { NextResponse } from "next/server";
 
 import { getArtistSessionToken, getArtistSessionUser } from "@/lib/artist-session";
@@ -8,6 +9,8 @@ import { serverEnv } from "@/lib/env";
  * The browser never needs direct access to the HTTP-only artist token.
  */
 export async function PATCH(request: Request) {
+  const denied = rejectInvalidRequestOrigin(request);
+  if (denied) return denied;
   const [token, session] = await Promise.all([getArtistSessionToken(), getArtistSessionUser()]);
 
   if (!token || !session) {

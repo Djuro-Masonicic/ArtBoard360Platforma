@@ -1,3 +1,4 @@
+import { rejectInvalidRequestOrigin } from "@/lib/request-origin";
 import { NextResponse } from "next/server";
 
 import { getArtistSessionToken, getArtistSessionUser } from "@/lib/artist-session";
@@ -16,6 +17,8 @@ type RouteContext = {
  * client-side JavaScript.
  */
 export async function POST(_request: Request, context: RouteContext) {
+  const denied = rejectInvalidRequestOrigin(_request);
+  if (denied) return denied;
   const [{ id }, token, session] = await Promise.all([
     Promise.resolve(context.params),
     getArtistSessionToken(),

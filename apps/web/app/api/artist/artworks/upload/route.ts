@@ -1,3 +1,4 @@
+import { rejectInvalidRequestOrigin } from "@/lib/request-origin";
 import { uploadBudgets, withUploadBudget } from "@/lib/upload-admission";
 import { NextResponse } from "next/server";
 
@@ -9,6 +10,8 @@ import { serverEnv } from "@/lib/env";
  * but the artist id is always enforced from the active session.
  */
 export async function POST(request: Request) {
+  const denied = rejectInvalidRequestOrigin(request);
+  if (denied) return denied;
   const [token, session] = await Promise.all([getArtistSessionToken(), getArtistSessionUser()]);
 
   if (!token || !session) {

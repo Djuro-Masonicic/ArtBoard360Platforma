@@ -1,7 +1,10 @@
+import { rejectInvalidRequestOrigin } from "@/lib/request-origin";
 import { NextResponse } from "next/server";
 import { serverEnv } from "@/lib/env";
 
 export async function POST(_request: Request, { params }: { params: Promise<{ id: string }> }) {
+  const denied = rejectInvalidRequestOrigin(_request);
+  if (denied) return denied;
   const { id } = await params;
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
     return NextResponse.json({ message: "Neispravan ID oglasa." }, { status: 400 });

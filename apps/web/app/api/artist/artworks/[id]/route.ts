@@ -1,3 +1,4 @@
+import { rejectInvalidRequestOrigin } from "@/lib/request-origin";
 import { NextResponse } from "next/server";
 
 import { getArtistSessionToken, getArtistSessionUser } from "@/lib/artist-session";
@@ -14,6 +15,8 @@ interface RouteContext {
  * can only act on the current logged-in account.
  */
 export async function DELETE(_request: Request, context: RouteContext) {
+  const denied = rejectInvalidRequestOrigin(_request);
+  if (denied) return denied;
   const [token, session] = await Promise.all([getArtistSessionToken(), getArtistSessionUser()]);
 
   if (!token || !session) {
@@ -51,6 +54,8 @@ export async function DELETE(_request: Request, context: RouteContext) {
 }
 
 export async function PATCH(request: Request, context: RouteContext) {
+  const denied = rejectInvalidRequestOrigin(request);
+  if (denied) return denied;
   const [token, session] = await Promise.all([getArtistSessionToken(), getArtistSessionUser()]);
 
   if (!token || !session) {
