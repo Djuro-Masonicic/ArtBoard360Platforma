@@ -37,6 +37,7 @@ export function ArtistsBrowser({ artists, totalArtists, communityAvatars }: Arti
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedDiscipline, setSelectedDiscipline] = useState("");
   const [selectedCity, setSelectedCity] = useState("");
+  const [selectedContent, setSelectedContent] = useState("all");
   const [sortValue, setSortValue] = useState("name-asc");
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const showcaseArtists = useMemo(() => toCommunityArtists(artists), [artists]);
@@ -60,11 +61,12 @@ export function ArtistsBrowser({ artists, totalArtists, communityAvatars }: Arti
           !selectedDiscipline ||
           artist.disciplines.some((discipline) => discipline.slug === selectedDiscipline);
         const matchesCity = !selectedCity || location === selectedCity;
+        const matchesContent = selectedContent === "all" || (selectedContent === "adult" ? artist.isNsfw : !artist.isNsfw);
 
-        return matchesSearch && matchesDiscipline && matchesCity;
+        return matchesSearch && matchesDiscipline && matchesCity && matchesContent;
       })
       .sort((left, right) => compareArtists(left, right, sortValue));
-  }, [artists, searchTerm, selectedCity, selectedDiscipline, sortValue]);
+  }, [artists, searchTerm, selectedCity, selectedDiscipline, selectedContent, sortValue]);
 
   const visibleArtists = filteredArtists.slice(0, visibleCount);
   const pageCount = Math.max(1, Math.ceil(filteredArtists.length / PAGE_SIZE));
@@ -184,6 +186,15 @@ export function ArtistsBrowser({ artists, totalArtists, communityAvatars }: Arti
             </p>
             <div className={styles.selects}>
               <label>
+                <span>Sadržaj</span>
+                <select aria-label="Sadržaj profila" value={selectedContent} onChange={(event) => { setSelectedContent(event.target.value); setVisibleCount(PAGE_SIZE); }}>
+                  <option value="all">Svi umjetnici</option>
+                  <option value="general">Bez sadržaja 18+</option>
+                  <option value="adult">Sa sadržajem 18+</option>
+                </select>
+                <ChevronDown aria-hidden="true" size={17} />
+              </label>
+              <label>
                 <span>Grad</span>
                 <select
                   onChange={(event) => {
@@ -227,6 +238,8 @@ export function ArtistsBrowser({ artists, totalArtists, communityAvatars }: Arti
                   setSearchTerm("");
                   setSelectedDiscipline("");
                   setSelectedCity("");
+                  setSelectedContent("all");
+                  setVisibleCount(PAGE_SIZE);
                 }}
                 type="button"
               >

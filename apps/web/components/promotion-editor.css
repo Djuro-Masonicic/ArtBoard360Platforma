@@ -127,7 +127,9 @@
 .promotion-root[data-theme="dark"] .promotion-drag-preview{background:#171a24;color:#f3f4f7}
 .promotion-root[data-theme="dark"] .promotion-selection-order li[data-dragging="true"]{background:#222a3c}
 @media(prefers-reduced-motion:reduce){.promotion-root .promotion-selection-order li{transition:none}.promotion-root .promotion-drag-preview{transform:none}}
-@media(max-width:900px){.promotion-root [data-ab="promo-preview"]{max-height:75dvh!important;overflow-y:auto!important;top:auto!important}}
+/* The stacked mobile layout uses document scrolling. A height-capped preview
+   with overscroll containment traps vertical gestures at its own boundary. */
+@media(max-width:900px){.promotion-root [data-ab="promo-preview"]{max-height:none!important;overflow:visible!important;overscroll-behavior-y:auto;top:auto!important}}
 @media(max-width:900px){.promotion-root{max-width:100%;overflow-x:clip}.promotion-root [data-ab="promo-actions"]{grid-template-columns:minmax(0,1fr) minmax(0,1.4fr)}}
 .promotion-root > .promotion-loading-state {
   position: fixed;

@@ -3393,6 +3393,9 @@ html[data-artboard-intro-active="true"] header .artboard-logo__lockup-image { op
   min-width: 0;
   place-items: center;
   padding: clamp(4px, 1vw, 16px) 0;
+  /* Keep the filter on the roomy, static frame. Filtering the animated SVG
+     itself can crop its pulsing circles at the SVG viewport on iOS. */
+  filter: drop-shadow(0 22px 46px rgba(17, 19, 24, 0.16));
 }
 
 .artboard-why__logo > svg {
@@ -3401,7 +3404,6 @@ html[data-artboard-intro-active="true"] header .artboard-logo__lockup-image { op
   height: auto;
   aspect-ratio: 178 / 160;
   overflow: visible;
-  filter: drop-shadow(0 22px 46px rgba(17, 19, 24, 0.16));
   transform-origin: 50% 60%;
 }
 
@@ -13085,6 +13087,13 @@ html[data-artboard-intro-active="true"] header .artboard-logo__lockup-image { op
   font-size: 10px;
   text-align: center;
 }
+
+.artboard-community__restricted {
+  background: #eceef3;
+  color: #515766;
+}
+.artboard-community__restricted strong { font-size: 22px; line-height: 1.2; }
+.artboard-community__restricted > span { max-width: 180px; font-size: 13px; line-height: 1.5; }
 
 .artboard-community__card-info {
   display: block;

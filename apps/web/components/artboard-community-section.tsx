@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "@/components/ui-link";
-import { ImageOff, Search } from "lucide-react";
+import { EyeOff, ImageOff, Search } from "lucide-react";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 
 export type CommunityArtist = {
@@ -11,6 +11,7 @@ export type CommunityArtist = {
   artworks: { url: string; alt: string }[];
   avatarUrl: string | null;
   disciplines: string[];
+  isNsfw?: boolean;
 };
 
 type CommunityColumn = {
@@ -69,7 +70,7 @@ export const CommunityArtistCard = memo(function CommunityArtistCard({
   const cardRef = useRef<HTMLElement>(null);
   const cardVisible = useRef(false);
   const galleryPlayback = useRef<() => void>(() => {});
-  const galleryImages = artist.artworks.filter((artwork) => !failedImageUrls.includes(artwork.url)).slice(0, 3);
+  const galleryImages = artist.isNsfw ? [] : artist.artworks.filter((artwork) => !failedImageUrls.includes(artwork.url)).slice(0, 3);
   const baseArtwork = galleryImages[0];
   const galleryActive = isActive || isTouchActive;
   // A failed remote image can shrink the gallery even while the tab is paused.
@@ -142,6 +143,11 @@ export const CommunityArtistCard = memo(function CommunityArtistCard({
       <div className="artboard-community__image-wrap">
         {baseArtwork ? (
           <img alt={baseArtwork.alt} className="artboard-community__base-image" decoding="async" loading="lazy" onError={() => setFailedImageUrls((current) => current.includes(baseArtwork.url) ? current : [...current, baseArtwork.url])} src={baseArtwork.url} />
+        ) : artist.isNsfw ? (
+          <span className="artboard-community__image-fallback artboard-community__restricted">
+            <EyeOff size={26} strokeWidth={1.5} aria-hidden="true" />
+            <strong>18+</strong><span>Radovi su dostupni na profilu</span>
+          </span>
         ) : (
           <span className="artboard-community__image-fallback"><ImageOff size={22} strokeWidth={1.5} aria-hidden="true" />Rad trenutno nije dostupan</span>
         )}
@@ -157,7 +163,7 @@ export const CommunityArtistCard = memo(function CommunityArtistCard({
       <div className="artboard-community__card-info">
         <div className="artboard-community__card-top">
           <Name title={artist.name}><span>{firstName || artist.name}</span>{lastName ? <><br />{lastName}</> : null}</Name>
-          <span className="artboard-community__avatar" aria-hidden="true">{artist.avatarUrl && !avatarFailed ? <img alt="" decoding="async" loading="lazy" onError={() => setAvatarFailed(true)} src={artist.avatarUrl} /> : null}</span>
+          <span className="artboard-community__avatar" aria-hidden="true">{!artist.isNsfw && artist.avatarUrl && !avatarFailed ? <img alt="" decoding="async" loading="lazy" onError={() => setAvatarFailed(true)} src={artist.avatarUrl} /> : null}</span>
         </div>
         <span className="artboard-community__line" aria-hidden="true" />
         <span className="artboard-community__disciplines" title={artist.disciplines.join(" · ")}>{artist.disciplines.length > 0 ? artist.disciplines.slice(0, 2).join(" · ") : "Umjetnost"}</span>

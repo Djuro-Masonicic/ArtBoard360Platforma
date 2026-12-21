@@ -80,7 +80,7 @@ const artBoardFaqs = [
 
 async function getArtBoardData() {
   const [artistResult, statsResult] = await Promise.allSettled([
-    getArtists({ page: 1, pageSize: 100 }),
+    getArtists({ page: 1, pageSize: 100, includeNsfw: true }),
     getArtBoardStats(),
   ]);
 
@@ -98,7 +98,7 @@ function getRandomArtists(artists: Artist[], count: number) {
 
 function getRandomHeroArtworks(artists: Artist[], count: number): HeroArtworkPreview[] {
   const seenUrls = new Set<string>();
-  const artworks = artists.flatMap((artist) =>
+  const artworks = artists.filter((artist) => !artist.isNsfw).flatMap((artist) =>
     artist.artworks.flatMap((artwork) => {
       if (!artwork.imageUrl || seenUrls.has(artwork.imageUrl)) return [];
 

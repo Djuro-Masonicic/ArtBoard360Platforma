@@ -124,7 +124,7 @@ export class ArtistsService {
     ]);
 
     return {
-      items: items.map((artist) => ({ ...this.serializeArtist(artist), ...(admin ? { email: artist.account?.email ?? artist.email } : {}) })),
+      items: items.map((artist) => ({ ...this.serializeArtist(artist, !admin), ...(admin ? { email: artist.account?.email ?? artist.email } : {}) })),
       meta: {
         page,
         pageSize,
@@ -454,11 +454,14 @@ export class ArtistsService {
     }
   }
 
-  private serializeArtist(artist: (Prisma.ArtistGetPayload<{ include: typeof artistDetailInclude }> | Prisma.ArtistGetPayload<{ include: typeof artistListInclude }>) | null) {
+  private serializeArtist(artist: (Prisma.ArtistGetPayload<{ include: typeof artistDetailInclude }> | Prisma.ArtistGetPayload<{ include: typeof artistListInclude }>) | null, catalogue = false) {
     if (!artist) {
       return null;
     }
 
+    // The catalogue exposes identity and counts, not NSFW media URLs. Direct
+    // profile and authenticated admin responses retain their existing content.
+    const hideMedia = catalogue && artist.isNsfw;
     return {
       id: artist.id,
       name: artist.name,
@@ -468,10 +471,10 @@ export class ArtistsService {
       presentationForm: artist.presentationForm,
       quote: artist.quote,
       email: artist.email,
-      profileImageUrl: artist.profileImageUrl,
-      profileThumbnailUrl: artist.profileThumbnailUrl,
-      coverImageUrl: artist.coverImageUrl,
-      thumbnailUrl: artist.thumbnailUrl,
+      profileImageUrl: hideMedia ? null : artist.profileImageUrl,
+      profileThumbnailUrl: hideMedia ? null : artist.profileThumbnailUrl,
+      coverImageUrl: hideMedia ? null : artist.coverImageUrl,
+      thumbnailUrl: hideMedia ? null : artist.thumbnailUrl,
       isNsfw: artist.isNsfw,
       isDraft: artist.isDraft,
       isArchived: artist.isArchived,
@@ -486,8 +489,8 @@ export class ArtistsService {
           }))
         : [],
       socialLinks: "socialLinks" in artist ? artist.socialLinks : [],
-      artworks: "artworks" in artist ? artist.artworks : [],
-      collections: "collections" in artist ? artist.collections : [],
+      artworks: !hideMedia && "artworks" in artist ? artist.artworks : [],
+      collections: !hideMedia && "collections" in artist ? artist.collections : [],
       testimonials: "testimonials" in artist ? artist.testimonials : [],
       counts: "_count" in artist
         ? {

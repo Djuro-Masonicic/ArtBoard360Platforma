@@ -6,9 +6,10 @@ The dedicated local source is:
 
 - Branch: `release/vps`.
 - Worktree: `C:\Users\djuro\OneDrive\Desktop\ArtBoardPlatforma\.data\vps-release`.
-- VPS parent: `bc5cba21614d70ab9b3e426e125d3a5d41eb8c50`.
-- Integrated TEST/main parent: `904c7cd121580226233e7bc7e7c6a8de6b9836f4`.
-- All three main-only commits are included: `eee2640`, `ffa245c`, `904c7cd`.
+- Reviewed VPS baseline: `bc5cba21614d70ab9b3e426e125d3a5d41eb8c50`.
+- Previous release source: `cb92655a3990ab131ed9b30fd109ea09a5cd5c1b` (preserved).
+- Integrated TEST/main parent: `436378d7807ce4518d1d1de649269c4075ea31dd`.
+- Original main updates `eee2640`, `ffa245c`, `904c7cd` and subsequent fixes `ea33fb7`, `a38549a`, `436378d` are included.
 
 Both `deployment/vps/test/run-linux.cjs` and `deployment/vps/compose.production.yml`, their supporting build files and the required VPS application code are present together here. Copying only these two files to main does not produce an equivalent release.
 
@@ -17,6 +18,8 @@ Both `deployment/vps/test/run-linux.cjs` and `deployment/vps/compose.production.
 Three conflicts were reviewed: `admin-admission-editor.tsx`, `private-submission-file.tsx`, and `private-file-loader.ts`. The result preserves private delivery queues, cancellation and classified retry, VPS publication recovery, and the new per-image skeleton/cache/error controls. Main's application email action, public metadata, favicon assets, opportunity cards, counters and mobile navigation are retained. The existing VPS analytics/admin routes remain present.
 
 No schema, migration, dependency, deployment-profile or payment-policy changes were added relative to the VPS parent. This branch already contains the six VPS migration files absent from TEST main; this handoff does not authorize running them against TEST or production.
+
+The latest sync includes the iOS logo-filter correction, native document scrolling for the mobile Generator, and inclusive published-artist counters/search. NSFW catalogue cards expose identity and disciplines with a neutral 18+ placeholder; public list responses omit their media URLs. Landing artwork previews exclude NSFW profiles. Direct profile consent and authenticated admin access keep their existing behavior.
 
 ## Pre-build source gate
 
@@ -63,4 +66,6 @@ After qualification, DevOps must create a new identity-bound archive/manifest/na
 
 API compilation and Web TypeScript checks passed. Mocked/source checks passed for VPS profile/worker lifecycle, private-file admission, Origin/CSRF mutation guards, AllSecure sandbox policy, email privacy/routing, private image cache, metadata and public counters. Real browser components passed local synthetic admin review at desktop/mobile sizes and a 28-file application including PDF. The Windows-only qualification skipped the Linux SIGTERM test as expected; it must run in the Linux/native pipeline.
 
-No full Docker image build, image scan, transfer, native VPS acceptance, provider operation, deployed TEST change or VPS change was performed by this integration handoff. No branch was pushed.
+The current sync additionally passed API NSFW list/detail/admin/count contracts, counter and multi-page catalogue regressions, and Chrome/WebKit browser checks for filtering, masked media, responsive layout and profile consent. The preceding mobile Generator fix passed 48 step/theme/viewport checks, with native touch gestures in Chrome. These are local synthetic checks, not physical-iPhone or native-VPS acceptance.
+
+This is a source handoff. No full Docker image build, image scan, transfer, native VPS acceptance, provider operation or VPS change was performed by this integration. Publishing main can trigger the existing Vercel/Railway TEST pipeline; publishing release/vps does not certify images or authorize a VPS deployment.
