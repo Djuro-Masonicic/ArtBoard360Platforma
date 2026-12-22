@@ -89,4 +89,4 @@ Naplatom se smatra konačna potvrda servera, a ne samo povratak iz kartične for
 
 ArtBoard / „ART STUDIO 360“ D.O.O. Podgorica
 
-Telefon: +382 67 444 884
+Telefon: +382 67 262 203
