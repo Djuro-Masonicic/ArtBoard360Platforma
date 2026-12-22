@@ -1049,6 +1049,40 @@
 }
 
 @media (max-width: 600px) {
+  /* A single cropped lane per edge keeps the mobile copy clear. */
+  .hero {
+    --rail-tile: clamp(86px, 24vw, 132px);
+    --rail-gap: 14px;
+    --rail-peek: clamp(24px, 8vw, 48px);
+  }
+  .heroRail {
+    position: absolute;
+    inset-block: 0;
+    display: flex;
+    width: var(--rail-tile);
+    opacity: 0.6;
+    pointer-events: none;
+  }
+  .heroRail.left { left: calc(var(--rail-peek) - var(--rail-tile)); }
+  .heroRail.right { right: calc(var(--rail-peek) - var(--rail-tile)); }
+  .heroLane:first-child { display: none; }
+  .heroCard { border-radius: 10px; }
+  .heroCopy { padding-inline: calc(var(--rail-peek) + 12px); }
+  .heroCopy :is(.redButton, .darkOutlineButton) { padding-inline: 18px; }
+
+  /* Fit the galaxy to a phone rather than cropping desktop-sized orbits. */
+  .mission { min-height: 760px; padding: 148px 24px 188px; }
+  .missionCopy { min-width: 0; }
+  .missionNoWrap { display: inline; white-space: normal; }
+  .orbitField {
+    -webkit-mask-image: linear-gradient(to bottom, transparent, #000 12%, #000 20%, transparent 30%, transparent 72%, #000 82%, #000 92%, transparent);
+    mask-image: linear-gradient(to bottom, transparent, #000 12%, #000 20%, transparent 30%, transparent 72%, #000 82%, #000 92%, transparent);
+  }
+  .orbit:nth-child(1) { --orbit-radius: clamp(205px, 54vw, 324px) !important; }
+  .orbit:nth-child(2) { --orbit-radius: clamp(285px, 74vw, 444px) !important; }
+  .orbit:nth-child(3) { --orbit-radius: clamp(365px, 94vw, 564px) !important; }
+  .orbit { border-color: rgba(243, 242, 242, 0.2); }
+  .orbitImage { width: 64px; height: 64px; margin: -32px 0 0 -32px; }
   .header { min-height: 48px; padding-left: 16px; }
   .headerNav .secondaryButton { display: none; }
   .primaryButton { min-height: 34px; padding: 0 15px; font-size: 10px; }
