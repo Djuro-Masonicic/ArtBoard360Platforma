@@ -19,6 +19,8 @@ import { PREMIUM_CARD_CONSENT_VERSION } from "./premium-card-consent";
 import { cardRenewalBlocked, pendingCardRemoval } from "./premium-card-registration";
 import { accountBillingPhone, buildAllSecureCustomer, type AllSecureCustomer, type AllSecureCustomerDto } from "./allsecure-customer";
 
+import { canReplacePremiumCheckoutInvoice } from "./premium-checkout-amount";
+
 const uncertain = ["SUBMITTED", "PENDING", "UNKNOWN"];
 const active = ["CREATED", ...uncertain];
 // Explicit retry policy: insufficient funds only. Unknown/general failures need user action.
@@ -67,17 +69,21 @@ export class PremiumBillingService {
       if (s?.providerSubscriptionId && s.provider !== "mock") throw new ConflictException("Postojeća udaljena pretplata zahtijeva provjeru prije nove aktivacije.");
       if (s && hasPremiumAccess(s, now) && s.status !== "PAST_DUE") throw new ConflictException("Premium je već aktivan. Iznos za naredni period mijenja se u pretplati.");
       s ??= await tx.artistSubscription.create({ data: { artistAccountId: owner } });
-      const outstanding = await tx.subscriptionPaymentAttempt.findFirst({ where: { invoice: { subscriptionId: s.id }, status: { in: active } }, include: { invoice: true } });
-      if (outstanding && uncertain.includes(outstanding.status)) throw new ConflictException("Prethodna naplata još nije razriješena. Provjeri njen status.");
-      if (outstanding?.status === "CREATED") {
+      const unresolved = await tx.subscriptionPaymentAttempt.findFirst({ where: { invoice: { subscriptionId: s.id }, status: { in: uncertain } } });
+      if (unresolved) throw new ConflictException("Prethodna naplata još nije razriješena. Provjeri njen status.");
+      const outstanding = await tx.subscriptionPaymentAttempt.findFirst({ where: { invoice: { subscriptionId: s.id }, status: "CREATED" }, include: { invoice: { include: { attempts: true } } } });
+      if (outstanding) {
         if (outstanding.invoice.amountCents === amountCents) return this.publicAttempt(outstanding);
+        if (!canReplacePremiumCheckoutInvoice(outstanding.invoice)) throw new ConflictException("Iznos ovog računa je zaključan jer je naplata već pokrenuta. Prvo provjeri status računa.");
         await tx.subscriptionPaymentAttempt.update({ where: { id: outstanding.id }, data: { status: "ABANDONED" } });
         await tx.subscriptionInvoice.update({ where: { id: outstanding.invoiceId }, data: { status: "CANCELED", nextAttemptDate: null } });
       }
       // Reuse an unpaid renewal invoice so manual recovery and the worker cannot charge separate invoices.
       let invoice = await tx.subscriptionInvoice.findFirst({ where: { subscriptionId: s.id, status: { in: ["OPEN", "ACTION_REQUIRED", "EXHAUSTED"] } }, orderBy: { createdAt: "desc" } });
       if (invoice && invoice.amountCents !== amountCents) throw new ConflictException("Zaostali račun ima drugi iznos. Prvo izmiri postojeći račun; promjena iznosa važi narednog mjeseca.");
-      if (!invoice) invoice = await tx.subscriptionInvoice.create({ data: { subscriptionId: s.id, amountCents, dueDate: dateLabel(today), periodStart: now,
+      // Preserve the old invoice and its unique periodStart, including rapid
+      // replacements within the same millisecond. Billing date/periodEnd stay unchanged.
+      if (!invoice) invoice = await tx.subscriptionInvoice.create({ data: { subscriptionId: s.id, amountCents, dueDate: dateLabel(today), periodStart: outstanding ? new Date(Math.max(now.getTime(), outstanding.invoice.periodStart.getTime() + 1)) : now,
         periodEnd: atBillingTime(nextMonth(today, Number(today.slice(-2)))) } });
       await tx.artistSubscription.update({ where: { id: s.id }, data: { recurringConsentAt: now, recurringConsentVersion: RECURRING_CONSENT_VERSION } });
       const attempt = await tx.subscriptionPaymentAttempt.create({ data: { invoiceId: invoice.id, kind: "INITIAL", operationKey, attemptDate: dateLabel(today),
@@ -94,10 +100,10 @@ export class PremiumBillingService {
   }
   async context(owner: string, id: string) {
     const purchase = await this.getAttempt(owner, id);
-    const a = await this.prisma.subscriptionPaymentAttempt.findUniqueOrThrow({ where: { id }, include: { invoice: { include: { subscription: { include: { artistAccount: true } } } } } });
+    const a = await this.prisma.subscriptionPaymentAttempt.findUniqueOrThrow({ where: { id }, include: { invoice: { include: { attempts: true, subscription: { include: { artistAccount: true } } } } } });
     const account = a.invoice.subscription.artistAccount;
     return { product: "premium", variant: "PREMIUM", amountCents: a.invoice.amountCents, checkoutAvailable: env.premiumRecurringEnabled && allsecurePaymentsEnabled(),
-      status: purchase.status, purchase, account: { name: account.name, email: account.email, phone: await accountBillingPhone(this.prisma, owner, a.invoice.subscription.billingCustomer) }, quota: null, portfolio: null, paymentMethod: null,
+      status: purchase.status, purchase, amountLocked: !canReplacePremiumCheckoutInvoice(a.invoice), account: { name: account.name, email: account.email, phone: await accountBillingPhone(this.prisma, owner, a.invoice.subscription.billingCustomer) }, quota: null, portfolio: null, paymentMethod: null,
       catalog: { currency: "EUR", premiumAmountsCents: premiumMonthlyAmounts, allsecureSandboxEnabled: env.allsecureSandboxEnabled,
         allsecureLiveEnabled: env.allsecureLiveEnabled, allsecureAvailable: allsecurePaymentsEnabled(),
         premiumRecurringEnabled: env.premiumRecurringEnabled, mockPaymentsEnabled: false } };

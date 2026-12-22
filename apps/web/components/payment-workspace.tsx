@@ -44,7 +44,9 @@ function AmountSlider({
   cents,
   allowed,
   onChange,
+  disabled = false,
 }: {
+  disabled?: boolean;
   cents: number;
   allowed: number[];
   onChange: (c: number) => void;
@@ -53,6 +55,7 @@ function AmountSlider({
     position = (percent: number) =>
       `calc(${percent}% + ${13 - 0.26 * percent}px)`;
   function point(event: React.PointerEvent<HTMLDivElement>) {
+    if (disabled) return;
     const r = event.currentTarget.getBoundingClientRect();
     const selected = Math.round(
       percentToAmount(
@@ -71,8 +74,11 @@ function AmountSlider({
         aria-valuemax={30}
         aria-valuenow={cents / 100}
         aria-valuetext={money(cents)}
-        tabIndex={0}
+        aria-disabled={disabled}
+        aria-describedby={disabled ? "premium-amount-lock" : undefined}
+        tabIndex={disabled ? -1 : 0}
         onPointerDown={(e) => {
+          if (disabled) return;
           e.preventDefault();
           e.currentTarget.focus();
           e.currentTarget.setPointerCapture(e.pointerId);
@@ -86,6 +92,7 @@ function AmountSlider({
             e.currentTarget.releasePointerCapture(e.pointerId);
         }}
         onKeyDown={(e) => {
+          if (disabled) return;
           const i = allowed.indexOf(cents);
           let next = i;
           if (["ArrowRight", "ArrowUp"].includes(e.key)) next++;
@@ -153,9 +160,7 @@ export function PaymentWorkspace({ context }: { context: PaymentContext }) {
       operationKey: string;
       deliverySecret: string;
     } | null>(null);
-  const [amount, setAmount] = useState(
-    c.product === "premium" && !c.purchase && !c.amountLocked ? c.catalog.premiumAmountsCents[0]! : c.amountCents,
-  );
+  const [amount, setAmount] = useState(c.amountCents);
   const [email, setEmail] = useState(c.buyerEmail ?? ""),
     [consent, setConsent] = useState(false),
     [cardStorageConsent, setCardStorageConsent] = useState(false),
@@ -191,7 +196,18 @@ export function PaymentWorkspace({ context }: { context: PaymentContext }) {
   const [bankPhase, setBankPhase] = useState<BankPhase>("idle");
   const [checkingStatus, setCheckingStatus] = useState(false);
   const bankLock = useRef(false);
+  const tokenizing = useRef(false);
   const bankStarted = bankAttempted || Boolean(c.purchase?.allsecureStarted);
+  const premiumAmountEditable = isPremium && c.checkoutAvailable && !c.amountLocked && !bankStarted && !paid && !busy && bankPhase === "idle" &&
+    (!c.purchase || c.purchase.status === "PENDING");
+  function changePremiumAmount(value: number) {
+    if (!premiumAmountEditable || bankLock.current || tokenizing.current || value === amount) return;
+    // A prepared CREATED attempt is never charged on change. A new explicit
+    // preparation replaces it under the same server-side owner lock as debit.
+    attempt.current = null; setAmount(value); setError(""); setBankMessage("");
+    setContext(old => ({ ...old, amountCents: value, amountLocked: false, purchase: null, status: "UNAVAILABLE" }));
+    window.history.replaceState(null, "", "/pretplata/placanje?proizvod=premium");
+  }
   const sandbox = sandboxAvailable || bankStarted;
   const bankTerminal = ["PAID", "FAILED", "CANCELED"].includes(c.purchase?.status ?? "");
   const failureReceipt = c.purchase?.receipt?.status === "FAILED" ? c.purchase.receipt : null;
@@ -270,7 +286,7 @@ export function PaymentWorkspace({ context }: { context: PaymentContext }) {
         !["PENDING", "PAID", "FAILED", "CANCELED"].includes(purchase.status)) throw Error("Priprema narudžbine nije pouzdano potvrđena. Pokušaj ponovo.");
       if (purchase.amountCents !== undefined && purchase.amountCents !== amount) throw Error("Iznos pripremljene narudžbine se razlikuje. Osvježi stranicu prije plaćanja.");
       const id = purchase.id;
-      setContext(old => ({ ...old, amountLocked: true, amountCents: amount,
+      setContext(old => ({ ...old, amountLocked: isPremium ? Boolean(c.amountLocked || purchase.allsecureStarted) : true, amountCents: amount,
         status: purchase.status, purchase: { id, status: purchase.status, allsecureStarted: Boolean(purchase.allsecureStarted) } }));
       // A return address is safe to persist; never put delivery secrets in URLs.
       window.history.replaceState(null, "", `/pretplata/placanje?proizvod=${c.product}&narudzbina=${id}`);
@@ -409,8 +425,14 @@ export function PaymentWorkspace({ context }: { context: PaymentContext }) {
                     <AmountSlider
                       cents={amount}
                       allowed={c.catalog.premiumAmountsCents}
-                      onChange={value => { if (!c.purchase && !c.amountLocked && !busy && value !== amount) { attempt.current = null; setAmount(value); } }}
+                      disabled={!premiumAmountEditable}
+                      onChange={changePremiumAmount}
                     />
+                    {!premiumAmountEditable && <p id="premium-amount-lock" className={styles.footnote} role="note">{bankStarted && !bankTerminal
+                      ? "Iznos je zaključan dok čekamo potvrdu prethodne naplate. Provjeri status; ne pokreći novu uplatu."
+                      : c.amountLocked ? "Iznos je vezan za postojeći račun. Prvo provjeri ili izmiri taj račun; iznos narednog perioda mijenja se u pretplati."
+                        : paid ? "Ova uplata je završena. Iznos narednog perioda možeš promijeniti u pretplati."
+                          : "Promjena iznosa trenutno nije dostupna. Sačekaj završetak obrade ili dostupnost plaćanja."}</p>}
                     <div className={styles.benefits}>
                       <h3 data-ab-type="eyebrow">Premium uključuje</h3>
                       <ul>
@@ -707,7 +729,7 @@ export function PaymentWorkspace({ context }: { context: PaymentContext }) {
               </>}
               {sandboxAvailable && sandbox && !paid && !bankStarted && c.purchase?.status === "PENDING" && consent && (!isPremium || cardStorageConsent) && (
                 <AllSecureCardFields live={Boolean(c.catalog.allsecureLiveEnabled)} onToken={paySandbox} amountLabel={money(amount)} buyerName={c.account?.name} buyerPhone={c.account?.phone}
-                  onTokenizing={active => setBankPhase(current => active ? "tokenizing" : current === "tokenizing" ? "idle" : current)}
+                  onTokenizing={active => { tokenizing.current = active; setBankPhase(current => active ? "tokenizing" : current === "tokenizing" ? "idle" : current); }}
                   disabled={busy || !c.checkoutAvailable || !consent || isPremium && !cardStorageConsent || (!isPremium && !generator && !c.purchase && (!c.portfolio?.id || hasAllowance))} />
               )}
               {sandboxAvailable && !paid && !bankStarted && !consent && <p className={styles.notice}>Za prikaz kartičnih polja prvo prihvati uslove kupovine.</p>}

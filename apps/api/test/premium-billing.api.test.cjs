@@ -156,6 +156,55 @@ test('intent is idempotent and private; price frozen before INITIAL debit',async
   assert.equal(hasPremiumAccess(await sub(a),new Date(clockDate)),false);assert.equal((await hook(i.id)).status,200);assert.equal(hasPremiumAccess(await sub(a),new Date(clockDate)),true);
   const c=(await request(a,`/artist-subscriptions/billing/attempts/${i.id}/checkout-context`,null,'GET')).body;assert.equal(c.amountCents,1600);assert.equal(c.purchase.status,'PAID');assert.equal(c.purchase.receipt.transactionId,transactions.get(i.id).uuid);
 });
+test('LIVE CREATED 23 EUR checkout can select a new amount without debit; old invoice stays immutable',async()=>{
+  useLiveFixture();const a=await artist(),key=randomUUID(),first=await intent(a,2300,key);
+  const original=await prisma.subscriptionPaymentAttempt.findUniqueOrThrow({where:{id:first.id},include:{invoice:true}});
+  const detail=await billing.context(a.id,first.id);assert.equal(detail.amountCents,2300);assert.equal(detail.amountLocked,false);
+  const {PortfolioPaymentContextService}=require('../src/modules/portfolio-projects/portfolio-payment-context.service');
+  const owner=await new PortfolioPaymentContextService(prisma,new PortfolioCommerceService(prisma,{},{})).owner(a.id,'premium');
+  assert.equal(owner.amountLocked,false);assert.equal(owner.purchase.id,first.id);assert.equal(owner.purchase.allsecureStarted,false);
+  const replacementKey=randomUUID(),second=await intent(a,890,replacementKey);assert.notEqual(second.id,first.id);
+  assert.equal((await intent(a,890,replacementKey)).id,second.id);assert.equal((await intent(a,890)).id,second.id);
+  assert.equal((await billing.getAttempt(a.id,first.id,false)).status,'CANCELED');
+  const old=await prisma.subscriptionInvoice.findUniqueOrThrow({where:{id:original.invoiceId}});
+  assert.equal(old.amountCents,2300);assert.equal(old.status,'CANCELED');assert.equal(calls.length,0);
+  assert.equal((await pay(a,first.id)).status,409);assert.equal(calls.length,0);
+  assert.equal((await pay(a,second.id)).status,200);assert.equal(calls.length,1);assert.equal(calls[0].amount,'8.90');
+  assert.equal((await pay(a,second.id)).status,409);assert.equal(calls.length,1);
+  assert.equal((await billing.context(a.id,second.id)).amountLocked,true);
+});
+
+test('unresolved SUBMITTED/PENDING/UNKNOWN intents cannot change amount, even from another tab',async()=>{
+  for(const status of ['SUBMITTED','PENDING','UNKNOWN']){
+    const a=await artist(),i=await intent(a,2300);
+    await prisma.subscriptionPaymentAttempt.update({where:{id:i.id},data:{status,submittedAt:new Date(clockDate)}});
+    const invoices=await prisma.subscriptionInvoice.count({where:{subscription:{artistAccountId:a.id}}});
+    const response=await request(a,'/artist-subscriptions/billing/intents',{amountCents:890,operationKey:randomUUID(),consent:true,cardStorageConsent:true});
+    assert.equal(response.status,409);assert.match(response.body.message,/razriješena/);
+    assert.equal((await billing.context(a.id,i.id)).amountLocked,true);
+    assert.equal(await prisma.subscriptionInvoice.count({where:{subscription:{artistAccountId:a.id}}}),invoices);
+    assert.equal(calls.length,0);
+  }
+});
+
+test('amount replacement racing debit serializes on the owner lock; only the winning attempt can charge',async()=>{
+  for(let n=0;n<6;n++){
+    app.get(GuestProcessingGuard).buckets.clear(); // Separate synthetic users share one loopback IP.
+    const a=await artist(),first=await intent(a,2300);const before=calls.length;
+    const [debit,replacement]=await Promise.all([pay(a,first.id),request(a,'/artist-subscriptions/billing/intents',{amountCents:1000,operationKey:randomUUID(),consent:true,cardStorageConsent:true})]);
+    if(debit.status===200){assert.equal(replacement.status,409);assert.equal(calls[before].amount,'23.00');}
+    else {assert.equal(debit.status,409);assert.equal(replacement.status,201);const results=await Promise.all([pay(a,replacement.body.id),pay(a,replacement.body.id)]);assert.deepEqual(results.map(r=>r.status).sort(),[200,409]);assert.equal(calls[before].amount,'10.00');}
+    assert.equal(calls.length,before+1);
+  }
+});
+
+test('CREATED recovery of a previously sent invoice keeps its original amount',async()=>{
+  const a=await artist(),first=await intent(a,2300);failureCode=2009;await pay(a,first.id);await hook(first.id,'ERROR');failureCode=null;
+  const retry=await intent(a,2300);assert.equal((await billing.context(a.id,retry.id)).amountLocked,true);
+  assert.equal((await request(a,'/artist-subscriptions/billing/intents',{amountCents:890,operationKey:randomUUID(),consent:true,cardStorageConsent:true})).status,409);
+  assert.equal((await billing.getAttempt(a.id,retry.id,false)).status,'PENDING');assert.equal(calls.length,1);
+});
+
 test('forged amount, bad signature and wrong transaction never activate membership',async()=>{
   const a=await artist(),i=await intent(a);await pay(a,i.id);
   assert.equal((await hook(i.id,'OK',{},true)).status,401);assert.equal((await hook(i.id,'OK',{amount:'1.00'})).status,409);assert.equal((await hook(i.id,'OK',{uuid:randomUUID()})).status,409);

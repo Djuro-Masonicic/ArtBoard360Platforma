@@ -10,6 +10,8 @@ import { oneTimePaymentsEnabled, allsecurePaymentsEnabled } from '../../config/p
 import { readPaymentReceipt } from '../payments/payment-receipt';
 import { accountBillingPhone } from '../payments/allsecure-customer';
 
+import { canReplacePremiumCheckoutInvoice } from "../payments/premium-checkout-amount";
+
 export type CheckoutProduct = "premium" | "portfolio" | "generator";
 @Injectable()
 export class PortfolioPaymentContextService {
@@ -49,13 +51,13 @@ export class PortfolioPaymentContextService {
       if (quota.plan === "PREMIUM" && !recovering) { context.status = "ALREADY_PREMIUM"; return context; }
       context.checkoutAvailable = mockPaymentsEnabled() || env.premiumRecurringEnabled;
       const invoice = sub ? await this.prisma.subscriptionInvoice.findFirst({ where: { subscriptionId: sub.id, status: { in: ["OPEN", "ACTION_REQUIRED", "EXHAUSTED"] } }, orderBy: { createdAt: "desc" },
-        include: { attempts: { where: { status: { in: ["CREATED", "SUBMITTED", "PENDING", "UNKNOWN"] } }, take: 1 } } }) : null;
+        include: { attempts: { orderBy: { createdAt: "desc" } } } }) : null;
       if (recovering || invoice) {
         context.status = recovering ? "PAYMENT_FAILED" : "UNAVAILABLE";
         context.checkoutAvailable = env.premiumRecurringEnabled;
         context.amountCents = invoice?.amountCents ?? sub?.monthlyAmountCents ?? premiumMonthlyAmounts[0]!;
-        context.billingRecovery = Boolean(recovering); context.amountLocked = true;
-        const attempt = invoice?.attempts[0];
+        context.billingRecovery = Boolean(recovering); context.amountLocked = Boolean(recovering || !invoice || !canReplacePremiumCheckoutInvoice(invoice));
+        const attempt = invoice?.attempts.find(a => ["SUBMITTED", "PENDING", "UNKNOWN"].includes(a.status)) ?? invoice?.attempts.find(a => a.status === "CREATED");
         if (attempt) { context.purchase = { id: attempt.id, status: "PENDING", allsecureStarted: attempt.status !== "CREATED" }; context.status = "PENDING"; }
       }
       return context;

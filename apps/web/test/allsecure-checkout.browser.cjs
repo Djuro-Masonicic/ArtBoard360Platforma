@@ -37,7 +37,7 @@ const declineReceipt = (orderId, product, responseCode, responseDescription = nu
 });
 const context = {
   product: 'portfolio', variant: 'PORTFOLIO_GUEST', amountCents: 490, checkoutAvailable: true, status: 'UNAVAILABLE',
-  catalog: { currency: 'EUR', guestExportCents: 490, extraExportCents: 490, premiumAmountsCents: [890, 1000],
+  catalog: { currency: 'EUR', guestExportCents: 490, extraExportCents: 490, premiumAmountsCents: [890, ...Array.from({length:21},(_,i)=>(10+i)*100)],
     generatorPackCents: 490, generatorPackSize: 10, generatorAvailable: true, checkoutAvailable: true,
     mockPaymentsEnabled: true, allsecureSandboxEnabled: !liveMode, allsecureAvailable:true, allsecureLiveEnabled:liveMode },
   account: null, quota: null, portfolio: { id: null, title: 'Isolated test portfolio', style: 'Minimal', format: 'A4', language: 'Crnogorski', pageCount: 3 },
@@ -93,9 +93,9 @@ const context = {
       if (req.headers.authorization !== 'Bearer synthetic-artist-session') { res.writeHead(401);res.end('{}');return; }
       if(req.method==='POST' && req.url==='/artist-subscriptions/billing/intents') {
         let raw='';for await(const part of req)raw+=part;const data=JSON.parse(raw);
-        assert.equal(data.consent,true);assert.match(data.operationKey,/^[a-f0-9-]{36}$/i);assert([890,1000].includes(data.amountCents));
+        assert.equal(data.consent,true);assert.match(data.operationKey,/^[a-f0-9-]{36}$/i);assert(context.catalog.premiumAmountsCents.includes(data.amountCents));
         assert.equal(data.cardStorageConsent,true);assert.deepEqual(Object.keys(data).sort(),['amountCents','cardStorageConsent','consent','operationKey']);premiumAmount=data.amountCents;premiumIntents++;
-        res.end(JSON.stringify({id:premiumId,...premiumState}));return;
+        res.end(JSON.stringify({id:premiumId,...premiumState,amountCents:premiumAmount}));return;
       }
       if(req.method==='POST' && req.url===`/payments/allsecure/premium/attempts/${premiumId}/debit`) {
         let raw='';for await(const part of req)raw+=part;const data=JSON.parse(raw);
@@ -104,7 +104,7 @@ const context = {
       }
       if(req.method==='GET' && req.url===`/artist-subscriptions/billing/attempts/${premiumId}`) {res.end(JSON.stringify({id:premiumId,...premiumState}));return;}
       if(req.method==='GET' && req.url===`/artist-subscriptions/billing/attempts/${premiumId}/checkout-context`) {
-        res.end(JSON.stringify({...context,product:'premium',variant:'PREMIUM',amountCents:premiumAmount,account:{name:'Test Artist',email:'artist@example.invalid'},quota:null,portfolio:null,status:premiumState.status,purchase:{id:premiumId,...premiumState},catalog:{...context.catalog,premiumRecurringEnabled:true}}));return;
+        res.end(JSON.stringify({...context,product:'premium',variant:'PREMIUM',amountCents:premiumAmount,account:{name:'Test Artist',email:'artist@example.invalid'},quota:null,portfolio:null,status:premiumState.status,amountLocked:premiumState.allsecureStarted,purchase:{id:premiumId,...premiumState},catalog:{...context.catalog,premiumRecurringEnabled:true}}));return;
       }
       res.writeHead(404);res.end('{}');return;
     }
@@ -415,23 +415,36 @@ const context = {
   await monthlyConsent.check();await expect(preparePremium).toBeDisabled();await expect(premiumPay).toHaveCount(0);
   await storageConsent.check();await monthlyConsent.uncheck();await expect(preparePremium).toBeDisabled();await monthlyConsent.check();
   check('Premium requires two separate unchecked consents, including approved card-storage text');
+  const amountTrack = await page.getByRole('slider').boundingBox();
+  await page.mouse.click(amountTrack.x + 13 + (amountTrack.width - 26) * .72, amountTrack.y + amountTrack.height / 2);
+  await expect(page.getByRole('slider')).toHaveAttribute('aria-valuenow','23');
   await preparePremium.click();
   await expect(premiumPay).toBeVisible();
   await expect(page.getByLabel('Sažetak narudžbine')).toContainText(premiumId);
-  const frozenAmount = await page.getByRole('slider').getAttribute('aria-valuenow');
+  await expect(page.getByRole('slider')).toHaveAttribute('aria-disabled','false');
   await page.getByRole('slider').press('ArrowRight');
-  await expect(page.getByRole('slider')).toHaveAttribute('aria-valuenow', frozenAmount);
-  assert.equal(premiumIntents, 1); assert.equal(premiumCalls, 0);
-  check('Premium order reference and frozen amount are visible before any card input or debit');
+  await expect(page.getByRole('slider')).toHaveAttribute('aria-valuenow','24');
+  await expect(premiumPay).toHaveCount(0);assert.equal(premiumCalls,0);
+  await preparePremium.click();await expect(premiumPay).toBeVisible();assert.equal(premiumIntents,2);assert.equal(premiumAmount,2400);
+  // Reload an existing CREATED attempt at the reported 23 EUR price.
+  premiumAmount=2300;await page.reload();
+  await expect(page.getByRole('slider')).toHaveAttribute('aria-valuenow','23');
+  await monthlyConsent.check();await storageConsent.check();await expect(premiumPay).toBeVisible();
+  await page.getByRole('slider').press('Home');await expect(page.getByRole('slider')).toHaveAttribute('aria-valuenow','8.9');
+  await expect(premiumPay).toHaveCount(0);await preparePremium.click();await expect(premiumPay).toBeVisible();
+  assert.equal(premiumIntents,3);assert.equal(premiumCalls,0);assert.equal(premiumAmount,890);
+  check('Premium amount remains editable before debit, including a reloaded CREATED 23 EUR attempt; changing it requires explicit re-preparation');
   await page.getByPlaceholder('Ime i prezime',{exact:true}).fill('Test Subscriber');await page.getByLabel('Ime kupca',{exact:true}).fill('Test');await page.getByLabel('Prezime kupca',{exact:true}).fill('Subscriber');await page.getByPlaceholder('MM',{exact:true}).fill('12');await page.getByPlaceholder('GGGG',{exact:true}).fill(String(new Date().getFullYear()+2));
   await fillBillingAddress();
   await expect(premiumPay).toBeEnabled();await premiumPay.dblclick();
-  await expect.poll(()=>premiumCalls).toBe(1);assert.equal(premiumIntents,1);
+  await expect.poll(()=>premiumCalls).toBe(1);assert.equal(premiumIntents,3);
   await expect(page.getByRole('button',{name:'Provjeri status',exact:true})).toBeVisible();
+  await expect(page.getByRole('slider')).toHaveAttribute('aria-disabled','true');
+  await expect(page.locator('#premium-amount-lock')).toContainText('čekamo potvrdu prethodne naplate');
   await expect(page.getByRole('link',{name:'Preuzmi PDF',exact:true})).toHaveCount(0);
   check('Premium requires recurring consent and sends one owned price-frozen intent and INITIAL debit through real BFF');
   await page.reload();await expect(page.getByRole('button',{name:'Provjeri status',exact:true})).toBeVisible();
-  await expect(page.getByRole('button',{name:/Plati (?:testnom )?karticom/})).toHaveCount(0);assert.equal(premiumCalls,1);assert.equal(premiumIntents,1);
+  await expect(page.getByRole('button',{name:/Plati (?:testnom )?karticom/})).toHaveCount(0);assert.equal(premiumCalls,1);assert.equal(premiumIntents,3);
   check('Premium redirect/refresh restores the same attempt and never submits another debit');
   premiumState.status='PAID';await page.getByRole('button',{name:'Provjeri status',exact:true}).click();
   await expect(page.locator('p[role="status"]')).toContainText('Premium uplata');
@@ -448,7 +461,7 @@ const context = {
   await page.getByRole('button',{name:'Pokušaj ponovo',exact:true}).click();
   await expect(premiumPay).toHaveCount(0);await expect(preparePremium).toBeDisabled();
   await expect(monthlyConsent).not.toBeChecked();await expect(storageConsent).not.toBeChecked();
-  assert.equal(premiumCalls,1);assert.equal(premiumIntents,1);
+  assert.equal(premiumCalls,1);assert.equal(premiumIntents,3);
   check('Definitive Premium failure offers a new explicit card payment without claiming activation');
   const premiumOperation=`/api/artist/subscription/billing/attempts/${premiumId}/allsecure-payment`;
   assert.equal((await browserContext.request.post(base+premiumOperation,{headers:{Origin:'https://forged.invalid'},data:{transactionToken:'x'}})).status(),403);
