@@ -176,7 +176,7 @@ PNG logotip, znak i gradijent nalaze se u `apps/web/public/email/`. Regenerišu 
 
 Za novu kupovinu iz naloga (Portfolio/CV, Generator ili Premium), korisnik prvo potvrđuje uslove i bira **Nastavi na unos kartice**. Uspješna priprema prikazuje stvarni broj narudžbine i zaključava iznos. Greška pripreme zadržava kartična polja zatvorena, a ponovni pokušaj koristi isti `operationKey`. Premium promjena iznosa prije uspješne pripreme koristi novi ključ; pripremljen iznos se više ne mijenja. Obnova stranice koristi postojeći ID iz URL-a. Guest narudžbina pripremljena u editoru odmah ima ID i nema dodatni korak pripreme.
 
-Kartični, sigurnosni i partnerski logotipi su jednom prikazani u formi, iznad kartičnih polja; footer na toj ruti zadržava naziv trgovca, bez ponavljanja logotipa. Na ostalim javnim stranicama oznake ostaju u footeru. Verzija uslova plaćanja je `2026-12-11`; web i API treba objaviti zajedno jer API provjerava verziju saglasnosti. Registarski broj je `51341357`, a radno vrijeme ponedjeljak–petak, 08:00–16:00, prema podacima trgovca od 13. decembra 2026. Kontakt telefon trgovca je +382 67 444 884. Javni podaci trgovca nemaju testne oznake.
+Kartični, sigurnosni i partnerski logotipi su jednom prikazani u formi, iznad kartičnih polja; footer na toj ruti zadržava naziv trgovca, bez ponavljanja logotipa. Na ostalim javnim stranicama oznake ostaju u footeru. Verzija uslova plaćanja je `2026-12-11`; web i API treba objaviti zajedno jer API provjerava verziju saglasnosti. Registarski broj je `51341357`, a radno vrijeme ponedjeljak–petak, 08:00–16:00, prema podacima trgovca od 13. decembra 2026. Kontakt telefon trgovca je +382 67 262 203. Javni podaci trgovca nemaju testne oznake.
 
 ### Guest
 

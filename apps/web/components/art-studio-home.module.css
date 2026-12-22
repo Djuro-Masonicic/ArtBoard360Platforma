@@ -1054,6 +1054,9 @@
     --rail-tile: clamp(86px, 24vw, 132px);
     --rail-gap: 14px;
     --rail-peek: clamp(24px, 8vw, 48px);
+    --studio-heading-large: clamp(30px, 7.5vw, 36px);
+    --studio-hero-body-size: clamp(14px, 3.6vw, 16px);
+    --studio-hero-copy-gap: 24px;
   }
   .heroRail {
     position: absolute;
@@ -1067,7 +1070,7 @@
   .heroRail.right { right: calc(var(--rail-peek) - var(--rail-tile)); }
   .heroLane:first-child { display: none; }
   .heroCard { border-radius: 10px; }
-  .heroCopy { padding-inline: calc(var(--rail-peek) + 12px); }
+  .heroCopy { padding-inline: calc(var(--rail-peek) + 24px); }
   .heroCopy :is(.redButton, .darkOutlineButton) { padding-inline: 18px; }
 
   /* Fit the galaxy to a phone rather than cropping desktop-sized orbits. */

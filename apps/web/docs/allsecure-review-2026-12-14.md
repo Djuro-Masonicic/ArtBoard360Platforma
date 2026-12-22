@@ -4,7 +4,7 @@ Korekcije su pripremljene nakon primjedbi AllSecurea. Navedene provjere ne šalj
 
 ## Kontakt u footeru
 
-Zajednički footer prikazuje puni naziv trgovca, adresu „Dalmatinska 152, 81000 Podgorica, Crna Gora“, telefon +382 67 444 884, e-mail info@artstudio360.me i radno vrijeme ponedjeljak–petak 08:00–16:00. Telefon i e-mail su aktivni linkovi. Podaci dolaze iz zajedničke konfiguracije trgovca; ponovljeni e-mail u ArtBoard copyright redu je uklonjen.
+Zajednički footer prikazuje puni naziv trgovca, adresu „Dalmatinska 152, 81000 Podgorica, Crna Gora“, telefon +382 67 262 203, e-mail info@artstudio360.me i radno vrijeme ponedjeljak–petak 08:00–16:00. Telefon i e-mail su aktivni linkovi. Podaci dolaze iz zajedničke konfiguracije trgovca; ponovljeni e-mail u ArtBoard copyright redu je uklonjen.
 
 ## Redosljed logotipa
 
