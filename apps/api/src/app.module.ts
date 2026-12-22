@@ -1,3 +1,4 @@
+import { ArtistInspectionModule } from "./modules/artist-inspection/artist-inspection.module";
 import { Module } from "@nestjs/common";
 import { ObservabilityModule } from "./observability/observability.module";
 import { AnalyticsModule } from "./analytics/analytics.module";
@@ -34,6 +35,7 @@ import { PaymentsModule } from "./modules/payments/payments.module";
     PromotionsModule,
     QrCardsModule,
     ArtistDashboardModule,
+    ArtistInspectionModule,
     ContactModule,
     PrismaModule,
     StorageModule,

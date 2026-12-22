@@ -15,7 +15,7 @@ type AdminArtistsPageProps = {
 
 /** Admin-only artist index, including hidden profiles and account-email search. */
 export default async function AdminArtistsPage({ searchParams }: AdminArtistsPageProps) {
-  const { token } = await requireAdminSession();
+  const { token, user } = await requireAdminSession();
 
   const resolvedSearchParams = (await searchParams) ?? {};
   const safePage = adminPageNumber(resolvedSearchParams.page);
@@ -127,12 +127,17 @@ export default async function AdminArtistsPage({ searchParams }: AdminArtistsPag
                       {formatDate(artist.updatedAt)}
                     </td>
                     <td className="px-6 py-4 text-right align-middle">
+                      {user.role === "SUPER_ADMIN" ? <div className="flex flex-wrap justify-end gap-2">
+                        <a className={styles.secondary} target="_blank" rel="noopener noreferrer" href={`/admin/artists/${artist.id}/profile`}>Pregledaj profil</a>
+                        <a className={styles.secondary} target="_blank" rel="noopener noreferrer" href={`/admin/artists/${artist.id}/view`}>Pogledaj kao umjetnik</a>
+                      </div> : <>
+
                       {!artist.isDraft && !artist.isArchived ? <NavigationButton
                         className={styles.secondary}
                         href={`/umjetnik/${artist.slug}`}
                       >
                         Otvori profil
-                      </NavigationButton> : <span className="text-xs text-[#737c8e]">Nije javno</span>}
+                      </NavigationButton> : <span className="text-xs text-[#737c8e]">Nije javno</span>}</>}
                     </td>
                   </tr>
                 ))

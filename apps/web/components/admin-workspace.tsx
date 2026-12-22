@@ -27,6 +27,7 @@ const links = [
 export function AdminWorkspace({ children, name = "Administrator", email }: { children: React.ReactNode; name?: string; email?: string }) {
   useEffect(() => () => privateFiles.clear(), []);
   const pathname = usePathname();
+  if (/^\/admin\/artists\/[^/]+\/(view|profile)$/.test(pathname)) return <>{children}</>;
   const initials = name.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join("").toUpperCase() || "A";
   return <div className={styles.workspace} data-admin-workspace="">
     <header className={styles.header}>

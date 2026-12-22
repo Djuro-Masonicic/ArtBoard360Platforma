@@ -7,6 +7,7 @@ import type { Artwork } from "@/types/api";
 
 interface ArtistArtworkGalleryProps {
   artistName: string;
+  trackViews?: boolean;
   artworks: Artwork[];
 }
 
@@ -14,14 +15,14 @@ interface ArtistArtworkGalleryProps {
  * This gallery keeps the normal portfolio grid visible on the page,
  * then upgrades it with a fullscreen lightbox when a visitor opens a work.
  */
-export function ArtistArtworkGallery({ artistName, artworks }: ArtistArtworkGalleryProps) {
+export function ArtistArtworkGallery({ artistName, artworks, trackViews = true }: ArtistArtworkGalleryProps) {
   const sortedArtworks = artworks;
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
   const thumbnailRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const swipeStart = useRef<{ x: number; y: number } | null>(null);
   const activeArtwork = activeIndex !== null ? sortedArtworks[activeIndex] : null;
   const displayedIndex = activeIndex ?? 0;
-  useEffect(()=>{if(activeIndex!==null)window.dispatchEvent(new Event('artboard:artwork-view'))},[activeIndex]);
+  useEffect(()=>{if(trackViews && activeIndex!==null)window.dispatchEvent(new Event('artboard:artwork-view'))},[activeIndex,trackViews]);
 
   useEffect(() => {
     if (activeIndex === null) {
@@ -137,6 +138,7 @@ export function ArtistArtworkGallery({ artistName, artworks }: ArtistArtworkGall
           aria-modal="true"
           data-lenis-prevent
           className="fixed inset-0 z-[80] bg-[rgba(12,12,12,0.9)]"
+          style={!trackViews ? { top: 'var(--artist-inspection-banner-height, 140px)' } : undefined}
           role="dialog"
         >
           <button

@@ -141,6 +141,7 @@ export interface ArtistSubmissionResponse {
 }
 
 export interface AdminSessionUser {
+  role: "ADMIN" | "SUPER_ADMIN";
   id: string;
   email: string;
   name: string;

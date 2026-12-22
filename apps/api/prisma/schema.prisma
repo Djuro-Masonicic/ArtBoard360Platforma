@@ -70,7 +70,7 @@ model ApplicationError {
 model AuditLog {
   id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   occurredAt    DateTime @default(now()) @db.Timestamptz(6)
-  actorId       String   @db.Uuid
+  actorId       String?  @db.Uuid
   action        String   @db.VarChar(40)
   entityId      String?  @db.Uuid
   requestId     String?  @db.Uuid
@@ -209,7 +209,13 @@ enum TestimonialAccentColor {
   YELLOW
 }
 
+enum AdminRole {
+  ADMIN
+  SUPER_ADMIN
+}
+
 model AdminUser {
+  role AdminRole @default(ADMIN)
   id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   email       String   @unique
   name        String

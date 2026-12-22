@@ -10,14 +10,15 @@ import { premiumCardSummary } from "../payments/premium-card-registration";
 @Injectable()
 export class SubscriptionOverviewService {
   constructor(private readonly prisma: PrismaService, private readonly commerce: PortfolioCommerceService) {}
-  async get(owner: string) {
+  async get(owner: string, inspection = false) {
     return this.prisma.$transaction(async tx => {
+    if (inspection) await tx.$executeRawUnsafe("SET TRANSACTION READ ONLY");
     const now = new Date();
     const account = await tx.artistAccount.findUnique({ where: { id: owner }, include: { subscription: true } });
-    if (!account?.isActive) throw new NotFoundException("Nalog nije pronađen.");
+    if (!account || (!inspection && !account.isActive)) throw new NotFoundException("Nalog nije pronađen.");
     const s = account.subscription, state = subscriptionState(s, now), premium = hasPremiumAccess(s, now), quota = await this.commerce.entitlement(owner, tx, now);
     const bank = isManagedRecurring(s);
-    const card = await premiumCardSummary(tx, s);
+    const card = inspection ? { paymentMethod: null, cardRemoval: null, canDeleteCard: false, blocked: true } : await premiumCardSummary(tx, s);
     const invoices = s ? await tx.subscriptionInvoice.findMany({ where: { subscriptionId: s.id }, orderBy: { createdAt: "desc" }, take: 20,
       select: { id: true, periodStart: true, periodEnd: true, amountCents: true, currency: true, status: true, automaticAttempts: true, nextAttemptDate: true, paidAt: true,
         attempts: { orderBy: { createdAt: "desc" }, take: 1, select: { id: true, status: true, settledAt: true, submittedAt: true } } } }) : [];

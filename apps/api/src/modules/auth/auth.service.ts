@@ -30,6 +30,7 @@ import {
 } from "./auth.dto";
 
 export interface AdminSessionUser {
+  role: "ADMIN" | "SUPER_ADMIN";
   id: string;
   email: string;
   name: string;
@@ -450,6 +451,7 @@ export class AuthService implements OnModuleInit {
   }
 
   private serializeAdminUser(adminUser: {
+    role: "ADMIN" | "SUPER_ADMIN";
     id: string;
     email: string;
     name: string;
@@ -459,6 +461,7 @@ export class AuthService implements OnModuleInit {
   }): AdminSessionUser {
     return {
       id: adminUser.id,
+      role: adminUser.role,
       email: adminUser.email,
       name: adminUser.name,
       createdAt: adminUser.createdAt,
