@@ -9,7 +9,7 @@ import { generatePortfolioPdf } from "./portfolio-pdf.generator";
 import { portfolioPrices } from "./portfolio-prices";
 import { subscriptionQuotaWindow } from "../artist-subscriptions/subscription-access";
 import { mockPaymentsEnabled } from '../../config/mock-payments';
-import { oneTimePaymentsEnabled } from '../../config/payment-availability';
+import { oneTimePaymentsEnabled, allsecureSandboxPaymentsEnabled } from '../../config/payment-availability';
 import { PortfolioPurchaseMailService } from "./portfolio-purchase-mail.service";
 import { readPaymentReceipt } from "../payments/payment-receipt";
 import { env } from "../../config/env";
@@ -150,7 +150,13 @@ export class PortfolioCommerceService implements OnModuleInit, OnModuleDestroy {
     });
   }
   private purchaseStatus(purchase: { id: string; status: string; amountCents: number; currency: string; product: string; provider?: string | null }) {
-    return { id: purchase.id, status: purchase.status, amountCents: purchase.amountCents, currency: purchase.currency, product: purchase.product, allsecureStarted: purchase.provider === "allsecure", checkoutAvailable: oneTimePaymentsEnabled(), message: oneTimePaymentsEnabled() ? "Sadržaj narudžbine je sačuvan. Dostupno je testno plaćanje; stvarni novac se ne naplaćuje." : "Sadržaj narudžbine je sačuvan. Plaćanje trenutno nije dostupno; ništa nije naplaćeno." };
+    const checkoutAvailable = oneTimePaymentsEnabled();
+    const message = !checkoutAvailable
+      ? "Sadržaj narudžbine je sačuvan. Nova plaćanja trenutno nijesu dostupna."
+      : allsecureSandboxPaymentsEnabled()
+        ? "Sadržaj narudžbine je sačuvan. Dostupno je testno plaćanje; stvarni novac se ne naplaćuje."
+        : "Sadržaj narudžbine je sačuvan. Plaćanje karticom je dostupno.";
+    return { id: purchase.id, status: purchase.status, amountCents: purchase.amountCents, currency: purchase.currency, product: purchase.product, allsecureStarted: purchase.provider === "allsecure", checkoutAvailable, message };
   }
   private async grant(tx: Prisma.TransactionClient, id: string, token: string, paid = false) {
     if (!uuid.test(id) || !/^[a-f0-9]{64}$/.test(token)) throw new NotFoundException("Narudžbina nije pronađena.");

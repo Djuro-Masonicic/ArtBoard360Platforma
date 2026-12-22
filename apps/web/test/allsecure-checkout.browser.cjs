@@ -568,7 +568,8 @@ const context = {
     const body = route.request().postDataJSON();
     assert.match(body.operationKey, /^[a-f0-9-]{36}$/i);
     assert.match(body.deliverySecret, /^[a-f0-9]{64}$/i);
-    await route.fulfill({ contentType:'application/json', body:JSON.stringify({id:freshPurchaseId,status:'PENDING',amountCents:490}) });
+    const message = 'Sadržaj narudžbine je sačuvan. ' + (liveMode ? 'Plaćanje karticom je dostupno.' : 'Dostupno je testno plaćanje; stvarni novac se ne naplaćuje.');
+    await route.fulfill({ contentType:'application/json', body:JSON.stringify({id:freshPurchaseId,status:'PENDING',amountCents:490,checkoutAvailable:true,message}) });
   });
   await page.goto(base + '/preparation');
   await expect(page.getByRole('button',{name:/Plati (?:testnom )?karticom/})).toHaveCount(0);
@@ -576,6 +577,7 @@ const context = {
   await page.getByRole('button',{name:'Nastavi na unos kartice',exact:true}).click();
   await expect(page.getByRole('button',{name:/Plati (?:testnom )?karticom/})).toBeVisible();
   await expect(page.getByLabel('Sažetak narudžbine')).toContainText(freshPurchaseId);
+  if (liveMode) await expect(page.getByText(/testno plaćanje; stvarni novac se ne naplaćuje/)).toHaveCount(0);
   const orderBeforeFields = await page.locator('[aria-label="Sažetak narudžbine"]').evaluate((summary,label) => Boolean(summary.compareDocumentPosition(document.querySelector('[aria-label="'+label+'"]')) & Node.DOCUMENT_POSITION_FOLLOWING),cardLabel);
   assert(orderBeforeFields);assert.equal(portfolioPreparations,1);assert.equal(calls,beforePreparationCalls);assert.equal(tokenizations,beforePreparationTokens);
   check('Fresh owner Portfolio checkout shows a real order reference before card fields without tokenizing or charging');
