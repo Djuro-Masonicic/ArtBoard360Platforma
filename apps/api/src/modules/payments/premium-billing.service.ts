@@ -1,7 +1,8 @@
-import { allsecureSandboxPaymentsEnabled } from "../../config/payment-availability";
+import { allsecureGatewayEnabled, allsecurePaymentsEnabled } from "../../config/payment-availability";
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException, ServiceUnavailableException } from "@nestjs/common";
 import { Prisma, type SubscriptionPaymentAttempt } from "@prisma/client";
 import { randomUUID } from "node:crypto";
+import { reservePaymentEnvironment, assertPaymentEnvironment, assertRegistrationEnvironment } from "./allsecure-environment";
 import { PrismaService } from "../../prisma/prisma.service";
 import { env } from "../../config/env";
 import { premiumMonthlyAmounts } from "../portfolio-projects/portfolio-prices";
@@ -33,7 +34,7 @@ export class PremiumBillingService {
     private readonly audit: AllSecureAuditService, private readonly clock: BillingClock, private readonly mail: ResendMailService) {}
 
   private enabled() {
-    if (!env.premiumRecurringEnabled || !allsecureSandboxPaymentsEnabled()) throw new ServiceUnavailableException("Premium AllSecure testna naplata nije uključena.");
+    if (!env.premiumRecurringEnabled || !allsecurePaymentsEnabled()) throw new ServiceUnavailableException("Premium AllSecure naplata trenutno nije uključena.");
   }
   private amount(value: number) { if (!premiumMonthlyAmounts.includes(value)) throw new BadRequestException("Nedozvoljen mjesečni iznos."); }
   private async lock(tx: Tx, owner: string) {
@@ -88,16 +89,17 @@ export class PremiumBillingService {
   async getAttempt(owner: string, id: string, reconcile = true) {
     const a = await this.prisma.subscriptionPaymentAttempt.findFirst({ where: { id, invoice: { subscription: { artistAccountId: owner, artistAccount: { isActive: true } } } } });
     if (!a) throw new NotFoundException("Plaćanje nije pronađeno.");
-    if (reconcile && env.premiumRecurringEnabled && uncertain.includes(a.status)) await this.reconcile(id);
+    if (reconcile && allsecureGatewayEnabled() && uncertain.includes(a.status)) await this.reconcile(id);
     return { ...this.publicAttempt(await this.prisma.subscriptionPaymentAttempt.findUniqueOrThrow({ where: { id } })), receipt: await readPaymentReceipt(this.prisma, { orderId: id, artistAccountId: owner }) };
   }
   async context(owner: string, id: string) {
     const purchase = await this.getAttempt(owner, id);
     const a = await this.prisma.subscriptionPaymentAttempt.findUniqueOrThrow({ where: { id }, include: { invoice: { include: { subscription: { include: { artistAccount: true } } } } } });
     const account = a.invoice.subscription.artistAccount;
-    return { product: "premium", variant: "PREMIUM", amountCents: a.invoice.amountCents, checkoutAvailable: env.premiumRecurringEnabled,
+    return { product: "premium", variant: "PREMIUM", amountCents: a.invoice.amountCents, checkoutAvailable: env.premiumRecurringEnabled && allsecurePaymentsEnabled(),
       status: purchase.status, purchase, account: { name: account.name, email: account.email, phone: await accountBillingPhone(this.prisma, owner, a.invoice.subscription.billingCustomer) }, quota: null, portfolio: null, paymentMethod: null,
       catalog: { currency: "EUR", premiumAmountsCents: premiumMonthlyAmounts, allsecureSandboxEnabled: env.allsecureSandboxEnabled,
+        allsecureLiveEnabled: env.allsecureLiveEnabled, allsecureAvailable: allsecurePaymentsEnabled(),
         premiumRecurringEnabled: env.premiumRecurringEnabled, mockPaymentsEnabled: false } };
   }
 
@@ -129,6 +131,7 @@ export class PremiumBillingService {
           fallbackPhone: await accountBillingPhone(tx, owner, a.invoice.subscription.billingCustomer) });
         const { email: _email, ...billingCustomer } = customer;
         await tx.artistSubscription.update({ where: { id: a.invoice.subscriptionId }, data: { billingCustomer } });
+        await reservePaymentEnvironment(tx, id);
         await tx.subscriptionPaymentAttempt.update({ where: { id }, data: { status: "SUBMITTED", submittedAt: this.clock.now(),
           cardStorageConsentAt: this.clock.now(), cardStorageConsentVersion: PREMIUM_CARD_CONSENT_VERSION } }); return { ...a, customer };
       });
@@ -171,6 +174,7 @@ export class PremiumBillingService {
     return Boolean(await this.prisma.subscriptionPaymentAttempt.findUnique({ where: { id }, select: { id: true } }));
   }
   async settle(payload: AllSecureWebhookPayload, raw: unknown, source: "WEBHOOK" | "STATUS") {
+    await assertPaymentEnvironment(this.prisma, payload.merchantTransactionId);
     const found = await this.prisma.subscriptionPaymentAttempt.findUnique({ where: { id: payload.merchantTransactionId }, include: { invoice: { include: { subscription: true } } } });
     if (!found) throw new NotFoundException("Pokušaj naplate nije pronađen.");
     const now = this.clock.now(), today = localDate(now), codes = gatewayErrorCodes(raw);
@@ -229,7 +233,7 @@ export class PremiumBillingService {
   }
 
   async reconcile(id: string) {
-    if (!env.premiumRecurringEnabled) return;
+    if (!allsecureGatewayEnabled()) return;
     const now = this.clock.now();
     const attempt = await this.prisma.subscriptionPaymentAttempt.findUnique({ where: { id }, select: { status: true, submittedAt: true } });
     // The debit request times out after 20s. Do not query its status while that
@@ -385,6 +389,7 @@ export class PremiumBillingService {
         direction: "INTERNAL", operation: "PREMIUM_SANDBOX_FIRST_RENEWAL", stage: "RESERVED", artistAccountId: owner,
         product: "PREMIUM", amountCents: amount, currency: "EUR", metadata: { initialAttemptId: initialId, attemptId: attempt.id,
           delayMinutes: firstSandboxRenewalDelayMs() / 60000 } } });
+      await reservePaymentEnvironment(tx, attempt.id);
       return { id: attempt.id, amount, reference: s.registeredTransactionId!, customer };
     });
   }
@@ -452,6 +457,7 @@ export class PremiumBillingService {
       // timestamps stay intact. Only verified settlement updates the subscription.
       const invoice = await tx.subscriptionInvoice.create({ data: { subscriptionId: s.id, periodStart: now, periodEnd: atBillingTime(nextMonth(today, s.renewalAnchorDay!)), dueDate: dateLabel(today), amountCents, automaticAttempts: 1 } });
       const attempt = await tx.subscriptionPaymentAttempt.create({ data: { invoiceId: invoice.id, operationKey, kind: "RECURRING", status: "SUBMITTED", attemptDate: dateLabel(today), submittedAt: now } });
+      await reservePaymentEnvironment(tx, attempt.id);
       return { attempt: { id: attempt.id, amount: amountCents, reference: s.registeredTransactionId!, customer } };
     });
     if (state.attempt) await this.submitRenewal(state.attempt, true);
@@ -459,6 +465,7 @@ export class PremiumBillingService {
   }
 
   private async claimRenewal(owner: string) {
+    this.enabled();
     // Validate all local config before reserving; no network call inside the transaction.
     this.gateway.assertConfigured(); this.urls(randomUUID());
     const now = this.clock.now(), today = localDate(now);
@@ -466,6 +473,7 @@ export class PremiumBillingService {
       await this.lock(tx, owner); const a = await this.account(tx, owner), s = a.subscription;
       if (!s || !isManagedRecurring(s) || s.cancelAtPeriodEnd || s.suspendedAt || !s.nextBillingDate || s.nextBillingDate > dateLabel(today) || !s.currentPeriodEnd || !s.registeredTransactionId || !s.monthlyAmountCents || s.recurringConsentVersion !== RECURRING_CONSENT_VERSION) return null;
       if (await cardRenewalBlocked(tx, s)) return null;
+      await assertRegistrationEnvironment(tx, owner, s.registeredTransactionId);
       const customer = buildAllSecureCustomer(s.billingCustomer, a.email, { legacyName: a.name, fallbackPhone: await accountBillingPhone(tx, owner, s.billingCustomer) });
       const sqlReset = await tx.allSecureLog.findFirst({ where: { artistAccountId: owner, sandbox: true,
         operation: "PREMIUM_SANDBOX_TEST", stage: "DUE_RESET",
@@ -485,6 +493,7 @@ export class PremiumBillingService {
       if (invoice.status !== "OPEN" || invoice.automaticAttempts >= 3 || !invoice.nextAttemptDate || invoice.nextAttemptDate > dateLabel(today)) return null;
       if (await tx.subscriptionPaymentAttempt.count({ where: { invoiceId: invoice.id, kind: "RECURRING", attemptDate: dateLabel(today) } })) return null;
       const attempt = await tx.subscriptionPaymentAttempt.create({ data: { invoiceId: invoice.id, operationKey: randomUUID(), kind: "RECURRING", status: "SUBMITTED", attemptDate: dateLabel(today), submittedAt: now } });
+      await reservePaymentEnvironment(tx, attempt.id);
       await tx.subscriptionInvoice.update({ where: { id: invoice.id }, data: { automaticAttempts: { increment: 1 }, nextAttemptDate: null } });
       return { id: attempt.id, amount: invoice.amountCents, reference: s.registeredTransactionId, customer };
     });

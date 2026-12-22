@@ -183,7 +183,8 @@ export function PaymentWorkspace({ context }: { context: PaymentContext }) {
   const paid = c.status === "PAID";
   // The API's APP_ENV/flag is authoritative, including a production Next build
   // serving the explicitly configured public staging environment.
-  const sandboxAvailable = Boolean(c.catalog.allsecureSandboxEnabled) &&
+  const sandboxMode = c.purchase?.receipt?.sandbox ?? Boolean(c.catalog.allsecureSandboxEnabled);
+  const sandboxAvailable = Boolean(c.catalog.allsecureAvailable ?? c.catalog.allsecureSandboxEnabled) &&
     (isPremium && Boolean(c.account) && Boolean(c.catalog.premiumRecurringEnabled) || c.product === "portfolio" || (generator && Boolean(c.account) && c.catalog.generatorAvailable));
   const [bankAttempted, setBankAttempted] = useState(Boolean(c.purchase?.allsecureStarted));
   const [bankMessage, setBankMessage] = useState("");
@@ -548,7 +549,7 @@ export function PaymentWorkspace({ context }: { context: PaymentContext }) {
                   : bankTerminal ? "Ovaj pokušaj nije potvrdio uplatu. Plaćene mogućnosti nijesu otključane." : "Sačekaj serversku potvrdu. Povratak sa bankarske stranice sam po sebi ne potvrđuje uplatu. Nemoj ponavljati plaćanje."}</p>
                   {!paid && c.purchase?.status === "FAILED" && failureReceipt?.responseCode ? <p>Kod rezultata: {failureReceipt.responseCode}</p> : null}</div>
               </div>}
-              {sandbox ? (
+              {sandboxMode ? (
                 <div className={styles.mockBanner}><strong>AllSecure sandbox · bez stvarne naplate</strong>
                   <span>Koristi samo testnu karticu koju je odobrio AllSecure. {isPremium ? "Premium se aktivira nakon provjerene serverske potvrde." : generator ? "Krediti se dodaju nakon provjerene serverske potvrde." : "PDF se otključava nakon provjerene serverske potvrde."}</span></div>
               ) : null}
@@ -606,9 +607,9 @@ export function PaymentWorkspace({ context }: { context: PaymentContext }) {
                   />
                 ) : null}
                 <Row
-                  label={sandbox ? "Testna naplata" : "Naplata"}
+                  label={sandboxMode ? "Testna naplata" : "Naplata"}
                   value={
-                    sandbox ? isPremium ? "AllSecure sandbox · mjesečno" : "AllSecure sandbox · jednokratno" : isPremium
+                    sandboxMode ? isPremium ? "AllSecure sandbox · mjesečno" : "AllSecure sandbox · jednokratno" : isPremium
                         ? "Mjesečno"
                         : "Jednokratno"
                   }
@@ -616,7 +617,7 @@ export function PaymentWorkspace({ context }: { context: PaymentContext }) {
               </div>
               <div className={styles.total}>
                 <span>
-                  {sandbox ? "Iznos sandbox testa · bez naplate"  : "Ukupno danas"}
+                  {sandboxMode ? "Iznos sandbox testa · bez naplate"  : "Ukupno danas"}
                 </span>
                 <strong data-price="total">{money(amount)}</strong>
               </div>
@@ -705,7 +706,7 @@ export function PaymentWorkspace({ context }: { context: PaymentContext }) {
                 <p className={styles.footnote}>Pripremi narudžbinu i provjeri njen broj prije unosa kartice. Ovim korakom se ništa ne naplaćuje.</p>
               </>}
               {sandboxAvailable && sandbox && !paid && !bankStarted && c.purchase?.status === "PENDING" && consent && (!isPremium || cardStorageConsent) && (
-                <AllSecureCardFields onToken={paySandbox} amountLabel={money(amount)} buyerName={c.account?.name} buyerPhone={c.account?.phone}
+                <AllSecureCardFields live={Boolean(c.catalog.allsecureLiveEnabled)} onToken={paySandbox} amountLabel={money(amount)} buyerName={c.account?.name} buyerPhone={c.account?.phone}
                   onTokenizing={active => setBankPhase(current => active ? "tokenizing" : current === "tokenizing" ? "idle" : current)}
                   disabled={busy || !c.checkoutAvailable || !consent || isPremium && !cardStorageConsent || (!isPremium && !generator && !c.purchase && (!c.portfolio?.id || hasAllowance))} />
               )}

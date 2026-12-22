@@ -1,3 +1,4 @@
+import { assertPaymentEnvironment } from "./allsecure-environment";
 import { HttpException, Injectable, Logger, ServiceUnavailableException } from "@nestjs/common";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash, randomUUID } from "node:crypto";
@@ -19,6 +20,10 @@ export class AllSecureAuditService {
   readonly context = new AsyncLocalStorage<AuditContext>();
   private readonly logger = new Logger(AllSecureAuditService.name);
   constructor(private readonly prisma: PrismaService) {}
+
+  async assertEnvironment(id: string) {
+    await assertPaymentEnvironment(this.prisma, id);
+  }
 
   correlationId() { return this.context.getStore()?.correlationId ?? randomUUID(); }
   run<T>(work: () => T): T {

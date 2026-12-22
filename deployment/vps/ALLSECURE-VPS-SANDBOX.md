@@ -118,3 +118,8 @@ After in-flight transactions are resolved, disabling this exception requires
 `BILLING_WORKER_ENABLED=false` and removal of
 `ALLSECURE_VPS_SANDBOX_ACKNOWLEDGEMENT` from the environment entirely. An empty
 or contradictory acknowledgement deliberately fails startup.
+# LIVE migration note
+
+For the general LIVE release contract see [ALLSECURE-VPS-LIVE.md](./ALLSECURE-VPS-LIVE.md).
+This document describes the separate sandbox setup. The current VPS example has
+`ALLSECURE_PAYMENTS_ENABLED=false`; explicit sandbox testing must set it to true.

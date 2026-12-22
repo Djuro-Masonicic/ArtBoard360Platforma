@@ -78,15 +78,18 @@ certificate exceptions.
 | `ADMIN_NOTIFICATION_EMAIL` | API / O,personal data | Exclusive validated CSV administrative/contact recipients; no hardcoded fallback; required on attempted admin notification |
 | `EMAIL_TEST_RECIPIENT` | legacy API / O,personal data | Nonempty value forbidden on VPS; never copy TEST redirect |
 | `PAYMENT_TEST_COPY_EMAIL` | legacy API / O,personal data | Nonempty value forbidden on VPS; never copy TEST payment recipient |
-| `ALLSECURE_SANDBOX_ENABLED` | API / O,P | Existing sandbox gate; must be false on VPS; true rejected |
-| `PREMIUM_RECURRING_ENABLED` | API / O,P | Existing business production gate blocks sandbox regardless; template false, no live activation |
-| `BILLING_WORKER_ENABLED` | API/legacy billing CLI / O,P | Existing false unless true; VPS true rejected. No billing container or schedule added |
+| `ALLSECURE_SANDBOX_ENABLED` | API / O,P | False for LIVE; explicit VPS sandbox exception documented in ALLSECURE-VPS-SANDBOX.md |
+| `PREMIUM_RECURRING_ENABLED` | API / O,P | Exact true enables Premium in approved LIVE mode; initial template false; independent new-charge gate still applies |
+| `BILLING_WORKER_ENABLED` | API/billing CLI / O,P | Initial false; explicit LIVE or approved VPS sandbox supports the designated billing CLI; no schedule installed |
 | `PREMIUM_SANDBOX_FIRST_RENEWAL_ENABLED` | legacy billing / O,P | False unless true; VPS true rejected |
 | `PREMIUM_SANDBOX_FIRST_RENEWAL_IMMEDIATE` | legacy billing / O,P | False unless true; VPS true rejected |
 | `MOCK_PAYMENTS_ENABLED` | legacy API / O,P | Retired; parser always false; do not rely on it to simulate production payments |
-| `ALLSECURE_API_USERNAME` / `ALLSECURE_API_PASSWORD` | legacy API / O,S | Unset in VPS examples; existing AllSecure implementation untouched |
-| `ALLSECURE_API_KEY` / `ALLSECURE_SHARED_SECRET` | legacy API / O,S | Unset; never Web/build ENV |
-| `ALLSECURE_API_ORIGIN` / `ALLSECURE_CALLBACK_URL` | legacy API / O,P | Existing optional integration URLs; separate PROD integration task required |
+| `ALLSECURE_API_USERNAME` / `ALLSECURE_API_PASSWORD` | API / R for LIVE,S | LIVE merchant credentials, server runtime only |
+| `ALLSECURE_API_KEY` / `ALLSECURE_SHARED_SECRET` | API / R for LIVE,S | LIVE gateway key and signing secret, never Web/build ENV |
+| `ALLSECURE_API_ORIGIN` / `ALLSECURE_CALLBACK_URL` | API / R for LIVE,P | Exact LIVE origin https://asxgw.com and same-site public HTTPS webhook; see ALLSECURE-VPS-LIVE.md |
+| `ALLSECURE_LIVE_ENABLED` | API / O,P | Exact true opts into LIVE only on explicit production VPS; default false |
+| `ALLSECURE_VPS_LIVE_ACKNOWLEDGEMENT` | API / R for LIVE,P | Exact live-real-charges; remove sandbox acknowledgement |
+| `ALLSECURE_PAYMENTS_ENABLED` | API / O,P | LIVE default false; true enables new charges/renewals; false preserves STATUS, callbacks, receipts and Deregister |
 
 This phase never sends an email or creates a payment. A successful readiness check
 means HTTP + database readiness, not deliverability, payment readiness or R2 health.

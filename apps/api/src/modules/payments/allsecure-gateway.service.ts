@@ -1,4 +1,4 @@
-import { allsecureSandboxPaymentsEnabled } from "../../config/payment-availability";
+import { allsecureGatewayEnabled, requireAllSecurePayments } from "../../config/payment-availability";
 import { Injectable, ServiceUnavailableException } from "@nestjs/common";
 import { env } from "../../config/env";
 import { createAllSecureSignature } from "./allsecure-signature";
@@ -18,6 +18,7 @@ export class AllSecureGatewayService {
 
 
   async debit(payload: Record<string, unknown>): Promise<AllSecureResponse> {
+    requireAllSecurePayments();
     return this.audit.run(() => this.sendDebit(payload));
   }
 
@@ -26,6 +27,8 @@ export class AllSecureGatewayService {
   }
 
   private async sendDebit(payload: Record<string, unknown>, operation: "DEBIT" | "DEREGISTER" = "DEBIT"): Promise<AllSecureResponse> {
+    if (operation === "DEBIT") requireAllSecurePayments();
+    await this.audit.assertEnvironment(String(payload.merchantTransactionId));
     const request = this.buildDebitRequest(payload, operation);
     this.audit.setToken(payload.transactionToken);
     this.audit.rememberCredentials(request.headers);
@@ -76,6 +79,7 @@ export class AllSecureGatewayService {
     if (!/^[a-f0-9-]{36}$/i.test(merchantId)) throw new Error("Invalid merchant transaction id");
     return this.audit.run(async () => {
       const c = this.getConfig();
+      await this.audit.assertEnvironment(merchantId);
       const requestUri = `/api/v3/status/${encodeURIComponent(c.apiKey)}/getByMerchantTransactionId/${merchantId}`;
       const contentType = "application/json; charset=utf-8", date = new Date().toUTCString();
       const endpoint = "/api/v3/status/[REDACTED]/getByMerchantTransactionId/" + merchantId;
@@ -160,9 +164,9 @@ export class AllSecureGatewayService {
   }
 
   private getConfig() {
-    if (!allsecureSandboxPaymentsEnabled()) {
+    if (!allsecureGatewayEnabled()) {
       throw new ServiceUnavailableException(
-        "AllSecure testno plaćanje nije uključeno.",
+        "AllSecure plaćanje nije konfigurisano.",
       );
     }
 
@@ -180,11 +184,10 @@ export class AllSecureGatewayService {
     }
 
     if (
-      env.allsecureSandboxEnabled &&
-      origin !== "https://asxgw.paymentsandbox.cloud"
+      origin !== (env.allsecureLiveEnabled ? "https://asxgw.com" : "https://asxgw.paymentsandbox.cloud")
     ) {
       throw new ServiceUnavailableException(
-        "AllSecure testni režim zahtijeva sandbox adresu.",
+        "AllSecure adresa ne odgovara izabranom platnom okruženju.",
       );
     }
     return {

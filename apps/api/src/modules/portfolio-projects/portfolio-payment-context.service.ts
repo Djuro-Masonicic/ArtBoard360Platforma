@@ -6,7 +6,7 @@ import { portfolioPrices, premiumMonthlyAmounts } from "./portfolio-prices";
 import { promotionUsage } from "../promotions/promotion.access";
 import { mockPaymentsEnabled } from '../../config/mock-payments';
 import { env } from '../../config/env';
-import { oneTimePaymentsEnabled, allsecureSandboxPaymentsEnabled } from '../../config/payment-availability';
+import { oneTimePaymentsEnabled, allsecurePaymentsEnabled } from '../../config/payment-availability';
 import { readPaymentReceipt } from '../payments/payment-receipt';
 import { accountBillingPhone } from '../payments/allsecure-customer';
 
@@ -19,7 +19,8 @@ export class PortfolioPaymentContextService {
       premiumAmountsCents: premiumMonthlyAmounts, generatorPackCents: 490, generatorPackSize: 10,
       checkoutAvailable: oneTimePaymentsEnabled(), mockPaymentsEnabled: mockPaymentsEnabled(), generatorAvailable: false,
       premiumRecurringEnabled: env.premiumRecurringEnabled,
-      allsecureSandboxEnabled: allsecureSandboxPaymentsEnabled() };
+      allsecureSandboxEnabled: env.allsecureSandboxEnabled,
+      allsecureLiveEnabled: env.allsecureLiveEnabled, allsecureAvailable: allsecurePaymentsEnabled() };
   }
   private document(p: any) {
     return { id: p.id, title: p.title || `${p.artistName} Portfolio`, style: p.template === "INSTITUTIONAL_MINIMAL" ? getMinimalDesignLabel(p) : p.template === "ARTBOARD_EDITORIAL" ? "Editorial" : "Sales / Pro",

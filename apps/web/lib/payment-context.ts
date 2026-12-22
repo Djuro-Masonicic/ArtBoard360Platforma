@@ -4,7 +4,7 @@ export type PaymentContext = {
   product: "premium" | "portfolio" | "generator";
   variant: "PREMIUM" | "PORTFOLIO_FREE" | "PORTFOLIO_GUEST" | "PORTFOLIO_PREMIUM" | "GENERATOR_FREE" | "GENERATOR_PREMIUM";
   amountCents: number; checkoutAvailable: boolean; status: string;
-  catalog: { currency: string; guestExportCents: number; extraExportCents: number; premiumAmountsCents: number[]; generatorPackCents: number; generatorPackSize: number; generatorAvailable: boolean; checkoutAvailable: boolean; mockPaymentsEnabled?: boolean; allsecureSandboxEnabled?: boolean; premiumRecurringEnabled?: boolean };
+  catalog: { currency: string; guestExportCents: number; extraExportCents: number; premiumAmountsCents: number[]; generatorPackCents: number; generatorPackSize: number; generatorAvailable: boolean; checkoutAvailable: boolean; mockPaymentsEnabled?: boolean; allsecureSandboxEnabled?: boolean; allsecureLiveEnabled?: boolean; allsecureAvailable?: boolean; premiumRecurringEnabled?: boolean };
   account: { name: string; email: string; phone?: string | null } | null;
   quota: { plan: "FREE" | "PREMIUM"; used: number; limit: number; remaining: number; reserved: number; periodEnd: string | null } | null;
   portfolio: { id: string | null; title: string; style: string; format: string; language: string; pageCount: number } | null;

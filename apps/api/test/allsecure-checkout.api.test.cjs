@@ -154,7 +154,7 @@ before(async () => {
   base = await app.getUrl();
   global.fetch = async (input, init) => {
     const target = new URL(String(input));
-    if (target.origin === 'https://asxgw.paymentsandbox.cloud') {
+    if (['https://asxgw.paymentsandbox.cloud','https://asxgw.com'].includes(target.origin)) {
       const data=JSON.parse(init.body);assert(data.customer?.firstName&&data.customer?.lastName&&data.customer?.email,'Every single debit needs buyer identity');
       calls.push({ url: target.toString(), ...init, data });
       if (onGateway) await onGateway();
@@ -170,6 +170,7 @@ beforeEach(() => {
   privateStorage.fail = false;
   mails = []; mailFailure = false; env.emailTestRecipient = undefined;
   reply = { success: true, uuid: randomUUID(), returnType: 'PENDING' };
+  env.allsecureLiveEnabled=false;env.allsecurePaymentsEnabled=true;env.runtimePolicy={...env.runtimePolicy,vps:false,allsecureLiveEnabled:false};env.allsecureApiOrigin='https://asxgw.paymentsandbox.cloud';
   env.nodeEnv = 'test'; env.appEnv = 'test'; env.allsecureSandboxEnabled = true;
   env.siteBaseUrl = 'http://localhost:3000';
   env.webOrigins = ['http://localhost:3000', 'https://art-board360-platforma-web.vercel.app'];
@@ -213,6 +214,33 @@ test('no capability or a forged capability cannot start a debit or mutate the or
   assert.equal((await prisma.portfolioPurchase.findUnique({ where: { id: o.p.id } })).provider, 'allsecure-pending');
   assert.equal(await prisma.portfolioPaymentEvent.count({ where: { purchaseId: o.p.id } }), 0);
 });
+
+test('LIVE fixture: ordinary single purchase, pause, verified webhook and duplicate settlement',async()=>{
+  env.appEnv='production';env.allsecureSandboxEnabled=false;env.allsecureLiveEnabled=true;
+  env.runtimePolicy={...env.runtimePolicy,vps:true,allsecureLiveEnabled:true};env.allsecureApiOrigin='https://asxgw.com';
+  env.siteBaseUrl='https://site.example.invalid';env.webOrigins=['https://site.example.invalid'];
+  const o=await order();assert.equal((await debit(o)).status,200);assert.equal(calls.length,1);
+  assert.match(calls[0].url,/^https:\/\/asxgw.com\//);assert.equal(calls[0].data.transactionIndicator,'SINGLE');assert.equal(calls[0].data.withRegister,false);
+  env.allsecurePaymentsEnabled=false;const next=await order();assert.equal((await debit(next)).status,503);
+  assert.equal((await prisma.portfolioPurchase.findUnique({where:{id:next.p.id}})).provider,'allsecure-pending');
+  assert.equal((await notify(payload(o))).status,200);assert.equal((await notify(payload(o))).status,200);assert.equal(calls.length,1);
+  const receipt=await prisma.allSecureLog.findFirst({where:{purchaseId:o.p.id,operation:'PAYMENT_RECEIPT'}});assert.equal(receipt.sandbox,false);
+});
+test('LIVE fixture: Generator SINGLE grants ten credits once and a pause prevents another debit',async()=>{
+  env.appEnv='production';env.allsecureSandboxEnabled=false;env.allsecureLiveEnabled=true;
+  env.runtimePolicy={...env.runtimePolicy,vps:true,allsecureLiveEnabled:true};env.allsecureApiOrigin='https://asxgw.com';
+  env.siteBaseUrl='https://site.example.invalid';env.webOrigins=['https://site.example.invalid'];
+  const a=await generatorAccount(),o=await generatorOrder(a);
+  assert.equal((await generatorDebit(a,o)).status,200);assert.equal(calls.length,1);
+  assert.match(calls[0].url,/^https:\/\/asxgw.com\//);assert.equal(calls[0].data.transactionIndicator,'SINGLE');
+  assert.equal(calls[0].data.withRegister,false);assert.equal(calls[0].data.amount,'4.90');
+  env.allsecurePaymentsEnabled=false;
+  assert.equal((await notify(payload(o))).status,200);assert.equal((await notify(payload(o))).status,200);
+  const ledger=await generatorLedger(o);assert.equal(ledger.length,1);assert.equal(ledger[0].credits,10);
+  const receipt=await prisma.allSecureLog.findFirst({where:{purchaseId:o.p.id,operation:'PAYMENT_RECEIPT'}});assert.equal(receipt.sandbox,false);
+  assert.equal((await generatorDebit(a,o)).status,503);assert.equal(calls.length,1);
+});
+
 test('DTO rejects forged amount/owner and malformed tokens before gateway access', async () => {
   const o = await order();
   for (const body of [{ transactionToken: 'token', amount: '0.01' }, { transactionToken: 'token', ownerId: randomUUID() }, {}, { transactionToken: '' }, { transactionToken: 'a b' }, { transactionToken: 'x'.repeat(4097) }]) {

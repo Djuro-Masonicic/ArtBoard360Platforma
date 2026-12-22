@@ -1,3 +1,5 @@
+import { requireAllSecurePayments } from "../../config/payment-availability";
+import { reservePaymentEnvironment } from "./allsecure-environment";
 import {
   BadRequestException,
   ConflictException,
@@ -50,6 +52,7 @@ export class AllSecureCheckoutService {
   async retry(purchaseId: string, access: CheckoutAccess) {
     return this.audit.run(async () => {
       try {
+        requireAllSecurePayments();
         this.gateway.assertConfigured();
         await this.authorize(purchaseId, access);
         const result = await this.prisma.$transaction(async tx => {
@@ -119,6 +122,7 @@ export class AllSecureCheckoutService {
   }
 
   private async startAuthorized(purchaseId: string, access: CheckoutAccess, transactionToken: string, returnOrigin?: string, customerInput?: AllSecureCustomerDto) {
+    requireAllSecurePayments();
     this.gateway.assertConfigured();
 
     const callbackUrl = this.getCallbackUrl();
@@ -213,6 +217,7 @@ export class AllSecureCheckoutService {
         },
       });
 
+      await reservePaymentEnvironment(tx, row.id);
       return { ...row, customer };
     });
 

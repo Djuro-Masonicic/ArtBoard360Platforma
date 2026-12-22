@@ -52,7 +52,7 @@ before(async () => {
   app.useGlobalPipes(new ValidationPipe({transform:true,whitelist:true,forbidNonWhitelisted:true}));await app.listen(0,'127.0.0.1');base=await app.getUrl();
   global.fetch=async(input, init={})=>{
     const u=new URL(String(input));
-    if(u.origin==='https://asxgw.paymentsandbox.cloud'){
+    if(['https://asxgw.paymentsandbox.cloud','https://asxgw.com'].includes(u.origin)){
       if(init.method==='GET') {
         const id=u.pathname.split('/').pop();statusCalls.push(id);assert.equal(init.body,undefined);
         assert.equal(init.headers['X-Signature'],createAllSecureSignature({method:'GET',requestUri:u.pathname,body:'',contentType:init.headers['Content-Type'],date:init.headers.Date,sharedSecret:env.allsecureSharedSecret}));
@@ -82,6 +82,7 @@ before(async () => {
   };
 });
 beforeEach(()=>{ clockDate='2026-12-01T11:38:00Z';calls=[];statusCalls=[];failureCode=null;networkFailure=false;mailFailure=false;mails=[];onDebit=null;cardCalls=[];cardMode='success';onDeregister=null;debitReturnType=null;
+  env.allsecureLiveEnabled=false;env.allsecurePaymentsEnabled=true;env.runtimePolicy={...env.runtimePolicy,vps:false,allsecureLiveEnabled:false};
   env.premiumRecurringEnabled=true;env.billingWorkerEnabled=true;env.premiumSandboxFirstRenewalEnabled=false;env.premiumSandboxFirstRenewalImmediate=false;env.appEnv='test';env.allsecureSandboxEnabled=true;env.allsecureApiOrigin='https://asxgw.paymentsandbox.cloud';app.get(GuestProcessingGuard).buckets.clear(); });
 after(async()=>{global.fetch=originalFetch;await app?.close();await prisma?.$disconnect();});
 async function artist(){const artist=await prisma.artist.create({data:{name:'Billing Test',slug:'billing-'+randomUUID()}});const a=await prisma.artistAccount.create({data:{artistId:artist.id,email:randomUUID()+'@example.invalid',name:'Billing Test'}});const token=randomUUID();sessions.set(token,{id:a.id});return {...a,token};}
@@ -96,6 +97,45 @@ async function hook(id,result='OK',extra={},tamper=false){const stored=transacti
   const r=await fetch(base+'/payments/allsecure/webhook',{method:'POST',headers:{'Content-Type':contentType,Date:date,'X-Signature':tamper?'invalid':signature},body});return {status:r.status,body:await r.text()};}
 async function activated(){const a=await artist(), i=await intent(a);assert.equal((await pay(a,i.id)).status,200);assert.equal((await hook(i.id)).status,200);return {...a,initial:i.id};}
 async function sub(a){return prisma.artistSubscription.findUniqueOrThrow({where:{artistAccountId:a.id}});}
+function useLiveFixture(){
+  // The DB remains the disposable local TEST connection. Only provider policy changes.
+  env.appEnv='production';env.allsecureSandboxEnabled=false;env.allsecureLiveEnabled=true;
+  env.allsecureApiOrigin='https://asxgw.com';env.siteBaseUrl='https://site.example.invalid';env.webOrigins=['https://site.example.invalid'];
+  env.runtimePolicy={...env.runtimePolicy,vps:true,allsecureLiveEnabled:true};
+}
+test('LIVE fixture: INITIAL -> monthly saved-card renewal -> pause -> Deregister, with immutable references',async()=>{
+  useLiveFixture();const a=await activated();await clearDue(a);
+  const initial=transactions.get(a.initial).uuid;
+  assert.equal(calls[0].transactionIndicator,'INITIAL');assert.equal(calls[0].withRegister,true);
+  clockDate='2027-01-01T17:31:00Z';calls=[];
+  const report=await billing.runDue();assert.equal(report.processed,1);assert.equal(calls.length,1);
+  assert.equal(calls[0].transactionIndicator,'RECURRING');assert.equal(calls[0].referenceUuid,initial);
+  assert.equal(calls[0].withRegister,false);assert.equal(calls[0].amount,'8.90');
+  const renewed=await sub(a);assert.equal(renewed.registeredTransactionId,initial);assert.equal(renewed.status,'ACTIVE');
+  const receipts=await prisma.allSecureLog.findMany({where:{artistAccountId:a.id,operation:'PAYMENT_RECEIPT',stage:'VERIFIED'}});
+  assert.equal(receipts.length,2);assert(receipts.every(r=>r.sandbox===false));
+  env.allsecurePaymentsEnabled=false;
+  const count=await prisma.subscriptionPaymentAttempt.count();await assert.rejects(()=>billing.runDue());
+  assert.equal(await prisma.subscriptionPaymentAttempt.count(),count);
+  assert.equal((await pay(a,a.initial)).status,503);
+  const cards=app.get(PremiumCardService);
+  const removed=await cards.remove(a.id,randomUUID(),premiumCardId(renewed),true);
+  assert.equal(removed.status,'SUCCEEDED');assert.equal(cardCalls.length,1);assert.equal(cardCalls[0].referenceUuid,initial);
+});
+test('LIVE pause still settles an existing payment by status; no second debit',async()=>{
+  useLiveFixture();const a=await artist(),i=await intent(a);assert.equal((await pay(a,i.id)).status,200);
+  env.allsecurePaymentsEnabled=false;env.premiumRecurringEnabled=false;
+  clockDate='2026-12-01T11:39:00Z';await billing.reconcile(i.id);
+  assert.equal((await billing.getAttempt(a.id,i.id,false)).status,'PAID');assert.equal(calls.length,1);
+  assert.equal((await hook(i.id)).status,200);assert.equal(calls.length,1);
+});
+test('LIVE refuses sandbox card registration before renewal reservation or Deregister',async()=>{
+  const a=await activated();await clearDue(a);const s=await sub(a);useLiveFixture();
+  clockDate='2027-01-01T17:31:00Z';calls=[];const count=await prisma.subscriptionPaymentAttempt.count();
+  assert.equal((await billing.runDue()).processed,0);assert.equal(calls.length,0);
+  assert.equal(await prisma.subscriptionPaymentAttempt.count(),count);
+  await assert.rejects(()=>app.get(PremiumCardService).remove(a.id,randomUUID(),premiumCardId(s),true));assert.equal(cardCalls.length,0);
+});
 async function clearDue(except){ // Fixtures only: cancel older test renewals so each test counts its own calls.
   await prisma.artistSubscription.updateMany({where:{provider:'allsecure',artistAccountId:{not:except.id}},data:{cancelAtPeriodEnd:true}});
 }

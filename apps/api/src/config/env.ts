@@ -104,10 +104,12 @@ export const env = {
   appEnv: appEnvironment,
   mockPaymentsEnabled: readMockPaymentsEnabled(process.env.MOCK_PAYMENTS_ENABLED),
   allsecureSandboxEnabled,
+  allsecureLiveEnabled: runtimePolicy.allsecureLiveEnabled,
+  allsecurePaymentsEnabled: runtimePolicy.allsecurePaymentsEnabled,
 
-  // Approved sandbox rollout: the existing explicit sandbox switch also enables
-  // Premium. An explicit false remains the kill switch; live payments stay blocked.
-  premiumRecurringEnabled: allsecureSandboxEnabled && process.env.PREMIUM_RECURRING_ENABLED !== "false",
+  // LIVE requires an explicit premium opt-in; legacy TEST defaults stay unchanged.
+  premiumRecurringEnabled: (allsecureSandboxEnabled && process.env.PREMIUM_RECURRING_ENABLED !== "false") ||
+    (runtimePolicy.allsecureLiveEnabled && process.env.PREMIUM_RECURRING_ENABLED === "true"),
   billingWorkerEnabled: process.env.BILLING_WORKER_ENABLED === "true",
   premiumSandboxFirstRenewalEnabled: process.env.PREMIUM_SANDBOX_FIRST_RENEWAL_ENABLED === "true",
   premiumSandboxFirstRenewalImmediate: process.env.PREMIUM_SANDBOX_FIRST_RENEWAL_IMMEDIATE === "true",

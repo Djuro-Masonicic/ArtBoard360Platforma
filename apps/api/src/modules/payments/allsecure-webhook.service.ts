@@ -1,3 +1,4 @@
+import { assertPaymentEnvironment } from "./allsecure-environment";
 import {
   BadRequestException,
   ConflictException,
@@ -47,6 +48,7 @@ export class AllSecureWebhookService {
       return this.cards.settleCallback(value);
     }
     const payload = parseAllSecureWebhookPayload(value);
+    await assertPaymentEnvironment(this.prisma, payload.merchantTransactionId);
 
     if (payload.transactionType !== "DEBIT") {
       throw new BadRequestException(

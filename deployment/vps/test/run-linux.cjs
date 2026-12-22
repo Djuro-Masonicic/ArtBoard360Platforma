@@ -4,9 +4,11 @@ const root=path.resolve(__dirname,'../../..'),project='artboard-phase1-'+randomB
 const nativeOnly=process.argv.includes('--native-only');
 const productionOrigins=process.argv.includes('--production-origins');
 const sandboxBuild=process.argv.includes('--allsecure-sandbox');
-if(process.argv.slice(2).some(arg=>!['--native-only','--production-origins','--allsecure-sandbox'].includes(arg)&&!arg.startsWith('--image-release=')))throw Error('Unknown smoke argument');
-const sandboxPublicKey=sandboxBuild?process.env.PUBLIC_ALLSECURE_INTEGRATION_KEY:'';
-if(sandboxBuild&&(!productionOrigins||!sandboxPublicKey||!/^[A-Za-z0-9_-]{10,200}$/.test(sandboxPublicKey)||/replace|placeholder|example/i.test(sandboxPublicKey)))throw Error('Sandbox build requires production origins and the existing public integration key');
+const liveBuild=process.argv.includes('--allsecure-live');
+if(sandboxBuild&&liveBuild)throw Error('Select exactly one AllSecure build mode');
+if(process.argv.slice(2).some(arg=>!['--native-only','--production-origins','--allsecure-sandbox','--allsecure-live'].includes(arg)&&!arg.startsWith('--image-release=')))throw Error('Unknown smoke argument');
+const sandboxPublicKey=(sandboxBuild||liveBuild)?process.env.PUBLIC_ALLSECURE_INTEGRATION_KEY:'';
+if((sandboxBuild||liveBuild)&&(!productionOrigins||!sandboxPublicKey||!/^[A-Za-z0-9_-]{10,200}$/.test(sandboxPublicKey)||/replace|placeholder|example/i.test(sandboxPublicKey)))throw Error('Payment build requires production origins and its provider-designated public integration key');
 const imageRelease=process.argv.slice(2).find(arg=>arg.startsWith('--image-release='))?.replace(/^--image-release=/,'');
 if(imageRelease&&!/^artboard-phase1-[a-f0-9]{10}$/.test(imageRelease))throw Error('Only task-owned fixture image tags can be reused');
 const resultDir=path.join(root,'deployment/vps/results',project);fs.mkdirSync(resultDir,{recursive:true});
@@ -14,7 +16,7 @@ const sourceHash=require('./source-fingerprint.cjs')(root);
 const receiptDir=path.join(root,'deployment/vps/results/build-receipts');fs.mkdirSync(receiptDir,{recursive:true});
 // Public build constants only. SSR build fetches still use the local mock server.
 // This never changes fixture network isolation or reads production configuration.
-const buildInputs={publicApiOrigin:productionOrigins?'https://artstudio360.me':'https://api.example.invalid',publicSiteOrigin:productionOrigins?'https://artstudio360.me':'https://site.example.invalid',publicAllsecureIntegrationKey:sandboxPublicKey};
+const buildInputs={publicApiOrigin:productionOrigins?'https://artstudio360.me':'https://api.example.invalid',publicSiteOrigin:productionOrigins?'https://artstudio360.me':'https://site.example.invalid',publicAllsecureIntegrationKey:sandboxPublicKey,...(liveBuild?{paymentEnvironment:'live'}:{})};
 const env={...process.env,COMPOSE_PARALLEL_LIMIT:'1',SMOKE_PROJECT:project,ARTBOARD_RELEASE:imageRelease||project,PUBLIC_API_ORIGIN:buildInputs.publicApiOrigin,PUBLIC_SITE_ORIGIN:buildInputs.publicSiteOrigin,PUBLIC_ALLSECURE_INTEGRATION_KEY:buildInputs.publicAllsecureIntegrationKey};
 // Ignore parent process secrets and any implicit repository .env.
 for(const key of Object.keys(env))if(/^(DATABASE_URL|DIRECT_URL|BOOTSTRAP_DATABASE_URL|R2_|RESEND_|ALLSECURE_|ADMIN_|EMAIL_TEST_|PAYMENT_TEST_)/.test(key))delete env[key];

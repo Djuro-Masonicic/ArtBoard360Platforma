@@ -1,4 +1,4 @@
-import { allsecureSandboxPaymentsEnabled } from "../src/config/payment-availability";
+import { allsecurePaymentsEnabled } from "../src/config/payment-availability";
 import "reflect-metadata";
 import { NestFactory } from "@nestjs/core";
 import { AllSecureGatewayService } from "../src/modules/payments/allsecure-gateway.service";
@@ -18,8 +18,8 @@ class BillingCommandModule {}
 
 async function main() {
   // Opt-in. Local development must never run this against the shared test DB by accident.
-  if (!env.billingWorkerEnabled || !env.premiumRecurringEnabled || !allsecureSandboxPaymentsEnabled()) {
-    throw new Error("Billing worker disabled. Set BILLING_WORKER_ENABLED=true only on the designated sandbox worker.");
+  if (!env.billingWorkerEnabled || !env.premiumRecurringEnabled || !allsecurePaymentsEnabled()) {
+    throw new Error("Billing worker disabled. Set BILLING_WORKER_ENABLED=true only on the designated billing worker.");
   }
   const app = await NestFactory.createApplicationContext(BillingCommandModule, { logger: ["error", "warn"] });
   try {

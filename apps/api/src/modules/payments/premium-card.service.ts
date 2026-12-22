@@ -1,4 +1,4 @@
-import { allsecureSandboxPaymentsEnabled } from "../../config/payment-availability";
+import { allsecureGatewayEnabled } from "../../config/payment-availability";
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
 import { PrismaService } from "../../prisma/prisma.service";
@@ -7,6 +7,7 @@ import { AllSecureAuditService } from "./allsecure-audit.service";
 import { BillingClock } from "./premium-billing.service";
 import { gatewayErrorCodes } from "./allsecure-response";
 import { expiredCardRemovalKey, pendingCardRemoval, premiumCardId, publicCardRemoval } from "./premium-card-registration";
+import { reservePaymentEnvironment, assertPaymentEnvironment, assertRegistrationEnvironment } from "./allsecure-environment";
 import { env } from "../../config/env";
 
 type Outcome = "OK" | "ERROR" | "PENDING";
@@ -44,6 +45,7 @@ export class PremiumCardService {
         }
         const s = account.subscription;
         if (!s || s.provider !== "allsecure" || !s.registeredTransactionId) throw new ConflictException("Nema registrovane Premium kartice.");
+        await assertRegistrationEnvironment(tx, owner, s.registeredTransactionId);
         if (premiumCardId(s) !== cardId) throw new ConflictException("Kartica je promijenjena. Osvježi stranicu prije brisanja.");
         if (expiredCancellationOnly && (s.plan !== "PLATINUM" || !s.cancelAtPeriodEnd || !s.currentPeriodEnd || s.currentPeriodEnd > this.clock.now())) return { skipped: true };
         const previous = await tx.subscriptionCardRemoval.findFirst({ where: { subscriptionId: s.id, referenceUuid: s.registeredTransactionId,
@@ -59,6 +61,7 @@ export class PremiumCardService {
         await tx.subscriptionPaymentAttempt.updateMany({ where: { invoice: { subscriptionId: s.id }, status: "CREATED" }, data: { status: "ABANDONED" } });
         const operation = await tx.subscriptionCardRemoval.create({ data: { subscriptionId: s.id, operationKey,
           referenceUuid: s.registeredTransactionId, status: "SUBMITTED", submittedAt: now } });
+        await reservePaymentEnvironment(tx, operation.id);
         if (expiredCancellationOnly) await tx.allSecureLog.create({ data: { correlationId: operation.id, environment: env.appEnv,
           sandbox: env.allsecureSandboxEnabled, direction: "INTERNAL", operation: "PREMIUM_CARD_EXPIRY", stage: "RESERVED",
           artistAccountId: owner, product: "PREMIUM", metadata: { operationKey, expiredPeriodEnd: s.currentPeriodEnd!.toISOString() } } });
@@ -83,8 +86,8 @@ export class PremiumCardService {
   }
 
   private expiryCleanupEnabled() {
-    return env.billingWorkerEnabled && allsecureSandboxPaymentsEnabled() &&
-      env.allsecureApiOrigin === "https://asxgw.paymentsandbox.cloud";
+    return env.billingWorkerEnabled && allsecureGatewayEnabled() &&
+      env.allsecureApiOrigin === (env.allsecureLiveEnabled ? "https://asxgw.com" : "https://asxgw.paymentsandbox.cloud");
   }
 
   private expiredCancellationPage(now: Date, cursor?: string) {
@@ -114,7 +117,7 @@ export class PremiumCardService {
   }
 
   async cleanupExpiredCancellations() {
-    if (!this.expiryCleanupEnabled()) throw new ForbiddenException("Automatsko uklanjanje kartica nije uključeno na ovom sandbox workeru.");
+    if (!this.expiryCleanupEnabled()) throw new ForbiddenException("Automatsko uklanjanje kartica nije uključeno na ovoj instanci.");
     this.gateway.assertConfigured();
     const result = { requested: 0, confirmed: 0, pending: 0, failed: 0, deferred: 0 };
     const now = this.clock.now(); let cursor: string | undefined;
@@ -176,6 +179,7 @@ export class PremiumCardService {
     if (typeof id !== "string" || !/^[a-f0-9-]{36}$/i.test(id) || expectedId && expectedId !== id ||
       String(data.transactionType).toUpperCase() !== "DEREGISTER" || !["OK", "ERROR", "PENDING"].includes(String(data.result)) ||
       typeof data.uuid !== "string" || !data.uuid.trim() || data.uuid.length > 200) throw new BadRequestException("Neispravna potvrda brisanja kartice.");
+    await assertPaymentEnvironment(this.prisma, id);
     const op = await this.prisma.subscriptionCardRemoval.findUnique({ where: { id } });
     if (!op) throw new NotFoundException("Zahtjev za brisanje nije pronađen.");
     if (data.referenceUuid !== undefined && data.referenceUuid !== op.referenceUuid) throw new ConflictException("Potvrda pripada drugoj kartici.");
