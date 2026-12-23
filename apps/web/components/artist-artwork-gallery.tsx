@@ -123,6 +123,8 @@ export function ArtistArtworkGallery({ artistName, artworks }: ArtistArtworkGall
               <img
                 alt={artwork.altText || artwork.title || `${artistName} artwork`}
                 className="aspect-[0.93] w-full object-cover transition duration-500 hover:scale-[1.035]"
+                loading="lazy"
+                decoding="async"
                 src={artwork.imageUrl}
               />
             </button>

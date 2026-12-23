@@ -38,7 +38,7 @@ export default async function ArtistDetailPage({ params, searchParams }: ArtistD
       artworks: orderedArtworks.filter(w => w.artistCollectionId === c.id).sort((a, b) => (a.collectionOrderIndex ?? a.orderIndex) - (b.collectionOrderIndex ?? b.orderIndex)) }));
     const activeCollection = collections.find(c => c.id === selectedCollectionId);
     if (selectedCollectionId && !activeCollection) notFound();
-    const featuredArtworks = activeCollection ? activeCollection.artworks : orderFeaturedFirst(orderedArtworks).slice(0, 12);
+    const featuredArtworks = activeCollection ? activeCollection.artworks : orderFeaturedFirst(orderedArtworks);
     const quote = parseQuote(artist.quote);
     const artistStatement = artist.artistStatement?.trim() || null;
     const circleTextId = `artist-work-circle-${artist.slug.replace(/[^a-z0-9-]/gi, "")}`;
